@@ -266,13 +266,32 @@ struct GeometryImportService {
         let directory = try geometryDirectory(bundleURL: bundleURL)
         let stem = ProjectExportNaming.sanitizeStem(stemHint)
         let meshURL = ProjectExportNaming.nextVersionedURL(directory: directory, stem: "\(stem)_work", ext: "stl")
+        let topologyURL = FileManager.default.temporaryDirectory.appendingPathComponent("kernfield-topology-\(UUID().uuidString).msh")
+        defer { try? fileManager.removeItem(at: topologyURL) }
         do {
             try GmshSTEPConverter.tessellatePreferringLocal(
                 masterURL: masterURL,
                 outputSTL: meshURL,
+                topologyMeshURL: topologyURL,
                 options: options
             )
             let mesh = try analyzer.parseSTL(at: meshURL.path)
+            var faceDetail = ""
+            do {
+                guard fileManager.fileExists(atPath: topologyURL.path) else {
+                    throw STEPFaceCatalog.MappingError.noFaces
+                }
+                let catalog = try STEPFaceCatalog.build(
+                    mshText: String(contentsOf: topologyURL, encoding: .utf8),
+                    stlMesh: mesh,
+                    meshSHA256: GeometryFingerprint.sha256(at: meshURL)
+                )
+                let catalogData = try JSONEncoder().encode(catalog)
+                try catalogData.write(to: STEPFaceCatalog.sidecarURL(forSTL: meshURL), options: .atomic)
+                faceDetail = " · \(catalog.faces.count) CAD faces"
+            } catch {
+                faceDetail = " · CAD face mapping unavailable: \(error.localizedDescription)"
+            }
             let meshRelative = relativePath(of: meshURL, bundleURL: bundleURL)
             let scaleNote = abs(options.unitScale - 1) < 1e-9
                 ? L("scale ×1")
@@ -290,11 +309,12 @@ struct GeometryImportService {
                     mesh.triangleCount,
                     scaleNote,
                     options.characteristicLengthMaxMillimetres
-                ),
+                ) + faceDetail,
                 masterRelativePath: relativePath(of: masterURL, bundleURL: bundleURL)
             )
         } catch {
             try? fileManager.removeItem(at: meshURL)
+            try? fileManager.removeItem(at: STEPFaceCatalog.sidecarURL(forSTL: meshURL))
             throw GeometryImportError.stepTessellationUnavailable(error.localizedDescription)
         }
     }

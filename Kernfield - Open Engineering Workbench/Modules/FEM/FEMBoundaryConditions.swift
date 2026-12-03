@@ -9,6 +9,9 @@ import simd
 /// Patch of STL triangles treated as one CAD-like face (clustered by normal).
 struct FEMFaceRegion: Codable, Equatable, Identifiable, Sendable {
     var id: UUID
+    /// Exact source face when picked on a STEP B-rep. Triangle indices are only
+    /// the current preview's projection of this face.
+    var cadFaceReference: CADFaceReference?
     /// Triangle indices into the source STL (`indices.count / 3`).
     var triangleIndices: [Int]
     /// Unit normal in STL model space (typically mm).
@@ -24,6 +27,7 @@ struct FEMFaceRegion: Codable, Equatable, Identifiable, Sendable {
 
     init(
         id: UUID = UUID(),
+        cadFaceReference: CADFaceReference? = nil,
         triangleIndices: [Int],
         normalX: Double,
         normalY: Double,
@@ -34,6 +38,7 @@ struct FEMFaceRegion: Codable, Equatable, Identifiable, Sendable {
         area: Double
     ) {
         self.id = id
+        self.cadFaceReference = cadFaceReference
         self.triangleIndices = triangleIndices
         self.normalX = normalX
         self.normalY = normalY
@@ -199,6 +204,12 @@ struct FEMSurfaceSupport: Codable, Equatable, Identifiable, Sendable {
 
 /// Clusters STL triangles into a face patch by adjacency + normal angle.
 enum STLFaceClusterer {
+    static func region(from mesh: STLMesh, triangleIndices: [Int], cadFaceReference: CADFaceReference? = nil) -> FEMFaceRegion? {
+        guard triangleIndices.allSatisfy({ $0 >= 0 && $0 < mesh.triangleCount }),
+              var region = makeRegion(mesh: mesh, indices: triangleIndices) else { return nil }
+        region.cadFaceReference = cadFaceReference
+        return region
+    }
     /// A planar selection keeps a bound to the seed normal. A tangent selection
     /// follows a smooth triangulated CAD surface until a feature edge is met.
     enum SurfaceSelection: Sendable {

@@ -29,16 +29,17 @@ enum GmshSTEPConverter {
     static func tessellate(
         masterURL: URL,
         outputSTL: URL,
+        topologyMeshURL: URL? = nil,
         options: STEPTessellationOptions = .fine
     ) throws {
         let executable = try gmshExecutable()
-        let geoURL = try writeGeoScript(masterURL: masterURL, outputSTL: outputSTL, options: options)
+        let geoURL = try writeGeoScript(masterURL: masterURL, outputSTL: outputSTL, topologyMeshURL: topologyMeshURL, options: options)
         defer { try? FileManager.default.removeItem(at: geoURL) }
 
         let process = Process()
         process.executableURL = executable
         // Run the .geo (Merge + MeshSize* + Save). -2 forces surface mesh.
-        process.arguments = [geoURL.path, "-2", "-format", "stl", "-o", outputSTL.path, "-v", "3"]
+        process.arguments = [geoURL.path, "-2", "-o", outputSTL.path, "-v", "3"]
         let logURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("kernfield-gmsh-\(UUID().uuidString).log")
         FileManager.default.createFile(atPath: logURL.path, contents: nil)
@@ -118,6 +119,7 @@ enum GmshSTEPConverter {
     static func tessellateInConfiguredVM(
         masterURL: URL,
         outputSTL: URL,
+        topologyMeshURL: URL? = nil,
         options: STEPTessellationOptions = .fine
     ) throws {
         let settings = ComputeSettings()
@@ -134,6 +136,7 @@ enum GmshSTEPConverter {
         let staging = sourceRoot.appendingPathComponent(".kernfield-step-import-\(UUID().uuidString)", isDirectory: true)
         let input = staging.appendingPathComponent("input.step")
         let output = staging.appendingPathComponent("output.stl")
+        let topology = staging.appendingPathComponent("topology.msh")
         let geo = staging.appendingPathComponent("tessellate.geo")
         defer { try? FileManager.default.removeItem(at: staging) }
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
@@ -147,12 +150,13 @@ enum GmshSTEPConverter {
         let script = geoScriptContents(
             stepPath: remoteInput,
             stlPath: remoteOutput,
+            topologyMeshPath: topologyMeshURL == nil ? nil : mapping.remotePath(forMacPath: topology.path),
             options: options
         )
         try script.write(to: geo, atomically: true, encoding: .utf8)
 
         _ = run(executable: multipass, arguments: ["start", settings.vmName])
-        let command = "gmsh \(ShellQuoting.quote(remoteGeo)) -2 -format stl -o \(ShellQuoting.quote(remoteOutput)) -v 3"
+        let command = "gmsh \(ShellQuoting.quote(remoteGeo)) -2 -o \(ShellQuoting.quote(remoteOutput)) -v 3"
         let result = run(executable: multipass, arguments: ["exec", settings.vmName, "--", "bash", "-lc", command])
         guard result.status == 0, FileManager.default.fileExists(atPath: output.path) else {
             throw GmshSTEPConverterError.failed(result.output.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -161,23 +165,28 @@ enum GmshSTEPConverter {
             try FileManager.default.removeItem(at: outputSTL)
         }
         try FileManager.default.copyItem(at: output, to: outputSTL)
+        if let topologyMeshURL, FileManager.default.fileExists(atPath: topology.path) {
+            try FileManager.default.copyItem(at: topology, to: topologyMeshURL)
+        }
     }
 
     static func tessellatePreferringLocal(
         masterURL: URL,
         outputSTL: URL,
+        topologyMeshURL: URL? = nil,
         options: STEPTessellationOptions
     ) throws {
         do {
-            try tessellate(masterURL: masterURL, outputSTL: outputSTL, options: options)
+            try tessellate(masterURL: masterURL, outputSTL: outputSTL, topologyMeshURL: topologyMeshURL, options: options)
         } catch GmshSTEPConverterError.gmshNotFound {
-            try tessellateInConfiguredVM(masterURL: masterURL, outputSTL: outputSTL, options: options)
+            try tessellateInConfiguredVM(masterURL: masterURL, outputSTL: outputSTL, topologyMeshURL: topologyMeshURL, options: options)
         }
     }
 
     private static func writeGeoScript(
         masterURL: URL,
         outputSTL: URL,
+        topologyMeshURL: URL? = nil,
         options: STEPTessellationOptions
     ) throws -> URL {
         let geoURL = FileManager.default.temporaryDirectory
@@ -185,6 +194,7 @@ enum GmshSTEPConverter {
         let script = geoScriptContents(
             stepPath: masterURL.path,
             stlPath: outputSTL.path,
+            topologyMeshPath: topologyMeshURL?.path,
             options: options
         )
         try script.write(to: geoURL, atomically: true, encoding: .utf8)
@@ -195,6 +205,7 @@ enum GmshSTEPConverter {
     private static func geoScriptContents(
         stepPath: String,
         stlPath: String,
+        topologyMeshPath: String? = nil,
         options: STEPTessellationOptions
     ) -> String {
         let scale = max(options.unitScale, 1e-12)
@@ -205,6 +216,9 @@ enum GmshSTEPConverter {
         // Escape backslashes for Gmsh string literals on Windows-ish paths; macOS paths are fine.
         let step = stepPath.replacingOccurrences(of: "\\", with: "\\\\")
         let stl = stlPath.replacingOccurrences(of: "\\", with: "\\\\")
+        let topologySave = topologyMeshPath.map { path in
+            "Mesh.SaveAll = 1; Mesh.Binary = 0; Mesh.MshFileVersion = 4.1; Save \"\(path.replacingOccurrences(of: "\\", with: "\\\\"))\";"
+        } ?? ""
         let fuse = options.fuseBodies ? """
         v() = Volume{:};
         Printf("KERNFIELD_VOLUMES_BEFORE %g", #v());
@@ -230,6 +244,7 @@ enum GmshSTEPConverter {
         Mesh.AngleToleranceFacetOverlap = 0.1;
 
         Mesh 2;
+        \(topologySave)
         Save "\(stl)";
         """
     }

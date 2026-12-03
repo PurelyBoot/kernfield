@@ -781,15 +781,22 @@ struct FEMModuleView: View {
                 }
             }
             let region = mesh.flatMap { mesh in
-                mode == .pointLoad
-                    ? STLFaceClusterer.singleTriangleRegion(from: mesh, triangleIndex: triangleIndex,
-                                                            hitPoint: hitPoint)
-                    : STLFaceClusterer.region(
-                        from: mesh,
-                        seedTriangleIndex: triangleIndex,
-                        maxTriangles: STLFaceClusterer.fullFaceMaxTriangles,
-                        selection: .tangent
-                    )
+                let cadFace = (try? STEPFaceCatalog.load(forSTL: URL(fileURLWithPath: path)))?.face(containing: triangleIndex)
+                if mode == .pointLoad {
+                    var point = STLFaceClusterer.singleTriangleRegion(from: mesh, triangleIndex: triangleIndex, hitPoint: hitPoint)
+                    point?.cadFaceReference = cadFace?.reference
+                    return point
+                }
+                if let cadFace {
+                    return STLFaceClusterer.region(from: mesh, triangleIndices: cadFace.triangleIndices,
+                                                   cadFaceReference: cadFace.reference)
+                }
+                return STLFaceClusterer.region(
+                    from: mesh,
+                    seedTriangleIndex: triangleIndex,
+                    maxTriangles: STLFaceClusterer.fullFaceMaxTriangles,
+                    selection: .tangent
+                )
             }
             await MainActor.run {
                 guard facePickMode == mode else { return }
@@ -800,7 +807,7 @@ struct FEMModuleView: View {
                 draftRegion = region
                 highlightedTriangles = region.triangleIndices
                 let capped = region.triangleIndices.count >= STLFaceClusterer.fullFaceMaxTriangles
-                model.statusMessage = capped
+                model.statusMessage = capped && region.cadFaceReference == nil
                     ? L("Surface reconstruction capped at \(region.triangleIndices.count) triangles.")
                     : L("Reconstructed surface · \(region.triangleIndices.count) triangles.")
                 switch mode {

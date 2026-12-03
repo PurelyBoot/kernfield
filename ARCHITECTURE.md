@@ -107,7 +107,13 @@ A project is a directory `Name.kernfield` containing `project.json`,
 - The manifest has a schema version (currently 4) and preserves configurations
   from modules that this version does not understand.
 - Geometry references have stable IDs. A STEP import keeps the STEP file as the
-  master and an STL as the work mesh; G-code imports add a voxel sidecar.
+  master and an STL as the work mesh; G-code imports add a voxel sidecar. A new
+  STEP work mesh also has a hash-bound `.faces.json` sidecar, generated from the
+  same Gmsh surface mesh. FEM face picks use the original B-rep face when that
+  sidecar is available; legacy STEP and STL meshes retain triangle clustering.
+  The current FEM solve still uses the STL projection of the selected face.
+  External CFD still has one body wall patch; CAD-face-specific OpenFOAM
+  patches and native proprietary CAD readers are not implemented yet.
 - CFD, FEM and Topo-Opt drafts are stored per geometry.
 - An analysis records its module, case folder, geometry ID, SHA-256 source
   fingerprint, prepared inputs and solved inputs.
