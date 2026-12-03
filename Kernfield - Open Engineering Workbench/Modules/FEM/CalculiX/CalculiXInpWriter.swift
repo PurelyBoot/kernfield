@@ -1,0 +1,671 @@
+//
+//  CalculiXInpWriter.swift
+//  Kernfield - Open Engineering Workbench
+//
+
+import Foundation
+import simd
+
+struct CalculiXMeshData: Equatable, Sendable {
+    struct Node: Equatable, Sendable {
+        var id: Int
+        var x: Double
+        var y: Double
+        var z: Double
+    }
+
+    struct Element: Equatable, Sendable {
+        var id: Int
+        var nodeIDs: [Int]
+    }
+
+    var nodes: [Node]
+    var elements: [Element]
+    /// CalculiX element type, e.g. C3D4 or C3D10.
+    var elementType: String
+}
+
+enum CalculiXInpWriterError: LocalizedError {
+    case meshMissing(String)
+    case unsupportedElementType(Int)
+    case emptyMesh
+    case writeFailed(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .meshMissing(let path):
+            return L("Mesh file not found at \(path).")
+        case .unsupportedElementType(let type):
+            return L("Unsupported gmsh element type \(type) (expected tet 4/11 or hex 5).")
+        case .emptyMesh:
+            return L("Mesh contains no volume elements.")
+        case .writeFailed(let detail):
+            return L("Could not write CalculiX input: \(detail)")
+        }
+    }
+}
+
+/// Parses gmsh MSH2 and writes a CalculiX deck (elasticity, gravity, supports, surface loads).
+struct CalculiXInpWriter {
+    // SPOOLES factorization can exhaust a 24 GiB VM on a ~450k-node voxel mesh.
+    // CalculiX's diagonal-scaled iterative solver avoids the direct factorization.
+    static func staticStepKeyword(nodeCount: Int) -> String {
+        nodeCount >= 250_000 ? "*STATIC, SOLVER=ITERATIVE SCALING" : "*STATIC"
+    }
+    /// Fraction of model height used as min-Z clamp / surface-node tolerance.
+    var baseToleranceFraction: Double = 0.01
+
+    func writeJob(
+        casePath: String,
+        material: EngineeringMaterial,
+        settings: FEMAnalysisSettings,
+        stlPath: String?,
+        meshFileName: String = "mesh.msh",
+        jobFileName: String = "job.inp",
+        onProgress: @escaping @Sendable (String, Double) -> Void = { _, _ in }
+    ) throws -> URL {
+        let caseURL = URL(fileURLWithPath: casePath)
+        let mshURL = caseURL.appendingPathComponent(meshFileName)
+        guard FileManager.default.fileExists(atPath: mshURL.path) else {
+            throw CalculiXInpWriterError.meshMissing(mshURL.path)
+        }
+        onProgress(L("Reading volume mesh…"), 0.05)
+        let mesh = try Self.parseMSH2(at: mshURL)
+        onProgress(L("Volume mesh read (\(mesh.nodes.count) nodes, \(mesh.elements.count) elements)."), 0.22)
+        let stlMesh: STLMesh?
+        if let stlPath, FileManager.default.fileExists(atPath: stlPath) {
+            stlMesh = try? STLAnalyzer().parseSTL(at: stlPath)
+        } else {
+            let geometry = caseURL.appendingPathComponent(CalculiXCaseBuilder.geometryFileName)
+            stlMesh = try? STLAnalyzer().parseSTL(at: geometry.path)
+        }
+        onProgress(L("Preparing supports and loads…"), 0.28)
+        return try writeJob(
+            casePath: casePath,
+            mesh: mesh,
+            material: material,
+            settings: settings,
+            stlMesh: stlMesh,
+            jobFileName: jobFileName,
+            onProgress: onProgress
+        )
+    }
+
+    func writeJob(
+        casePath: String,
+        mesh: CalculiXMeshData,
+        material: EngineeringMaterial,
+        settings: FEMAnalysisSettings,
+        stlMesh: STLMesh?,
+        jobFileName: String = "job.inp",
+        onProgress: @escaping @Sendable (String, Double) -> Void = { _, _ in }
+    ) throws -> URL {
+        guard !mesh.nodes.isEmpty, !mesh.elements.isEmpty else {
+            throw CalculiXInpWriterError.emptyMesh
+        }
+
+        let tolerances = Self.regionTolerances(mesh: mesh, elementSizeMillimetres: settings.elementSizeMillimetres)
+        let tol = tolerances.base
+        let looseRegionTol = tolerances.loose
+        func regionNodes(_ region: FEMFaceRegion, stlMesh: STLMesh, exteriorNodes: Set<Int>?, progress: ((Double) -> Void)?) -> [Int] {
+            Self.regionNodeIDs(mesh: mesh, region: region, stlMesh: stlMesh, exteriorNodes: exteriorNodes,
+                               tolerances: tolerances, progress: progress)
+        }
+
+        var fixedSets: [(name: String, nodeIDs: [Int], restraint: FEMSupportRestraint)] = []
+        if settings.autoFixMinZ {
+            // Pin the lowest band of EVERY connected FE island. Otherwise a jib that is
+            // disconnected from the mast flies away and the solve goes singular.
+            let islands = Self.connectedNodeIslands(mesh: mesh)
+            for (islandIndex, island) in islands.enumerated() {
+                guard let islandMinZ = island.map(\.z).min() else { continue }
+                let ids = island.filter { $0.z <= islandMinZ + tol }.map(\.id).sorted()
+                guard !ids.isEmpty else { continue }
+                let name = islandIndex == 0 ? "NfixedBase" : "NfixedIsland\(islandIndex + 1)"
+                fixedSets.append((name: name, nodeIDs: ids, restraint: .fixed))
+            }
+        }
+        onProgress(L("Connected parts identified."), 0.36)
+
+        let needsExterior = (stlMesh != nil && (!settings.surfaceSupports.isEmpty
+            || !settings.surfaceLoads.isEmpty || !settings.surfaceMoments.isEmpty))
+            || !settings.surfaceLoads.isEmpty
+        let exteriorNodes: Set<Int>? = needsExterior ? FEMRegionNodeMapper.exteriorNodeIDs(in: mesh) : nil
+        onProgress(L("Exterior surface identified."), 0.43)
+
+        if let stlMesh {
+            for (index, support) in settings.surfaceSupports.enumerated() {
+                let ids = regionNodes(support.region, stlMesh: stlMesh, exteriorNodes: exteriorNodes) { fraction in
+                    onProgress(L("Mapping support \(index + 1)/\(settings.surfaceSupports.count)…"),
+                               0.44 + (Double(index) + fraction) / Double(settings.surfaceSupports.count) * 0.08)
+                }
+                guard !ids.isEmpty else {
+                    throw CalculiXInpWriterError.writeFailed(
+                        L("Support “\(support.name)” matched no mesh nodes — remesh or pick again.")
+                    )
+                }
+                fixedSets.append((name: "Nsupport\(index + 1)", nodeIDs: ids, restraint: support.restraint))
+            }
+        } else {
+            for (index, support) in settings.surfaceSupports.enumerated() {
+                let ids = FEMRegionNodeMapper.nodeIDsNearRegionPlane(
+                    mesh: mesh,
+                    region: support.region,
+                    toleranceMetres: looseRegionTol
+                )
+                guard !ids.isEmpty else {
+                    throw CalculiXInpWriterError.writeFailed(
+                        L("Support “\(support.name)” matched no mesh nodes — remesh or pick again.")
+                    )
+                }
+                fixedSets.append((name: "Nsupport\(index + 1)", nodeIDs: ids, restraint: support.restraint))
+            }
+        }
+
+        let isModal = settings.analysisKind == .modal
+        guard !fixedSets.isEmpty || isModal else {
+            throw CalculiXInpWriterError.writeFailed(
+                L("No supports defined. Enable auto min-Z fix or pick a support face.")
+            )
+        }
+        onProgress(L("Supports mapped; mapping loads…"), 0.53)
+
+        var loadSets: [(name: String, nodeIDs: [Int], forcePerNode: (Double, Double, Double))] = []
+        for (index, load) in settings.surfaceLoads.enumerated() where !isModal {
+            let ids: [Int]
+            if let radius = load.applicationRadiusMillimetres {
+                ids = FEMRegionNodeMapper.nodeIDsNearPoint(
+                    mesh: mesh, region: load.region,
+                    radiusMillimetres: radius, exteriorNodes: exteriorNodes
+                )
+            } else if let stlMesh {
+                ids = regionNodes(load.region, stlMesh: stlMesh, exteriorNodes: exteriorNodes) { fraction in
+                    onProgress(L("Mapping load \(index + 1)/\(settings.surfaceLoads.count)…"),
+                               0.54 + (Double(index) + fraction) / Double(settings.surfaceLoads.count) * 0.16)
+                }
+            } else {
+                ids = FEMRegionNodeMapper.refineSurfaceLoadNodes(
+                    FEMRegionNodeMapper.nodeIDsNearRegionPlane(
+                        mesh: mesh,
+                        region: load.region,
+                        toleranceMetres: looseRegionTol
+                    ),
+                    mesh: mesh,
+                    region: load.region,
+                    toleranceMetres: looseRegionTol,
+                    exteriorNodes: exteriorNodes
+                )
+            }
+            guard !ids.isEmpty else {
+                throw CalculiXInpWriterError.writeFailed(
+                    L("Load “\(load.name)” matched no mesh nodes — remesh or pick again.")
+                )
+            }
+            let total = load.forceVectorNewtons()
+            let count = Double(ids.count)
+            loadSets.append((
+                name: "Nload\(index + 1)",
+                nodeIDs: ids,
+                forcePerNode: (total.0 / count, total.1 / count, total.2 / count)
+            ))
+        }
+
+        // Solid continuum elements have no rotational DOFs — approximate moments as force couples.
+        for (index, moment) in settings.surfaceMoments.enumerated() where !isModal {
+            let ids: [Int]
+            if let stlMesh {
+                ids = regionNodes(moment.region, stlMesh: stlMesh, exteriorNodes: exteriorNodes) { fraction in
+                    onProgress(L("Mapping moment \(index + 1)/\(settings.surfaceMoments.count)…"),
+                               0.70 + (Double(index) + fraction) / Double(settings.surfaceMoments.count) * 0.06)
+                }
+            } else {
+                ids = FEMRegionNodeMapper.nodeIDsNearRegionPlane(
+                    mesh: mesh,
+                    region: moment.region,
+                    toleranceMetres: looseRegionTol
+                )
+            }
+            guard ids.count >= 2 else {
+                throw CalculiXInpWriterError.writeFailed(
+                    L("Moment “\(moment.name)” needs ≥2 mesh nodes — remesh or pick a larger face.")
+                )
+            }
+            let couples = Self.forceCouplePerNode(
+                mesh: mesh,
+                nodeIDs: ids,
+                axisX: moment.axisX,
+                axisY: moment.axisY,
+                axisZ: moment.axisZ,
+                magnitudeNewtonMetres: moment.magnitudeNewtonMetres
+            )
+            for (nodeOffset, force) in couples.enumerated() {
+                let nodeID = ids[nodeOffset]
+                guard abs(force.0) + abs(force.1) + abs(force.2) > 1e-18 else { continue }
+                loadSets.append((
+                    name: "Nmoment\(index + 1)_\(nodeID)",
+                    nodeIDs: [nodeID],
+                    forcePerNode: force
+                ))
+            }
+        }
+
+        var nodalForces: [Int: SIMD3<Double>] = [:]
+        var couplingNote: String?
+        if let coupling = settings.cfdPressureLoad, !isModal {
+            onProgress(L("Mapping CFD wall pressure…"), 0.74)
+            let field: CFDWallPressureField
+            do { field = try CFDPressureLoadMapper.readField(coupling) } catch {
+                throw CalculiXInpWriterError.writeFailed(error.localizedDescription)
+            }
+            let mapped = CFDPressureLoadMapper.map(field, onto: mesh, maxDistanceMetres: coupling.maxDistanceMillimetres / 1000)
+            guard mapped.mappedFaces > 0 else {
+                throw CalculiXInpWriterError.writeFailed(L("No FEM surface face lies within \(coupling.maxDistanceMillimetres.formatted()) mm of the CFD wall. Check that both use the same geometry and units."))
+            }
+            nodalForces = mapped.nodalForces
+            couplingNote = String(format: "** CFD wall pressure: %d faces mapped, %d skipped, resultant (%.6g, %.6g, %.6g) N",
+                                  mapped.mappedFaces, mapped.skippedFaces, mapped.totalForce.x, mapped.totalForce.y, mapped.totalForce.z)
+        }
+
+        onProgress(L("Writing CalculiX nodes and elements…"), 0.76)
+
+        let step: Step = isModal
+            ? .frequency(modes: max(1, settings.modalModeCount),
+                         lowerHz: fixedSets.isEmpty ? (settings.modalExcludeRigidBodyModes ? Self.rigidBodyCutoffHz : 1e-3) : 0)
+            : .staticLinear
+        var text = Self.inpContents(
+            mesh: mesh,
+            material: material,
+            gravityMagnitude: isModal ? 0 : settings.gravityMagnitude,
+            fixedSets: fixedSets,
+            loadSets: loadSets,
+            nodalForces: nodalForces,
+            step: step,
+            onProgress: { fraction in
+                onProgress(L("Writing CalculiX nodes and elements…"), 0.76 + fraction * 0.17)
+            }
+        )
+        if let couplingNote { text = couplingNote + "\n" + text }
+        let url = URL(fileURLWithPath: casePath).appendingPathComponent(jobFileName)
+        do {
+            onProgress(L("Saving job.inp…"), 0.94)
+            try text.write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            throw CalculiXInpWriterError.writeFailed(error.localizedDescription)
+        }
+        onProgress(L("CalculiX job.inp ready."), 1)
+        return url
+    }
+
+    struct RegionTolerances: Sendable {
+        /// Min-Z clamp band.
+        var base: Double
+        /// Face-pick band (just under one voxel cell on hex meshes).
+        var tight: Double
+        /// Fallback band for tet meshes and picks that find too few nodes.
+        var loose: Double
+    }
+
+    static func regionTolerances(mesh: CalculiXMeshData, elementSizeMillimetres: Double) -> RegionTolerances {
+        let zs = mesh.nodes.map(\.z)
+        let height = max((zs.max() ?? 0) - (zs.min() ?? 0), 1e-9)
+        // Voxel meshes need a looser band than CAD face picks (element-sized stair-steps).
+        // Pin at least ~3–4 voxel layers so the keel is actually constrained.
+        let elementBand = max(elementSizeMillimetres, STLMeshPrep.minCellMillimetres) / 1000.0 * 3.0
+        let base = max(height * 0.035, elementBand, 1e-5)
+        // Voxel skins lie within about half a cell of the picked CAD face, so a band
+        // just under one cell catches the face without reaching along the side
+        // walls (a wide band clamps or loads a thick slice of the part).
+        let loose = max(base * 2.5, 0.004)
+        return RegionTolerances(base: base, tight: voxelCellMetres(mesh).map { $0 * 0.95 } ?? loose, loose: loose)
+    }
+
+    /// Mesh nodes of a picked face: tight band first, loose band when it finds fewer than four.
+    static func regionNodeIDs(mesh: CalculiXMeshData, region: FEMFaceRegion, stlMesh: STLMesh, exteriorNodes: Set<Int>?,
+                              tolerances: RegionTolerances, progress: ((Double) -> Void)? = nil) -> [Int] {
+        let tight = FEMRegionNodeMapper.nodeIDs(mesh: mesh, region: region, stlMesh: stlMesh, toleranceMetres: tolerances.tight,
+                                                exteriorNodes: exteriorNodes, onTriangleProgress: progress)
+        guard tight.count < 4, tolerances.tight < tolerances.loose else { return tight }
+        return FEMRegionNodeMapper.nodeIDs(mesh: mesh, region: region, stlMesh: stlMesh, toleranceMetres: tolerances.loose,
+                                           exteriorNodes: exteriorNodes, onTriangleProgress: nil)
+    }
+
+    /// Edge length of a voxel hex mesh (largest of the three cell edges), nil for other meshes.
+    static func voxelCellMetres(_ mesh: CalculiXMeshData) -> Double? {
+        guard mesh.elementType == "C3D8", let first = mesh.elements.first, first.nodeIDs.count == 8 else { return nil }
+        let ids = Set(first.nodeIDs)
+        var positions: [Int: SIMD3<Double>] = [:]
+        for node in mesh.nodes where ids.contains(node.id) { positions[node.id] = SIMD3(node.x, node.y, node.z) }
+        guard let p0 = positions[first.nodeIDs[0]], let p1 = positions[first.nodeIDs[1]],
+              let p3 = positions[first.nodeIDs[3]], let p4 = positions[first.nodeIDs[4]] else { return nil }
+        let edge = max(simd_distance(p0, p1), simd_distance(p0, p3), simd_distance(p0, p4))
+        return edge > 0 ? edge : nil
+    }
+
+    /// Distribute a surface moment as nodal forces on continuum solids (no rotational DOFs).
+    /// F_i = (M / Σ|r_⊥|²) · (â × r_⊥) so Σ(r × F) ≈ M â.
+    static func forceCouplePerNode(
+        mesh: CalculiXMeshData,
+        nodeIDs: [Int],
+        axisX: Double,
+        axisY: Double,
+        axisZ: Double,
+        magnitudeNewtonMetres: Double
+    ) -> [(Double, Double, Double)] {
+        let axisLen = sqrt(axisX * axisX + axisY * axisY + axisZ * axisZ)
+        guard axisLen > 1e-12, abs(magnitudeNewtonMetres) > 1e-18 else {
+            return Array(repeating: (0, 0, 0), count: nodeIDs.count)
+        }
+        let ax = axisX / axisLen
+        let ay = axisY / axisLen
+        let az = axisZ / axisLen
+
+        let nodeByID = Dictionary(uniqueKeysWithValues: mesh.nodes.map { ($0.id, $0) })
+        var positions: [(Double, Double, Double)] = []
+        positions.reserveCapacity(nodeIDs.count)
+        for id in nodeIDs {
+            guard let n = nodeByID[id] else {
+                positions.append((0, 0, 0))
+                continue
+            }
+            positions.append((n.x, n.y, n.z))
+        }
+        let cx = positions.map(\.0).reduce(0, +) / Double(max(positions.count, 1))
+        let cy = positions.map(\.1).reduce(0, +) / Double(max(positions.count, 1))
+        let cz = positions.map(\.2).reduce(0, +) / Double(max(positions.count, 1))
+
+        var rPerp: [(Double, Double, Double)] = []
+        rPerp.reserveCapacity(positions.count)
+        var sumR2 = 0.0
+        for p in positions {
+            let rx = p.0 - cx
+            let ry = p.1 - cy
+            let rz = p.2 - cz
+            let along = rx * ax + ry * ay + rz * az
+            let px = rx - along * ax
+            let py = ry - along * ay
+            let pz = rz - along * az
+            rPerp.append((px, py, pz))
+            sumR2 += px * px + py * py + pz * pz
+        }
+        guard sumR2 > 1e-18 else {
+            return Array(repeating: (0, 0, 0), count: nodeIDs.count)
+        }
+        let scale = magnitudeNewtonMetres / sumR2
+        return rPerp.map { r in
+            let fx = scale * (ay * r.2 - az * r.1)
+            let fy = scale * (az * r.0 - ax * r.2)
+            let fz = scale * (ax * r.1 - ay * r.0)
+            return (fx, fy, fz)
+        }
+    }
+
+    enum Step: Equatable, Sendable {
+        case staticLinear
+        /// Eigenfrequencies; `lowerHz` > 0 shifts the solve so rigid-body modes of
+        /// an unsupported part stay out of the requested range.
+        case frequency(modes: Int, lowerHz: Double)
+    }
+
+    /// Modes below this are treated as rigid-body motion of an unsupported part.
+    static let rigidBodyCutoffHz = 1.0
+
+    static func inpContents(
+        mesh: CalculiXMeshData,
+        material: EngineeringMaterial,
+        gravityMagnitude: Double,
+        fixedSets: [(name: String, nodeIDs: [Int], restraint: FEMSupportRestraint)],
+        loadSets: [(name: String, nodeIDs: [Int], forcePerNode: (Double, Double, Double))] = [],
+        nodalForces: [Int: SIMD3<Double>] = [:],
+        step: Step = .staticLinear,
+        onProgress: (Double) -> Void = { _ in }
+    ) -> String {
+        var lines: [String] = []
+        lines.reserveCapacity(mesh.nodes.count + mesh.elements.count + 256)
+        lines.append("** Kernfield CalculiX input (generated)")
+        lines.append("** Material: \(material.name)")
+        lines.append("** Units: m, N, Pa, kg, s")
+        lines.append("*HEADING")
+        lines.append("Kernfield FEM — \(material.name)")
+        lines.append("*NODE")
+        let sortedNodes = mesh.nodes.indices.dropFirst().allSatisfy { mesh.nodes[$0 - 1].id <= mesh.nodes[$0].id }
+            ? mesh.nodes : mesh.nodes.sorted(by: { $0.id < $1.id })
+        for (index, node) in sortedNodes.enumerated() {
+            lines.append(String(format: "%d, %.8g, %.8g, %.8g", node.id, node.x, node.y, node.z))
+            if index.isMultiple(of: 8192) {
+                onProgress(Double(index) / Double(max(mesh.nodes.count, 1)) * 0.5)
+            }
+        }
+        lines.append("*ELEMENT, TYPE=\(mesh.elementType), ELSET=Eall")
+        let sortedElements = mesh.elements.indices.dropFirst().allSatisfy { mesh.elements[$0 - 1].id <= mesh.elements[$0].id }
+            ? mesh.elements : mesh.elements.sorted(by: { $0.id < $1.id })
+        for (index, element) in sortedElements.enumerated() {
+            let ids = element.nodeIDs.map(String.init).joined(separator: ", ")
+            lines.append("\(element.id), \(ids)")
+            if index.isMultiple(of: 8192) {
+                onProgress(0.5 + Double(index) / Double(max(mesh.elements.count, 1)) * 0.5)
+            }
+        }
+        onProgress(1)
+
+        for set in fixedSets {
+            lines.append("*NSET, NSET=\(set.name)")
+            lines.append(contentsOf: chunkedCSV(set.nodeIDs, perLine: 16))
+        }
+        for set in loadSets {
+            lines.append("*NSET, NSET=\(set.name)")
+            lines.append(contentsOf: chunkedCSV(set.nodeIDs, perLine: 16))
+        }
+
+        lines.append("*MATERIAL, NAME=Mat1")
+        lines.append("*ELASTIC")
+        lines.append(String(format: "%.8g, %.8g", material.youngsModulusPa, material.poissonsRatio))
+        lines.append("*DENSITY")
+        lines.append(String(format: "%.8g", material.densityKgM3))
+        lines.append("*SOLID SECTION, ELSET=Eall, MATERIAL=Mat1")
+
+        if !fixedSets.isEmpty { lines.append("*BOUNDARY") }
+        for set in fixedSets {
+            switch set.restraint {
+            case .fixed:
+                lines.append("\(set.name), 1, 3")
+            case .fixedNormal:
+                // Approximate: fix all DOF for v0 when only normal was requested on coarse STL patches.
+                lines.append("\(set.name), 1, 3")
+            }
+        }
+
+        lines.append("*STEP")
+        if case .frequency(let modes, let lowerHz) = step {
+            lines.append("*FREQUENCY")
+            lines.append(lowerHz > 0 ? String(format: "%d, , %.6g", modes, lowerHz) : "\(modes)")
+            lines.append("*NODE FILE")
+            lines.append("U")
+            lines.append("*END STEP")
+            lines.append("")
+            return lines.joined(separator: "\n")
+        }
+        lines.append(Self.staticStepKeyword(nodeCount: mesh.nodes.count))
+        if abs(gravityMagnitude) > 1e-12 {
+            lines.append("*DLOAD")
+            lines.append(String(format: "Eall, GRAV, %.8g, 0., 0., -1.", abs(gravityMagnitude)))
+        }
+        if !nodalForces.isEmpty {
+            // Mapped CFD wall pressure, node by node.
+            lines.append("*CLOAD")
+            for (node, force) in nodalForces.sorted(by: { $0.key < $1.key }) {
+                for (dof, value) in [(1, force.x), (2, force.y), (3, force.z)] where abs(value) > 1e-18 {
+                    lines.append(String(format: "%d, %d, %.8g", node, dof, value))
+                }
+            }
+        }
+        if !loadSets.isEmpty {
+            lines.append("*CLOAD")
+            for set in loadSets {
+                let f = set.forcePerNode
+                if abs(f.0) > 1e-18 {
+                    lines.append(String(format: "%@, 1, %.8g", set.name, f.0))
+                }
+                if abs(f.1) > 1e-18 {
+                    lines.append(String(format: "%@, 2, %.8g", set.name, f.1))
+                }
+                if abs(f.2) > 1e-18 {
+                    lines.append(String(format: "%@, 3, %.8g", set.name, f.2))
+                }
+            }
+        }
+        lines.append("*NODE FILE")
+        lines.append("U")
+        lines.append("*EL FILE")
+        lines.append("S, E")
+        lines.append("*END STEP")
+        lines.append("")
+        return lines.joined(separator: "\n")
+    }
+
+    /// Backward-compatible helper used by older unit tests.
+    static func inpContents(
+        mesh: CalculiXMeshData,
+        material: EngineeringMaterial,
+        gravityMagnitude: Double,
+        fixedNodeIDs: [Int]
+    ) -> String {
+        inpContents(
+            mesh: mesh,
+            material: material,
+            gravityMagnitude: gravityMagnitude,
+            fixedSets: [(name: "Nfixed", nodeIDs: fixedNodeIDs, restraint: .fixed)],
+            loadSets: []
+        )
+    }
+
+    static func parseMSH2(at url: URL) throws -> CalculiXMeshData {
+        let text = try String(contentsOf: url, encoding: .utf8)
+        return try parseMSH2(text)
+    }
+
+    static func parseMSH2(_ text: String) throws -> CalculiXMeshData {
+        let lines = text.split(whereSeparator: \.isNewline).map { String($0).trimmingCharacters(in: .whitespaces) }
+        var index = 0
+
+        func advance() { index += 1 }
+        func current() -> String? { index < lines.count ? lines[index] : nil }
+
+        var nodes: [CalculiXMeshData.Node] = []
+        var elements: [CalculiXMeshData.Element] = []
+        var elementTypeName = "C3D4"
+
+        while let line = current() {
+            if line == "$Nodes" {
+                advance()
+                guard let countLine = current(), let count = Int(countLine) else {
+                    throw CalculiXInpWriterError.writeFailed(L("Invalid $Nodes block."))
+                }
+                advance()
+                for _ in 0..<count {
+                    guard let row = current() else { break }
+                    let parts = row.split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)
+                    guard parts.count >= 4,
+                          let id = Int(parts[0]),
+                          let x = Double(parts[1]),
+                          let y = Double(parts[2]),
+                          let z = Double(parts[3]) else {
+                        throw CalculiXInpWriterError.writeFailed(L("Invalid node line: \(row)"))
+                    }
+                    nodes.append(.init(id: id, x: x, y: y, z: z))
+                    advance()
+                }
+                if current() == "$EndNodes" { advance() }
+                continue
+            }
+
+            if line == "$Elements" {
+                advance()
+                guard let countLine = current(), let count = Int(countLine) else {
+                    throw CalculiXInpWriterError.writeFailed(L("Invalid $Elements block."))
+                }
+                advance()
+                for _ in 0..<count {
+                    guard let row = current() else { break }
+                    let parts = row.split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)
+                    guard parts.count >= 3,
+                          let id = Int(parts[0]),
+                          let type = Int(parts[1]),
+                          let tagCount = Int(parts[2]) else {
+                        throw CalculiXInpWriterError.writeFailed(L("Invalid element line: \(row)"))
+                    }
+                    let nodeStart = 3 + tagCount
+                    let nodeIDs = parts.dropFirst(nodeStart).compactMap(Int.init)
+                    if type == 4 {
+                        guard nodeIDs.count >= 4 else {
+                            throw CalculiXInpWriterError.writeFailed(L("Tet4 missing nodes: \(row)"))
+                        }
+                        elementTypeName = "C3D4"
+                        elements.append(.init(id: id, nodeIDs: Array(nodeIDs.prefix(4))))
+                    } else if type == 5 {
+                        guard nodeIDs.count >= 8 else {
+                            throw CalculiXInpWriterError.writeFailed(L("Hex8 missing nodes: \(row)"))
+                        }
+                        elementTypeName = "C3D8"
+                        elements.append(.init(id: id, nodeIDs: Array(nodeIDs.prefix(8))))
+                    } else if type == 11 {
+                        guard nodeIDs.count >= 10 else {
+                            throw CalculiXInpWriterError.writeFailed(L("Tet10 missing nodes: \(row)"))
+                        }
+                        elementTypeName = "C3D10"
+                        elements.append(.init(id: id, nodeIDs: Array(nodeIDs.prefix(10))))
+                    }
+                    advance()
+                }
+                if current() == "$EndElements" { advance() }
+                continue
+            }
+
+            advance()
+        }
+
+        guard !elements.isEmpty else { throw CalculiXInpWriterError.emptyMesh }
+        return CalculiXMeshData(nodes: nodes, elements: elements, elementType: elementTypeName)
+    }
+
+    private static func chunkedCSV(_ values: [Int], perLine: Int) -> [String] {
+        stride(from: 0, to: values.count, by: perLine).map { start in
+            let slice = values[start..<min(start + perLine, values.count)]
+            return slice.map(String.init).joined(separator: ", ")
+        }
+    }
+
+    /// Node islands connected through shared elements (floating FE parts).
+    private static func connectedNodeIslands(mesh: CalculiXMeshData) -> [[CalculiXMeshData.Node]] {
+        // Union each element's nodes with its first node. A full neighbor graph
+        // stores up to 28 edges per hex and dominates memory on large voxel meshes.
+        let indices = Dictionary(uniqueKeysWithValues: mesh.nodes.enumerated().map { ($0.element.id, $0.offset) })
+        var parent = Array(mesh.nodes.indices)
+        var size = Array(repeating: 1, count: mesh.nodes.count)
+        func root(_ index: Int) -> Int {
+            var current = index
+            while parent[current] != current {
+                parent[current] = parent[parent[current]]
+                current = parent[current]
+            }
+            return current
+        }
+        for element in mesh.elements {
+            guard let firstID = element.nodeIDs.first, let first = indices[firstID] else { continue }
+            for id in element.nodeIDs.dropFirst() {
+                guard let other = indices[id] else { continue }
+                var a = root(first)
+                var b = root(other)
+                if a == b { continue }
+                if size[a] < size[b] { swap(&a, &b) }
+                parent[b] = a
+                size[a] += size[b]
+            }
+        }
+        var groups: [Int: [CalculiXMeshData.Node]] = [:]
+        for (index, node) in mesh.nodes.enumerated() {
+            groups[root(index), default: []].append(node)
+        }
+        // Largest first so NfixedBase is the main body.
+        return groups.values.sorted { $0.count > $1.count }
+    }
+}

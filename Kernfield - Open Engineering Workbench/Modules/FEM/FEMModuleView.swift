@@ -1,0 +1,1831 @@
+//
+//  FEMModuleView.swift
+//  Kernfield - Open Engineering Workbench
+//
+//  FEM case workflow on the shared CaseWorkflow layout (UI/CaseWorkflow.swift):
+//  Geometry → Loads & supports → Analysis & material → Mesh → Solve → Results,
+//  with the part, picked loads/supports or the deformed result pinned above.
+//
+
+import Charts
+import SwiftUI
+
+struct FEMModuleView: View {
+    @Environment(WorkbenchModel.self) private var model
+
+    /// Remembered sub-step while the model-wide step is `.setup`.
+    @AppStorage("fem.caseStep.setupSubstep") private var setupSubstep = FEMCaseStep.geometry.rawValue
+    /// Shared with the preview panel: picking needs the viewport, so it opens on pick.
+    @AppStorage("fem.stepPreview.expanded") private var previewExpanded = true
+    @State private var facePickMode: FacePickMode = .none
+    @State private var highlightedTriangles: [Int] = []
+    @State private var draftRegion: FEMFaceRegion?
+    @State private var loadEditor: LoadEditorState?
+    @State private var supportEditor: SupportEditorState?
+    @State private var momentEditor: MomentEditorState?
+
+    private enum FacePickMode {
+        case none
+        case load
+        case pointLoad
+        case support
+        case moment
+    }
+
+    private var caseStep: Binding<FEMCaseStep> {
+        Binding(
+            get: { FEMCaseStep.resolve(model.femStep, setupSubstep: setupSubstep) },
+            set: { step in
+                if step.isSetupStep { setupSubstep = step.rawValue }
+                model.femStep = step.workbenchStep
+            }
+        )
+    }
+
+    var body: some View {
+        let context = model.femCaseWorkflowContext
+
+        CaseWorkflowScaffold(
+            steps: FEMCaseStep.allCases,
+            selection: caseStep,
+            status: { context.status(for: $0) },
+            footer: { context.footer(for: $0) },
+            willNavigate: { from, to in
+                if from.isSetupStep { model.persistFEMSettingsToManifest() }
+                if to != .loads { cancelPick() }
+            },
+            checks: { context.checks(for: $0) },
+            launchStep: .solve,
+            launchSummary: { femLaunchSummary },
+            header: { header },
+            preview: { height in previewPanel(availableHeight: height, context: context) },
+            content: { step in stepContent(step, context: context) }
+        )
+        .onAppear {
+            model.restoreModuleGeometrySelection("fem.calculix")
+            model.ensureFEMMaterialSelection()
+        }
+        .onChange(of: facePickMode) { _, mode in
+            if mode != .none, !previewExpanded {
+                withAnimation(CaseWorkflowMotion.panel) { previewExpanded = true }
+            }
+        }
+        .sheet(item: $loadEditor) { state in
+            SurfaceLoadEditorSheet(state: state) { load in
+                upsertLoad(load)
+                loadEditor = nil
+                facePickMode = .none
+                draftRegion = nil
+                highlightedTriangles = []
+            } onCancel: {
+                loadEditor = nil
+            }
+        }
+        .sheet(item: $supportEditor) { state in
+            SurfaceSupportEditorSheet(state: state) { support in
+                upsertSupport(support)
+                supportEditor = nil
+                facePickMode = .none
+                draftRegion = nil
+                highlightedTriangles = []
+            } onCancel: {
+                supportEditor = nil
+            }
+        }
+        .sheet(item: $momentEditor) { state in
+            SurfaceMomentEditorSheet(state: state) { moment in
+                upsertMoment(moment)
+                momentEditor = nil
+                facePickMode = .none
+                draftRegion = nil
+                highlightedTriangles = []
+            } onCancel: {
+                momentEditor = nil
+            }
+        }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("FEM")
+                .font(.largeTitle.weight(.semibold))
+            Text(verbatim: "CalculiX · \(model.femSettings.analysisKind.title)")
+                .font(.title3)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    /// Basic mode: large choice buttons, details hidden, stored values kept.
+    private var isSimple: Bool { model.experienceSettings.level.usesSimpleChoices }
+
+    private var simpleModeNote: some View {
+        CaseSimpleModeNote { model.experienceSettings.level = .advanced }
+    }
+
+    private func cancelPick() {
+        facePickMode = .none
+        draftRegion = nil
+        highlightedTriangles = []
+    }
+
+    // MARK: Pinned preview
+
+    private func previewPanel(availableHeight: CGFloat, context: FEMCaseWorkflowContext) -> some View {
+        let step = caseStep.wrappedValue
+        let showsResult = step == .results && model.femResultsMesh.map { !$0.vertices.isEmpty } == true
+        let share = showsResult ? 0.42 : 0.34
+        let height = min(showsResult ? 380 : 320, max(150, availableHeight * share))
+        return CaseWorkflowPreviewPanel(
+            title: showsResult ? L("Result preview") : (step == .loads && facePickMode != .none ? L("Pick on the part") : L("Model preview")),
+            systemImage: showsResult ? "waveform.path.ecg.rectangle" : "cube.transparent",
+            storageKey: "fem.stepPreview.expanded"
+        ) {
+            FEMPreviewSummaryRow()
+        } content: {
+            previewContent(step: step, showsResult: showsResult)
+                .frame(height: height)
+                .animation(CaseWorkflowMotion.panel, value: showsResult)
+        }
+    }
+
+    @ViewBuilder
+    private func previewContent(step: FEMCaseStep, showsResult: Bool) -> some View {
+        @Bindable var model = model
+        if showsResult, let mesh = model.femResultsMesh {
+            ResultsPreviewView(
+                mesh: mesh,
+                deformationScale: Binding(
+                    get: { model.femDeformationScale },
+                    set: { model.femDeformationScale = $0 }
+                ),
+                deformationExaggeration: $model.femDeformationExaggeration,
+                showDeformationSlider: true,
+                exportBaseName: "fem-\(URL(fileURLWithPath: model.calculiXCasePath).lastPathComponent)",
+                exportDirectoryURL: model.femExportsDirectoryURL,
+                showExtremaLabels: model.showFieldExtremaLabels,
+                minimumViewportSize: CGSize(width: 240, height: 150)
+            )
+            .transition(.opacity)
+        } else if model.importedGeometryPath.isEmpty {
+            CaseWorkflowPreviewPlaceholder(
+                text: L("No geometry loaded. Import or choose a part to see it here while you add loads, supports and the mesh."),
+                actionTitle: L("Open Geometry"),
+                action: { model.selection = .geometry }
+            )
+        } else {
+            GeometryPreviewView(
+                stlPath: model.importedGeometryPath,
+                domain: nil,
+                flowDirection: .plusX,
+                inletVelocity: 0,
+                facePickEnabled: step == .loads && facePickMode != .none,
+                highlightedTriangleIndices: highlightedTriangles,
+                vectorMarkers: step == .geometry ? [] : loadMarkers,
+                onTrianglePicked: { handleTrianglePick($0) },
+                onTriangleHit: { triangle, point in
+                    handleTrianglePick(triangle, hitPoint: point)
+                },
+                minimumViewportSize: CGSize(width: 240, height: 150)
+            )
+            .overlay(alignment: .bottomLeading) { previewBadge(step: step).padding(10) }
+            .help(L("Orbit with trackpad or mouse. In step Loads & supports, pick faces or points here."))
+        }
+    }
+
+    private var loadMarkers: [GeometryVectorMarker] {
+        model.femSettings.surfaceLoads.compactMap { load in
+            guard load.applicationRadiusMillimetres != nil else { return nil }
+            let f = load.forceVectorNewtons()
+            return GeometryVectorMarker(
+                id: load.id,
+                x: load.region.centroidX, y: load.region.centroidY, z: load.region.centroidZ,
+                dx: f.0, dy: f.1, dz: f.2,
+                nx: load.region.normalX, ny: load.region.normalY, nz: load.region.normalZ
+            )
+        }
+    }
+
+    @ViewBuilder
+    private func previewBadge(step: FEMCaseStep) -> some View {
+        if step == .loads, facePickMode != .none {
+            HStack(spacing: 8) {
+                CaseWorkflowPreviewBadge(text: pickModeHint, systemImage: "hand.point.up.left", tint: .orange)
+                Button("Cancel pick") { cancelPick() }
+                    .controlSize(.small)
+            }
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else if step == .mesh, let estimate = model.femElementEstimate {
+            CaseWorkflowPreviewBadge(
+                text: L("Element \(estimate.effectiveCellMillimetres.formatted(.number.precision(.fractionLength(2)))) mm · ca. \(estimate.elementsText) elements"),
+                systemImage: "square.grid.3x3",
+                tint: estimate.level.color
+            )
+            .transition(.opacity)
+        } else if step == .solve, model.isFEMSimulationRunning {
+            CaseWorkflowPreviewBadge(
+                text: L("Solving · \(ComputeProgressETA.percentLabel(model.computeProgress))"),
+                systemImage: "gearshape.2",
+                tint: .accentColor
+            )
+            .transition(.opacity)
+        }
+    }
+
+    // MARK: Steps
+
+    @ViewBuilder
+    private func stepContent(_ step: FEMCaseStep, context: FEMCaseWorkflowContext) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            switch step {
+            case .geometry: geometryPage(model: model)
+            case .loads: loadsPage(model: model)
+            case .analysis: analysisPage(model: model)
+            case .mesh: meshPage(model: model)
+            case .solve: solvePage(model: model)
+            case .results: resultsPage(model: model)
+            }
+            CaseStepChecklist(checks: context.checks(for: step))
+        }
+    }
+
+    private func geometryPage(model: WorkbenchModel) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Choose the part to analyse. The preview above stays visible in every step, so you can watch loads, supports, the mesh and the result appear on it.")
+                .foregroundStyle(.secondary)
+            if model.importedGeometryPath.isEmpty {
+                HStack {
+                    Text("Import geometry in the Geometry sidebar tab first.")
+                        .foregroundStyle(.orange)
+                    Button("Open Geometry") { model.selection = .geometry }
+                }
+            }
+            AnalysisGeometryPicker(moduleID: "fem.calculix")
+                .caseInputAnchor("geometry")
+            if !model.importedGeometryPath.isEmpty {
+                GroupBox("Geometry") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(URL(fileURLWithPath: model.importedGeometryPath).lastPathComponent)
+                            .font(.body.monospaced())
+                        if let box = model.geometryBoundingBox {
+                            Text(box.sizeDescriptionMillimetres)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 4)
+                }
+            }
+        }
+    }
+
+    private func loadsPage(model: WorkbenchModel) -> some View {
+        if isSimple { return AnyView(simpleLoadsPage(model: model)) }
+        return AnyView(detailedLoadsPage(model: model))
+    }
+
+    private func simpleLoadsPage(model: WorkbenchModel) -> some View {
+        VStack(alignment: .leading, spacing: 20) {
+            simpleModeNote
+            CaseChoiceGrid(
+                title: L("Self-weight"),
+                options: FEMGravityChoice.allCases.map {
+                    CaseChoiceOption(value: $0, title: $0.title, detail: $0.detail, systemImage: $0.systemImage)
+                },
+                selection: Binding(
+                    get: { FEMGravityChoice.matching(gravityMagnitude: model.femSettings.gravityMagnitude) },
+                    set: { model.femSettings.gravityMagnitude = $0.apply(to: model.femSettings.gravityMagnitude) }
+                )
+            )
+            .disabled(model.importedGeometryPath.isEmpty)
+            loadsAndSupportsBox(model: model, simple: true)
+                .caseInputAnchor("loadsAndSupports")
+        }
+    }
+
+    private func detailedLoadsPage(model: WorkbenchModel) -> some View {
+        @Bindable var model = model
+
+        return VStack(alignment: .leading, spacing: 16) {
+            GroupBox("Load case") {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Picker("Load case", selection: Binding(
+                            get: { model.femSettings.activeLoadCaseID },
+                            set: { if let id = $0 { model.activateFEMLoadCase(id) } }
+                        )) {
+                            Text("Current unsaved setup").tag(Optional<UUID>.none)
+                            ForEach(model.femSettings.loadCases) { loadCase in
+                                Text(loadCase.name).tag(Optional(loadCase.id))
+                            }
+                        }
+                        .frame(maxWidth: 260)
+                        Button("Save as load case", systemImage: "square.and.arrow.down") { model.saveCurrentFEMLoadCase() }
+                            .buttonStyle(.bordered)
+                    }
+                    if !model.femSettings.loadCombinations.isEmpty || model.femSettings.loadCases.count >= 2 {
+                        HStack {
+                            Picker("Combination", selection: Binding(get: { Optional<UUID>.none }, set: { if let id = $0 { model.activateFEMLoadCombination(id) } })) {
+                                Text("Apply combination…").tag(Optional<UUID>.none)
+                                ForEach(model.femSettings.loadCombinations) { Text($0.name).tag(Optional($0.id)) }
+                            }
+                            .frame(maxWidth: 260)
+                            Button("New combination", systemImage: "plus") { model.createFEMLoadCombinationFromFirstTwoCases() }
+                                .buttonStyle(.bordered)
+                                .disabled(model.femSettings.loadCases.count < 2)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 4)
+            }
+
+            GroupBox("Gravity & base") {
+                Form {
+                        LabeledContent {
+                            TextField(
+                                "Gravity",
+                                value: $model.femSettings.gravityMagnitude,
+                                format: .number.precision(.fractionLength(2))
+                            )
+                            .labelsHidden()
+                            .frame(maxWidth: 120)
+                        } label: {
+                            FieldInfoLabel(
+                                title: L("Gravity g [m/s²]"),
+                                info: L("Body-load magnitude in −Z (self-weight). Set 0 to disable gravity and rely only on surface loads.")
+                            )
+                        }
+                        Toggle("Auto-fix min-Z nodes", isOn: $model.femSettings.autoFixMinZ)
+                            .fieldInfo(L("Pins the lowest layer of nodes (base plate) so the model cannot fly off under gravity. Turn off if you define custom supports instead."))
+                }
+                .formStyle(.columns)
+                .padding(.vertical, 4)
+            }
+            .disabled(model.importedGeometryPath.isEmpty)
+
+            loadsAndSupportsBox(model: model, simple: false)
+                .caseInputAnchor("loadsAndSupports")
+            FEMCFDPressureBox()
+        }
+    }
+
+    private func analysisPage(model: WorkbenchModel) -> some View {
+        if isSimple { return AnyView(simpleAnalysisPage(model: model)) }
+        return AnyView(detailedAnalysisPage(model: model))
+    }
+
+    private func simpleAnalysisPage(model: WorkbenchModel) -> some View {
+        @Bindable var model = model
+        let currentCatalogID = model.selectedFEMMaterial?.catalogID
+        let matchedMaterial = FEMSimpleMaterialChoice.matching(catalogID: currentCatalogID)
+
+        return VStack(alignment: .leading, spacing: 20) {
+            simpleModeNote
+            CaseChoiceGrid(
+                title: L("What do you want to know?"),
+                options: FEMAnalysisKind.simpleChoices,
+                selection: $model.femSettings.analysisKind
+            )
+            .caseInputAnchor("analysis")
+            CaseChoiceGrid(
+                title: L("What is the part made of?"),
+                options: FEMSimpleMaterialChoice.allCases.map {
+                    CaseChoiceOption(value: $0, title: $0.title, detail: $0.detail, systemImage: $0.systemImage,
+                                     isAvailable: MaterialCatalog.material(catalogID: $0.catalogID) != nil)
+                },
+                selection: Binding<FEMSimpleMaterialChoice?>(
+                    get: { matchedMaterial },
+                    set: { choice in
+                        guard let choice, let material = MaterialCatalog.material(catalogID: choice.catalogID) else { return }
+                        model.femSettings.materialID = material.id
+                    }
+                )
+            )
+            .caseInputAnchor("material")
+            if matchedMaterial == nil, let material = model.selectedFEMMaterial {
+                Label(L("Current material: \(material.name). Pick a button above to replace it."), systemImage: "info.circle")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .onAppear { model.ensureFEMMaterialSelection() }
+    }
+
+    private func detailedAnalysisPage(model: WorkbenchModel) -> some View {
+        @Bindable var model = model
+
+        return VStack(alignment: .leading, spacing: 16) {
+            GroupBox("Analysis") {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Linear elasticity on the VM. Choose the analysis type, the material and the solver resources.")
+                        .foregroundStyle(.secondary)
+                    Form {
+                        LabeledContent {
+                            Picker("Backend", selection: $model.femSettings.backend) {
+                                ForEach(FEMSolverBackend.allCases) { Text($0.rawValue).tag($0) }
+                            }
+                            .labelsHidden()
+                        } label: {
+                            FieldInfoLabel(
+                                title: L("Backend"),
+                                info: L("FEM solver stack. CalculiX (ccx) is wired today: local voxel hex mesh, then solve on the Multipass VM.")
+                            )
+                        }
+                        LabeledContent {
+                            Picker("Analysis", selection: $model.femSettings.analysisKind) {
+                                ForEach(FEMAnalysisKind.allCases) { Text($0.title).tag($0) }
+                            }
+                            .labelsHidden()
+                        } label: {
+                            FieldInfoLabel(
+                                title: L("Analysis type"),
+                                info: L("Static linear elasticity and modal analysis (CalculiX *FREQUENCY: eigenfrequencies and mode shapes) are implemented. Transient dynamics is reserved.")
+                            )
+                        }
+                        if model.femSettings.analysisKind == .modal {
+                            LabeledContent("Modes") {
+                                TextField("n", value: $model.femSettings.modalModeCount, format: .number)
+                                    .frame(maxWidth: 80)
+                            }
+                            Toggle(isOn: $model.femSettings.modalExcludeRigidBodyModes) {
+                                FieldInfoLabel(title: L("Exclude rigid-body modes"), info: L("For a part without supports: the six rigid-body modes near 0 Hz are left out, so the list starts with the first elastic mode."))
+                            }
+                            Text("Loads are ignored in a modal analysis; supports define the boundary conditions.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        if model.femSettings.analysisKind == .dynamicTransient {
+                            LabeledContent("Duration [s]") {
+                                TextField("t", value: $model.femSettings.dynamicDurationSeconds, format: .number)
+                                    .frame(maxWidth: 100)
+                            }
+                            Text("Transient dynamics not wired yet — settings are stored.")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                        }
+                        LabeledContent {
+                            Picker("Material", selection: $model.femSettings.materialID) {
+                                Text("Select material…").tag(Optional<UUID>.none)
+                                ForEach(MaterialCategory.allCases) { category in
+                                    Section(category.title) {
+                                        ForEach(model.availableMaterials.filter { $0.category == category }) { material in
+                                            Text(material.name).tag(Optional(material.id))
+                                        }
+                                    }
+                                }
+                            }
+                            .labelsHidden()
+                        } label: {
+                            FieldInfoLabel(
+                                title: L("Material"),
+                                info: L("Elastic properties (E, ν, ρ) written into the CalculiX deck. Manage the catalog in the Materials sidebar.")
+                            )
+                        }
+                        LabeledContent {
+                            TextField("Threads", value: $model.femSettings.solverThreads, format: .number)
+                                .labelsHidden()
+                                .frame(maxWidth: 120)
+                        } label: {
+                            FieldInfoLabel(
+                                title: L("CalculiX threads"),
+                                info: L("0 selects all available VM cores minus two. A positive value is capped at the VM core count. The generated solve command exports OMP_NUM_THREADS before starting ccx.")
+                            )
+                        }
+                    }
+                    .formStyle(.columns)
+
+                    if let material = model.selectedFEMMaterial {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(material.elasticSummary)
+                                .font(.callout.monospaced())
+                                .foregroundStyle(.secondary)
+                            Text(material.strengthSummary)
+                                .font(.callout.monospaced())
+                                .foregroundStyle(.secondary)
+                            Button("Open Materials library", systemImage: "cylinder.split.1x2") {
+                                model.selection = .materials
+                            }
+                            .buttonStyle(.link)
+                        }
+                        FEMMaterialReferenceCharts(material: material, peakVonMisesPa: nil)
+                    } else {
+                        Text("Choose a material from the Materials library.")
+                            .foregroundStyle(.orange)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 4)
+            }
+            .caseInputAnchor("material")
+
+            GroupBox("Parameter studies") {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Studies are stored with the FEM setup. Each sample becomes a separate, traceable case when run.")
+                                .font(.caption).foregroundStyle(.secondary)
+                            ForEach($model.femSettings.parameterStudies) { $study in
+                                HStack {
+                                    TextField("Name", text: $study.name)
+                                    Picker("Variable", selection: $study.parameter) {
+                                        Text("Gravity").tag(FEMParameterKind.gravity)
+                                        Text("Load scale").tag(FEMParameterKind.loadScale)
+                                        Text("Element size").tag(FEMParameterKind.elementSize)
+                                    }
+                                    TextField("Start", value: $study.start, format: .number).frame(width: 70)
+                                    TextField("End", value: $study.end, format: .number).frame(width: 70)
+                                    TextField("n", value: $study.sampleCount, format: .number).frame(width: 45)
+                                    Text("\(study.samples().count) variants").font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                            Button("Add study", systemImage: "plus") { model.addFEMParameterStudy() }.buttonStyle(.bordered)
+                        }.padding(.vertical, 3)
+                    }
+        }
+        .onAppear {
+            model.ensureFEMMaterialSelection()
+        }
+    }
+
+    /// Element size and order are edited in the Mesh step.
+    @ViewBuilder
+    private func meshSizeFields(model: WorkbenchModel) -> some View {
+        @Bindable var model = model
+        Form {
+                        LabeledContent {
+                            TextField(
+                                "Element size",
+                                value: $model.femSettings.elementSizeMillimetres,
+                                format: .number.precision(.fractionLength(2))
+                            )
+                            .labelsHidden()
+                            .frame(maxWidth: 120)
+                        } label: {
+                            FieldInfoLabel(
+                                title: L("Element size [mm]"),
+                                info: L("Voxel / hex edge length. Must be ≤ the thinnest feature (mast–jib junction, boom walls) or those parts vanish from the solid. Smaller = more elements and longer solves.")
+                            )
+                        }
+                        LabeledContent {
+                            Picker("Element order", selection: $model.femSettings.elementOrder) {
+                                ForEach(FEMElementOrder.allCases) { Text(verbatim: $0.title).tag($0) }
+                            }
+                            .labelsHidden()
+                        } label: {
+                            FieldInfoLabel(
+                                title: L("Element order"),
+                                info: L("First-order hexes (C3D8) are used on the voxel path. Second-order is reserved for future tet/gmsh paths.")
+                            )
+                        }
+        }
+        .formStyle(.columns)
+        .disabled(model.isComputeBusy || model.isFEMSimulationRunning)
+    }
+
+    private func loadsAndSupportsBox(model: WorkbenchModel, simple: Bool) -> some View {
+        GroupBox("Loads & supports") {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Pick a face or point in the preview, then set direction and magnitude. Forces are applied to nearby surface nodes.")
+                    .foregroundStyle(.secondary)
+
+                if simple {
+                    simplePickTiles(model: model)
+                }
+
+                HStack(spacing: 14) {
+                    Label("\(model.femSettings.surfaceLoads.count) loads", systemImage: "arrow.down.right.and.arrow.up.left")
+                    Label("\(model.femSettings.surfaceMoments.count) moments", systemImage: "rotate.3d")
+                    Label("\(model.femSettings.surfaceSupports.count + (model.femSettings.autoFixMinZ ? 1 : 0)) supports", systemImage: "pin.fill")
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+                if !simple { HStack {
+                    Button("Add surface load…", systemImage: "arrow.down.square") {
+                        facePickMode = .load
+                        draftRegion = nil
+                        highlightedTriangles = []
+                    }
+                    .help("Add load")
+                    .fieldInfo(L("Click a face in the preview, then set force direction and magnitude. Loads are mapped onto nearby voxel surface nodes."))
+                    .disabled(model.importedGeometryPath.isEmpty || facePickMode != .none)
+
+                    Button("Add point load…", systemImage: "arrow.down") {
+                        facePickMode = .pointLoad
+                        draftRegion = nil
+                        highlightedTriangles = []
+                    }
+                    .fieldInfo(L("Click a point on the preview. The load acts on exterior mesh nodes within a small radius; a direction arrow marks it."))
+                    .disabled(model.importedGeometryPath.isEmpty || facePickMode != .none)
+
+                    Button("Add support…", systemImage: "pin") {
+                        facePickMode = .support
+                        draftRegion = nil
+                        highlightedTriangles = []
+                    }
+                    .help("Add support")
+                    .fieldInfo(L("Click a face to constrain selected DOFs (fixed support). Combined with optional min-Z auto-fix for the base."))
+                    .disabled(model.importedGeometryPath.isEmpty || facePickMode != .none)
+
+                    Button("Add moment…", systemImage: "arrow.clockwise.circle") {
+                        facePickMode = .moment
+                        draftRegion = nil
+                        highlightedTriangles = []
+                    }
+                    .help("Add moment")
+                    .fieldInfo(L("Pick a face, then enter torque [N·m] and axis. Applied as a force couple on continuum nodes (solids have no rotational DOFs)."))
+                    .disabled(model.importedGeometryPath.isEmpty || facePickMode != .none)
+                    Spacer()
+                } }
+
+                if model.femSettings.surfaceLoads.isEmpty
+                    && model.femSettings.surfaceSupports.isEmpty
+                    && model.femSettings.surfaceMoments.isEmpty {
+                    Text("No loads, moments, or supports yet. Gravity\(model.femSettings.autoFixMinZ ? " + min-Z fix" : "") will still run.")
+                        .foregroundStyle(.secondary)
+                }
+
+                ForEach(model.femSettings.surfaceLoads) { load in
+                    HStack(alignment: .firstTextBaseline) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(load.name).font(.body.weight(.medium))
+                            Text("\(load.applicationRadiusMillimetres == nil ? "Surface" : "Point") · \(load.direction.title) · \(load.magnitudeKind.title) = \(load.magnitude.formatted(.number.precision(.significantDigits(3))))")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Text(load.region.summaryLine)
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(.tertiary)
+                        }
+                        Spacer()
+                        Button("Show", systemImage: "eye") {
+                            highlightedTriangles = load.region.triangleIndices
+                        }
+                        Button("Edit", systemImage: "pencil") {
+                            loadEditor = .edit(load)
+                            highlightedTriangles = load.region.triangleIndices
+                        }
+                        Button("Remove", role: .destructive) {
+                            model.femSettings.surfaceLoads.removeAll { $0.id == load.id }
+                            model.persistFEMSettingsToManifest()
+                        }
+                    }
+                    Divider()
+                }
+
+                ForEach(model.femSettings.surfaceMoments) { moment in
+                    HStack(alignment: .firstTextBaseline) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(moment.name).font(.body.weight(.medium))
+                            Text(moment.axisSummary)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Text(moment.region.summaryLine)
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(.tertiary)
+                        }
+                        Spacer()
+                        Button("Show", systemImage: "eye") {
+                            highlightedTriangles = moment.region.triangleIndices
+                        }
+                        Button("Edit", systemImage: "pencil") {
+                            momentEditor = .edit(moment)
+                            highlightedTriangles = moment.region.triangleIndices
+                        }
+                        Button("Remove", role: .destructive) {
+                            model.femSettings.surfaceMoments.removeAll { $0.id == moment.id }
+                            model.persistFEMSettingsToManifest()
+                        }
+                    }
+                    Divider()
+                }
+
+                ForEach(model.femSettings.surfaceSupports) { support in
+                    HStack(alignment: .firstTextBaseline) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(support.name).font(.body.weight(.medium))
+                            Text(support.restraint.title)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Text(support.region.summaryLine)
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(.tertiary)
+                        }
+                        Spacer()
+                        Button("Show", systemImage: "eye") {
+                            highlightedTriangles = support.region.triangleIndices
+                        }
+                        Button("Edit", systemImage: "pencil") {
+                            supportEditor = .edit(support)
+                            highlightedTriangles = support.region.triangleIndices
+                        }
+                        Button("Remove", role: .destructive) {
+                            model.femSettings.surfaceSupports.removeAll { $0.id == support.id }
+                            model.persistFEMSettingsToManifest()
+                        }
+                    }
+                    if support.id != model.femSettings.surfaceSupports.last?.id {
+                        Divider()
+                    }
+                }
+            }
+            .padding(.vertical, 4)
+        }
+    }
+
+    /// Basic mode: the pick actions as large tiles; a tile stays highlighted while its pick is active.
+    private func simplePickTiles(model: WorkbenchModel) -> some View {
+        let disabled = model.importedGeometryPath.isEmpty
+        return LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 12, alignment: .top)], alignment: .leading, spacing: 12) {
+            pickTile(.support, title: L("Hold a face"), detail: L("Click the face where the part is fixed, screwed or clamped."), systemImage: "pin.fill")
+            pickTile(.load, title: L("Push on a face"), detail: L("Click a face and enter the force, e.g. 100 N downwards."), systemImage: "arrow.down.square")
+            pickTile(.pointLoad, title: L("Push at a point"), detail: L("Click a single spot, e.g. where a weight hangs."), systemImage: "arrow.down")
+            if facePickMode != .none {
+                CaseActionTile(title: L("Cancel picking"), detail: L("Leave pick mode without adding anything."), systemImage: "xmark.circle") {
+                    cancelPick()
+                }
+                .transition(.opacity.combined(with: .scale(scale: 0.95)))
+            }
+        }
+        .disabled(disabled)
+        .animation(CaseWorkflowMotion.panel, value: facePickMode)
+    }
+
+    private func pickTile(_ mode: FacePickMode, title: String, detail: String, systemImage: String) -> some View {
+        CaseActionTile(title: title, detail: detail, systemImage: systemImage, isActive: facePickMode == mode) {
+            if facePickMode == mode {
+                cancelPick()
+            } else {
+                facePickMode = mode
+                draftRegion = nil
+                highlightedTriangles = []
+            }
+        }
+    }
+
+    @MainActor
+    private func handleTrianglePick(_ triangleIndex: Int, hitPoint: SIMD3<Float>? = nil) {
+        guard facePickMode != .none else { return }
+        let path = model.importedGeometryPath
+        guard !path.isEmpty else { return }
+        let mode = facePickMode
+        model.statusMessage = L("Clustering face… (large STLs can take a few seconds)")
+        Task.detached(priority: .userInitiated) {
+            let mesh: STLMesh?
+            let cached = await MainActor.run { model.cachedImportedSTLMesh }
+            if let cached, cached.triangleCount > 0 {
+                mesh = cached
+            } else {
+                mesh = try? STLAnalyzer().parseSTL(at: path)
+                if let mesh {
+                    await MainActor.run {
+                        model.cachedImportedSTLMesh = mesh
+                    }
+                }
+            }
+            let region = mesh.flatMap { mesh in
+                mode == .pointLoad
+                    ? STLFaceClusterer.singleTriangleRegion(from: mesh, triangleIndex: triangleIndex,
+                                                            hitPoint: hitPoint)
+                    : STLFaceClusterer.region(
+                        from: mesh,
+                        seedTriangleIndex: triangleIndex,
+                        maxTriangles: STLFaceClusterer.fullFaceMaxTriangles,
+                        selection: .tangent
+                    )
+            }
+            await MainActor.run {
+                guard facePickMode == mode else { return }
+                guard let region else {
+                    model.statusMessage = L("Could not cluster a face at that pick.")
+                    return
+                }
+                draftRegion = region
+                highlightedTriangles = region.triangleIndices
+                let capped = region.triangleIndices.count >= STLFaceClusterer.fullFaceMaxTriangles
+                model.statusMessage = capped
+                    ? L("Surface reconstruction capped at \(region.triangleIndices.count) triangles.")
+                    : L("Reconstructed surface · \(region.triangleIndices.count) triangles.")
+                switch mode {
+                case .load:
+                    loadEditor = .create(region)
+                case .pointLoad:
+                    loadEditor = .createPoint(region)
+                case .support:
+                    supportEditor = .create(region)
+                case .moment:
+                    momentEditor = .create(region)
+                case .none:
+                    break
+                }
+            }
+        }
+    }
+
+    private var pickModeHint: String {
+        switch facePickMode {
+        case .load: return L("Pick mode: click a face for a surface load. Orbit is paused.")
+        case .pointLoad: return L("Pick mode: click a point for a local load. Orbit is paused.")
+        case .support: return L("Pick mode: click a face for a support. Orbit is paused.")
+        case .moment: return L("Pick mode: click a face for a surface moment. Orbit is paused.")
+        case .none: return ""
+        }
+    }
+
+    private func upsertLoad(_ load: FEMSurfaceLoad) {
+        if let index = model.femSettings.surfaceLoads.firstIndex(where: { $0.id == load.id }) {
+            model.femSettings.surfaceLoads[index] = load
+        } else {
+            model.femSettings.surfaceLoads.append(load)
+        }
+        model.persistFEMSettingsToManifest()
+    }
+
+    private func upsertSupport(_ support: FEMSurfaceSupport) {
+        if let index = model.femSettings.surfaceSupports.firstIndex(where: { $0.id == support.id }) {
+            model.femSettings.surfaceSupports[index] = support
+        } else {
+            model.femSettings.surfaceSupports.append(support)
+        }
+        model.persistFEMSettingsToManifest()
+    }
+
+    private func upsertMoment(_ moment: FEMSurfaceMoment) {
+        if let index = model.femSettings.surfaceMoments.firstIndex(where: { $0.id == moment.id }) {
+            model.femSettings.surfaceMoments[index] = moment
+        } else {
+            model.femSettings.surfaceMoments.append(moment)
+        }
+        model.persistFEMSettingsToManifest()
+    }
+
+    private func femAmpel(_ estimate: FEMElementEstimate) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Estimated FEM mesh effort")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            HStack(spacing: 10) {
+                Circle()
+                    .fill(estimate.level.color)
+                    .frame(width: 14, height: 14)
+                Text(estimate.level.title)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(estimate.level.color)
+                Text("· ca. \(estimate.elementsText) elements")
+                    .font(.body.monospaced())
+            }
+
+            Text(
+                estimate.isCapped
+                    ? "Requested \(estimate.requestedCellMillimetres.formatted(.number.precision(.fractionLength(2)))) mm → effective \(estimate.effectiveCellMillimetres.formatted(.number.precision(.fractionLength(2)))) mm (axis cap \(STLMeshPrep.maxCellsPerAxisDefault)) · fill ≈ \(Int(FEMElementEstimate.organicFillFraction * 100))%"
+                    : "Element \(estimate.requestedCellMillimetres.formatted(.number.precision(.fractionLength(2)))) mm · voxel fill ≈ \(Int(FEMElementEstimate.organicFillFraction * 100))%"
+            )
+            .font(.caption.monospaced())
+            .foregroundStyle(.secondary)
+
+            Text(
+                String(
+                    format: L("Budget on this Mac: %.0f GB RAM, %d cores — %@"),
+                    estimate.hardware.ramGigabytes,
+                    estimate.hardware.processorCount,
+                    estimate.budget.summary
+                )
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
+
+            if estimate.isCapped {
+                Text("Very fine sizes are capped so the solid hex mesh stays solvable — recreate the case after changing element size.")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            } else if estimate.level == .orange || estimate.level == .red {
+                Text("Fine voxels on a dense print can produce hundreds of thousands of hexes — expect long mesh/solve times.")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(estimate.level.color.opacity(0.08))
+        )
+    }
+
+    private func meshPage(model: WorkbenchModel) -> some View {
+        @Bindable var model = model
+
+        return VStack(alignment: .leading, spacing: 16) {
+            GroupBox("Mesh") {
+                VStack(alignment: .leading, spacing: 12) {
+                    if !isSimple {
+                    Text("Creates a case on the shared mount and builds a local voxel hex mesh at the element size (no gmsh — thin CAD and print STLs used to hang there). Generate mesh then only writes job.inp. Prefer element size ≤ thinnest feature (crane boom, stays).")
+                        .foregroundStyle(.secondary)
+                    }
+
+                    if isSimple {
+                        simpleModeNote
+                        CaseChoiceGrid(
+                            title: L("How fine should the mesh be?"),
+                            options: FEMMeshFineness.allCases.map {
+                                CaseChoiceOption(value: $0, title: $0.title, detail: $0.detail, systemImage: $0.systemImage,
+                                                 badge: $0 == .medium ? L("Recommended") : nil)
+                            },
+                            selection: Binding<FEMMeshFineness?>(
+                                get: { FEMMeshFineness.matching(elementSizeMillimetres: model.femSettings.elementSizeMillimetres, box: model.geometryBoundingBox) },
+                                set: { if let fineness = $0 { model.femSettings.elementSizeMillimetres = fineness.elementSizeMillimetres(for: model.geometryBoundingBox) } }
+                            ),
+                            minimumWidth: 200
+                        )
+                        .disabled(model.isComputeBusy || model.isFEMSimulationRunning)
+                        Text("Element size: \(model.femSettings.elementSizeMillimetres.formatted(.number.precision(.fractionLength(2)))) mm")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                    LabeledContent {
+                        TextField("Case name", text: $model.calculiXCaseName)
+                            .labelsHidden()
+                            .disabled(model.isComputeBusy || model.isFEMSimulationRunning)
+                    } label: {
+                        FieldInfoLabel(
+                            title: L("Case name"),
+                            info: L("Folder name under the Mac mount for this FEM case (geometry, mesh.msh, job.inp, results).")
+                        )
+                    }
+
+                    meshSizeFields(model: model)
+                    Button("Refine voxel mesh 2×", systemImage: "square.grid.4x3.fill") {
+                        model.femSettings.elementSizeMillimetres = max(
+                            STLMeshPrep.minCellMillimetres,
+                            model.femSettings.elementSizeMillimetres / 2
+                        )
+                    }
+                    .fieldInfo(L("Halves the voxel edge length in all three directions. Create a new case to apply it; a full 2× refinement can produce roughly eight times as many elements."))
+                    .disabled(model.isComputeBusy || model.isFEMSimulationRunning
+                        || model.femSettings.elementSizeMillimetres <= STLMeshPrep.minCellMillimetres)
+                    }
+                    if let estimate = model.femElementEstimate {
+                        femAmpel(estimate)
+                    }
+                    if !isSimple {
+                    Text("FEM currently refines the complete voxel grid. CFD-style local refinement needs conforming transition elements and is not yet available for these hex elements.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    }
+                    LabeledContent("Material", value: model.selectedFEMMaterial?.name ?? "—")
+                    LabeledContent("Loads", value: "\(model.femSettings.surfaceLoads.count)")
+                    LabeledContent("Supports", value: "\(model.femSettings.surfaceSupports.count)\(model.femSettings.autoFixMinZ ? " + min-Z" : "")")
+                    LabeledContent("Case", value: model.calculiXCasePath.isEmpty ? "—" : URL(fileURLWithPath: model.calculiXCasePath).lastPathComponent)
+
+                    if model.isComputeBusy && model.femStep == .mesh {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ProgressView(value: min(max(model.computeProgress, 0.01), 1.0)) {
+                                Text(model.computeDetail.isEmpty ? L("Working…") : model.computeDetail)
+                            }
+                            Text(ComputeProgressETA.percentLabel(model.computeProgress))
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+
+                    Text(model.femMeshStatusText)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+
+                    if let quality = model.femMeshQualityReport {
+                        Text(quality.summary)
+                            .font(.caption)
+                            .foregroundStyle(quality.level == .critical ? .red : quality.level == .warning ? .orange : .secondary)
+                            .textSelection(.enabled)
+                    }
+
+                    HStack {
+                        Button("Create case", systemImage: "folder.badge.plus") {
+                            Task { await model.createCalculiXCase() }
+                        }
+                        .fieldInfo(L("Writes the case folder and builds a local voxel hex mesh at the element size. Skips gmsh. Recreate after changing element size or geometry."))
+                        .disabled(
+                            model.isComputeBusy
+                                || model.isFEMSimulationRunning
+                                || model.importedGeometryPath.isEmpty
+                                || model.selectedFEMMaterial == nil
+                                || model.computeSettings.macPath.isEmpty
+                                || model.femSettings.backend != .calculix
+                        )
+
+                        Button("Generate mesh", systemImage: "square.grid.3x3") {
+                            Task { await model.runCalculiXMesh() }
+                        }
+                        .fieldInfo(L("On the voxel path this mostly writes job.inp from the existing mesh.msh (no gmsh). Requires Create case first."))
+                        .disabled(model.isComputeBusy || model.isFEMSimulationRunning || model.calculiXCasePath.isEmpty)
+                        .keyboardShortcut(.defaultAction)
+                    }
+                    .controlSize(isSimple ? .large : .regular)
+                }
+                .padding(.vertical, 4)
+            }
+            .caseInputAnchor("mesh")
+        }
+    }
+
+    /// Key facts shown in the launch summary above the Solve page.
+    private var femLaunchSummary: [CaseLaunchSummaryItem<FEMCaseStep>] {
+        let settings = model.femSettings
+        let part = model.importedGeometryPath.isEmpty
+            ? L("None") : URL(fileURLWithPath: model.importedGeometryPath).lastPathComponent
+        var supports = "\(settings.surfaceSupports.count)"
+        if settings.autoFixMinZ { supports += " + " + L("fixed base") }
+        var loads = "\(settings.surfaceLoads.count + settings.surfaceMoments.count)"
+        if abs(settings.gravityMagnitude) > 1e-12 { loads += " + " + L("gravity") }
+        let size = settings.elementSizeMillimetres.formatted(.number.precision(.fractionLength(0...2)))
+        return [
+            CaseLaunchSummaryItem(id: "part", title: L("Part"), value: part, systemImage: "cube", step: .geometry, anchor: "geometry"),
+            CaseLaunchSummaryItem(id: "analysis", title: L("Analysis type"), value: settings.analysisKind.title,
+                                  systemImage: settings.analysisKind.simpleSystemImage, step: .analysis, anchor: "analysis"),
+            CaseLaunchSummaryItem(id: "material", title: L("Material"), value: model.selectedFEMMaterial?.name ?? L("None"),
+                                  systemImage: "square.stack.3d.up", step: .analysis, anchor: "material"),
+            CaseLaunchSummaryItem(id: "supports", title: L("Supports"), value: supports,
+                                  systemImage: "pin", step: .loads, anchor: "loadsAndSupports"),
+            CaseLaunchSummaryItem(id: "loads", title: L("Loads"), value: loads,
+                                  systemImage: "arrow.down.to.line.compact", step: .loads, anchor: "loadsAndSupports"),
+            CaseLaunchSummaryItem(id: "mesh", title: L("Element size"), value: "\(size) mm",
+                                  systemImage: "square.grid.3x3", step: .mesh, anchor: "mesh")
+        ]
+    }
+
+    private func solvePage(model: WorkbenchModel) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            GroupBox("Solve") {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Runs ccx in the VM. Progress comes from log.ccx on the shared mount; Cancel uses a PID file.")
+                        .foregroundStyle(.secondary)
+
+                    LabeledContent("Backend", value: model.femSettings.backend.rawValue)
+                    LabeledContent("Compute VM", value: model.computeSettings.vmName)
+                    LabeledContent("Case", value: model.calculiXCasePath.isEmpty ? "—" : URL(fileURLWithPath: model.calculiXCasePath).lastPathComponent)
+
+                    if model.isFEMSimulationRunning || (model.isComputeBusy && model.femStep == .solve) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ProgressView(value: min(max(model.computeProgress, 0.01), 1.0)) {
+                                Text(model.computeDetail.isEmpty ? L("Running…") : model.computeDetail)
+                            }
+                            Text(ComputeProgressETA.percentLabel(model.computeProgress))
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+
+                    Text(model.femSolveStatusText)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+
+                    HStack {
+                        Button("Start solver", systemImage: "play.fill") {
+                            Task { await model.runCalculiXSolver() }
+                        }
+                        .disabled(
+                            model.calculiXCasePath.isEmpty
+                                || model.isFEMSimulationRunning
+                                || model.isComputeBusy
+                                || model.femSettings.backend != .calculix
+                        )
+                        .keyboardShortcut(.defaultAction)
+
+                        Button("Cancel") {
+                            Task { await model.cancelCalculiXSolver() }
+                        }
+                        .disabled(!model.isFEMSimulationRunning && !(model.isComputeBusy && model.femStep == .solve))
+
+                        Button("Refresh results", systemImage: "arrow.clockwise") {
+                            model.loadCalculiXResults()
+                        }
+                        .disabled(model.calculiXCasePath.isEmpty || model.isFEMSimulationRunning)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+        }
+    }
+
+    private func resultsPage(model: WorkbenchModel) -> some View {
+        @Bindable var model = model
+
+        return VStack(alignment: .leading, spacing: 16) {
+            if let modal = model.femModalResults, model.femSettings.analysisKind == .modal {
+                FEMModalPanel(modal: modal)
+            }
+            if let assessment = model.femResultAssessment, model.femModalResults == nil {
+                FEMResultDashboard(assessment: assessment)
+            }
+            if let material = model.selectedFEMMaterial {
+                FEMMaterialReferenceCharts(material: material, peakVonMisesPa: model.femNodalResults?.maxVonMises)
+            }
+            if model.femResultsMesh != nil || model.femNodalResults != nil {
+                GroupBox("Result display") {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Picker("Color by", selection: $model.femColorQuantity) {
+                            Text(ResultsColorQuantity.displacementMagnitude.title)
+                                .tag(ResultsColorQuantity.displacementMagnitude)
+                            Text(ResultsColorQuantity.vonMises.title)
+                                .tag(ResultsColorQuantity.vonMises)
+                                .disabled(model.femNodalResults?.maxVonMises == nil)
+                            Text(ResultsColorQuantity.safetyFactor.title)
+                                .tag(ResultsColorQuantity.safetyFactor)
+                                .disabled(model.femNodalResults?.maxVonMises == nil || model.selectedFEMMaterial?.yieldStrengthPa == nil)
+                        }
+                        .pickerStyle(.segmented)
+                        .fieldInfo(L("Scalar field painted on the surface: displacement magnitude |u| in mm, von Mises stress in MPa, or the safety factor yield ÷ von Mises (red below 1 yields, green is safe)."))
+                        .onChange(of: model.femColorQuantity) { _, _ in
+                            model.refreshFEMResultsMesh()
+                        }
+
+                        if let warning = model.femDisplacementWarning {
+                            Text(warning)
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+
+                        Toggle("Min / max labels", isOn: $model.showFieldExtremaLabels)
+                            .fieldInfo(L("Billboard labels at the minimum and maximum samples of the current field on the preview mesh."))
+
+                        if let mesh = model.femResultsMesh, !mesh.vertices.isEmpty {
+                            Label("The deformed result is shown in the preview above. Drag the slider there to scale the deformation.", systemImage: "arrow.up")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Text("FRD parsed but no surface triangles were extracted. Check element types in the FRD.")
+                                .foregroundStyle(.orange)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+            if model.femSettings.analysisKind == .staticLinear, model.femNodalResults?.maxVonMises != nil {
+                FEMFatiguePanel()
+            }
+            if !model.calculiXCasePath.isEmpty {
+                ComputeTimingSummaryView(casePath: model.calculiXCasePath)
+            }
+            GroupBox("Validation") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Check these conditions before using the result for a design decision. This is a plausibility review, not a certification.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    ForEach(model.femValidationChecks) { check in FEMCheckRow(check: check) }
+                }
+                .padding(.vertical, 4)
+            }
+            GroupBox("Detailed values") {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Displacement and stress from job.frd. Export PNG or a short deformation video from the preview above.")
+                        .foregroundStyle(.secondary)
+
+                    if let warning = model.resultInputWarning(moduleID: "fem.calculix") {
+                        Label(warning, systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(.orange)
+                    }
+                    if let summary = model.femResultsSummary {
+                        LabeledContent("job.frd", value: summary.frdPresent ? L("present") : L("missing"))
+                        LabeledContent("job.dat", value: summary.datPresent ? L("present") : L("missing"))
+                        LabeledContent("log.ccx", value: summary.logPresent ? L("present") : L("missing"))
+                        if let displayU = summary.displayDisplacementMagnitude ?? summary.maxDisplacementMagnitude {
+                            LabeledContent("typical |u| (p95)", value: String(format: "%.4g m", displayU))
+                        }
+                        if let maxU = summary.maxDisplacementMagnitude,
+                           let displayU = summary.displayDisplacementMagnitude,
+                           maxU > displayU * 20 {
+                            LabeledContent("raw max |u|", value: String(format: L("%.4g m (outliers)"), maxU))
+                        }
+                        if let displayVM = summary.displayVonMises ?? summary.maxVonMises {
+                            LabeledContent("von Mises color scale (p95)", value: String(format: L("%.2f MPa"), displayVM / 1e6))
+                        }
+                        if let maxVM = summary.maxVonMises {
+                            LabeledContent {
+                                Text(String(format: L("%.2f MPa"), maxVM / 1e6))
+                                    .foregroundStyle(model.femStressUtilization.map { $0 > 1.02 } == true ? Color.orange : Color.primary)
+                            } label: {
+                                FieldInfoLabel(
+                                    title: L("Actual peak von Mises"),
+                                    info: L("Highest FEM node stress. Topo-Opt compares this value with the allowable; the p95 color scale can be lower.")
+                                )
+                            }
+                            if let position = summary.peakVonMisesPosition {
+                                LabeledContent("Peak position (X, Y, Z)", value: String(format: "(%.1f, %.1f, %.1f) mm", position.x * 1e3, position.y * 1e3, position.z * 1e3))
+                            }
+                        }
+
+                        if let yield = model.selectedFEMMaterial?.yieldStrengthPa, yield > 0 {
+                            LabeledContent {
+                                Text(String(format: L("%.1f MPa"), yield / 1e6))
+                            } label: {
+                                FieldInfoLabel(
+                                    title: L("Yield Rp"),
+                                    info: L("Material yield / proof stress from the FEM material. Residual safety = Rp ÷ peak von Mises.")
+                                )
+                            }
+                            LabeledContent {
+                                Text(String(format: "%.2f", model.topoSettings.safetyFactor))
+                            } label: {
+                                FieldInfoLabel(
+                                    title: L("Design safety factor"),
+                                    info: L("Target SF from Topo-Opt setup. Allowable stress = Rp / this value. After a verification solve you want residual SF ≥ design SF.")
+                                )
+                            }
+                            let allowable = yield / max(model.topoSettings.safetyFactor, 0.1)
+                            LabeledContent("Topo-Opt allowable", value: String(format: L("%.2f MPa"), allowable / 1e6))
+                            if let maxVM = summary.maxVonMises, maxVM > allowable * 1.02 {
+                                Label("The original FEM case exceeds the Topo-Opt limit at the peak; removing material is blocked.", systemImage: "exclamationmark.triangle")
+                                    .foregroundStyle(.orange)
+                            }
+                            if let residual = model.femResidualSafetyFactor {
+                                LabeledContent {
+                                    Text(String(format: "%.2f", residual))
+                                        .foregroundStyle(residual + 1e-9 >= model.topoSettings.safetyFactor ? Color.primary : Color.orange)
+                                } label: {
+                                    FieldInfoLabel(
+                                        title: L("Residual safety factor"),
+                                        info: L("Rp / actual peak von Mises from this solve. Below the design SF, the original part exceeds the Topo-Opt allowable.")
+                                    )
+                                }
+                            }
+                            if let util = model.femStressUtilization {
+                                LabeledContent {
+                                    Text(String(format: L("%.0f%% of allowable"), util * 100))
+                                        .foregroundStyle(util <= 1.02 ? Color.primary : Color.orange)
+                                } label: {
+                                    FieldInfoLabel(
+                                        title: L("Utilization"),
+                                        info: L("Actual peak von Mises ÷ (Rp / design SF). Above 100% exceeds the Topo-Opt allowable. The color scale uses p95 and can hide local peaks.")
+                                    )
+                                }
+                            }
+                        } else {
+                            Text("Select a material with yield strength to see residual safety factors.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        if summary.nodeCount > 0 {
+                            LabeledContent("Surface mesh", value: L("\(summary.surfaceTriangleCount) tris · \(summary.nodeCount) nodes"))
+                        }
+                        Text(summary.statusLine)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                        if !summary.datTail.isEmpty {
+                            Text(summary.datTail)
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                        }
+                    } else {
+                        LabeledContent("Status", value: model.femSolveStatusText)
+                    }
+
+                    HStack {
+                        Button("Refresh", systemImage: "arrow.clockwise") {
+                            model.loadCalculiXResults()
+                        }
+                        .disabled(model.calculiXCasePath.isEmpty)
+
+                        Button("Open in Finder", systemImage: "folder") {
+                            model.openCalculiXCaseInFinder()
+                        }
+                        .disabled(model.calculiXCasePath.isEmpty)
+                    }
+
+                }
+                .padding(.vertical, 4)
+            }
+
+            if !model.femStressHotspots.isEmpty || !model.femDisplacementHotspots.isEmpty {
+                GroupBox("Critical hotspots") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        hotspotList(L("von Mises stress"), hotspots: model.femStressHotspots, unitScale: 1e-6, unit: "MPa")
+                        hotspotList(L("Displacement"), hotspots: model.femDisplacementHotspots, unitScale: 1e3, unit: "mm")
+                        Button("Export hotspots CSV…", systemImage: "square.and.arrow.up") { model.exportFEMHotspotsCSV() }
+                            .buttonStyle(.bordered)
+                    }
+                    .padding(.vertical, 3)
+                }
+            }
+
+        }
+        .onAppear {
+            if model.femResultsSummary == nil, !model.calculiXCasePath.isEmpty {
+                model.loadCalculiXResults()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func hotspotList(_ title: String, hotspots: [FEMHotspot], unitScale: Double, unit: String) -> some View {
+        if !hotspots.isEmpty {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.caption.weight(.semibold))
+                ForEach(hotspots) { hotspot in
+                    Text(String(format: L("Node %d · %.4g %@ · (%.3g, %.3g, %.3g) mm"), hotspot.nodeID, hotspot.value * unitScale, unit, hotspot.positionMetres.x * 1e3, hotspot.positionMetres.y * 1e3, hotspot.positionMetres.z * 1e3))
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+}
+
+/// One-way CFD → FEM coupling: wall pressure of a CFD case as load.
+private struct FEMCFDPressureBox: View {
+    @Environment(WorkbenchModel.self) private var model
+    @State private var fieldSummary = ""
+
+    var body: some View {
+        @Bindable var model = model
+        GroupBox("CFD wall pressure") {
+            VStack(alignment: .leading, spacing: 8) {
+                Toggle(L("Apply the wall pressure of a CFD case"), isOn: Binding(
+                    get: { model.femSettings.cfdPressureLoad != nil },
+                    set: { enabled in
+                        model.femSettings.cfdPressureLoad = enabled
+                            ? FEMCFDPressureLoad(casePath: model.openFOAMCasePath, density: model.cfdSettings.fluidDensity)
+                            : nil
+                        fieldSummary = ""
+                    }
+                ))
+                .disabled(model.openFOAMCasePath.isEmpty && model.femSettings.cfdPressureLoad == nil)
+                if model.openFOAMCasePath.isEmpty && model.femSettings.cfdPressureLoad == nil {
+                    Text(L("Solve a CFD case of the same geometry first.")).font(.caption).foregroundStyle(.secondary)
+                }
+                if let load = model.femSettings.cfdPressureLoad {
+                    LabeledContent(L("CFD case"), value: URL(fileURLWithPath: load.casePath).lastPathComponent)
+                    HStack {
+                        Text(L("Density [kg/m³]")).font(.caption)
+                        TextField("", value: binding(\.density), format: .number).frame(width: 80).textFieldStyle(.roundedBorder)
+                        Toggle(L("Kinematic pressure (p/ρ)"), isOn: binding(\.pressureIsKinematic))
+                    }
+                    HStack {
+                        Text(L("Load factor")).font(.caption)
+                        TextField("", value: binding(\.scale), format: .number).frame(width: 60).textFieldStyle(.roundedBorder)
+                        Text(L("Search distance [mm]")).font(.caption)
+                        TextField("", value: binding(\.maxDistanceMillimetres), format: .number).frame(width: 60).textFieldStyle(.roundedBorder)
+                    }
+                    HStack {
+                        Button(L("Read pressure field"), systemImage: "arrow.down.doc") { readField(load) }
+                        if !load.casePath.isEmpty && load.casePath != model.openFOAMCasePath && !model.openFOAMCasePath.isEmpty {
+                            Button(L("Use current CFD case"), systemImage: "wind") { model.femSettings.cfdPressureLoad?.casePath = model.openFOAMCasePath }
+                        }
+                    }
+                    if !fieldSummary.isEmpty { Text(fieldSummary).font(.caption).foregroundStyle(.secondary) }
+                    Text(L("Each exterior FEM face takes the pressure of the nearest CFD wall point and is loaded with p · A along its inward normal. Incompressible OpenFOAM solvers store p/ρ, so the density converts it to pascal. The resultant is written as a comment into job.inp."))
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.vertical, 4)
+        }
+    }
+
+    private func binding<T>(_ keyPath: WritableKeyPath<FEMCFDPressureLoad, T>) -> Binding<T> {
+        Binding(
+            get: { model.femSettings.cfdPressureLoad![keyPath: keyPath] },
+            set: { model.femSettings.cfdPressureLoad?[keyPath: keyPath] = $0 }
+        )
+    }
+
+    private func readField(_ load: FEMCFDPressureLoad) {
+        do {
+            let field = try CFDPressureLoadMapper.readField(load)
+            if let range = field.range {
+                fieldSummary = String(format: L("%d wall samples · p from %.4g to %.4g Pa"), field.points.count, range.lowerBound, range.upperBound)
+            }
+        } catch {
+            fieldSummary = error.localizedDescription
+        }
+    }
+}
+
+/// One pass / warning / fail line of a FEM checklist.
+struct FEMCheckRow: View {
+    let check: FEMValidationCheck
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: check.state == .pass ? "checkmark.circle.fill" : check.state == .warning ? "exclamationmark.triangle.fill" : "xmark.octagon.fill")
+                .foregroundStyle(check.state == .pass ? .green : check.state == .warning ? .orange : .red)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(check.title).font(.caption.weight(.semibold))
+                Text(check.detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
+/// Verdict banner and key figures at the top of the FEM results.
+struct FEMResultDashboard: View {
+    let assessment: FEMResultAssessment
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Image(systemName: icon).font(.title2).foregroundStyle(color)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.headline).foregroundStyle(color)
+                    Text(assessment.headline).font(.callout).foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            .padding(12)
+            .background(color.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
+            HStack(spacing: 10) {
+                tile(L("Min. safety factor"), value: assessment.minimumSafetyFactor.map { String(format: "%.2f", $0) } ?? "—",
+                     detail: String(format: L("target %.2f"), assessment.designSafetyFactor), color: sfColor(assessment.minimumSafetyFactor))
+                tile(L("SF away from peaks"), value: assessment.typicalSafetyFactor.map { String(format: "%.2f", $0) } ?? "—",
+                     detail: L("yield ÷ p95 stress"), color: sfColor(assessment.typicalSafetyFactor))
+                tile(L("Peak von Mises"), value: assessment.peakVonMisesPa.map { String(format: "%.1f MPa", $0 / 1e6) } ?? "—",
+                     detail: assessment.typicalVonMisesPa.map { String(format: L("p95 %.1f MPa"), $0 / 1e6) } ?? "", color: .blue)
+                tile(L("Max. displacement"), value: assessment.maxDisplacementMetres.map { String(format: "%.3g mm", $0 * 1e3) } ?? "—",
+                     detail: L("magnitude |u|"), color: .purple)
+            }
+            ForEach(assessment.checks) { FEMCheckRow(check: $0) }
+        }
+    }
+
+    private var color: Color {
+        switch assessment.verdict {
+        case .pass: return .green
+        case .review: return .orange
+        case .fail: return .red
+        }
+    }
+    private var icon: String {
+        switch assessment.verdict {
+        case .pass: return "checkmark.seal.fill"
+        case .review: return "exclamationmark.triangle.fill"
+        case .fail: return "xmark.octagon.fill"
+        }
+    }
+    private var title: String {
+        switch assessment.verdict {
+        case .pass: return L("Passes")
+        case .review: return L("Review needed")
+        case .fail: return L("Does not pass")
+        }
+    }
+    private func sfColor(_ value: Double?) -> Color {
+        guard let value else { return .secondary }
+        return value >= assessment.designSafetyFactor ? .green : (value >= 1 ? .orange : .red)
+    }
+    private func tile(_ title: String, value: String, detail: String, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            Text(value).font(.title3.weight(.semibold).monospacedDigit()).foregroundStyle(color)
+            Text(detail).font(.caption2).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(color.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+private enum LoadEditorState: Identifiable {
+    case create(FEMFaceRegion)
+    case createPoint(FEMFaceRegion)
+    case edit(FEMSurfaceLoad)
+
+    var id: String {
+        switch self {
+        case .create(let region): return "create-\(region.id.uuidString)"
+        case .createPoint(let region): return "point-\(region.id.uuidString)"
+        case .edit(let load): return load.id.uuidString
+        }
+    }
+
+    var draft: FEMSurfaceLoad {
+        switch self {
+        case .create(let region):
+            return FEMSurfaceLoad(region: region)
+        case .createPoint(let region):
+            return FEMSurfaceLoad(name: L("Point load"), region: region, magnitudeKind: .forceNewtons,
+                                  applicationRadiusMillimetres: 2)
+        case .edit(let load):
+            return load
+        }
+    }
+}
+
+private enum SupportEditorState: Identifiable {
+    case create(FEMFaceRegion)
+    case edit(FEMSurfaceSupport)
+
+    var id: String {
+        switch self {
+        case .create(let region): return "create-\(region.id.uuidString)"
+        case .edit(let support): return support.id.uuidString
+        }
+    }
+
+    var draft: FEMSurfaceSupport {
+        switch self {
+        case .create(let region):
+            return FEMSurfaceSupport(region: region)
+        case .edit(let support):
+            return support
+        }
+    }
+}
+
+private enum MomentEditorState: Identifiable {
+    case create(FEMFaceRegion)
+    case edit(FEMSurfaceMoment)
+
+    var id: String {
+        switch self {
+        case .create(let region): return "create-\(region.id.uuidString)"
+        case .edit(let moment): return moment.id.uuidString
+        }
+    }
+
+    var draft: FEMSurfaceMoment {
+        switch self {
+        case .create(let region):
+            return FEMSurfaceMoment(region: region)
+        case .edit(let moment):
+            return moment
+        }
+    }
+}
+
+private struct SurfaceLoadEditorSheet: View {
+    @State private var draft: FEMSurfaceLoad
+    let onSave: (FEMSurfaceLoad) -> Void
+    let onCancel: () -> Void
+
+    init(state: LoadEditorState, onSave: @escaping (FEMSurfaceLoad) -> Void, onCancel: @escaping () -> Void) {
+        _draft = State(initialValue: state.draft)
+        self.onSave = onSave
+        self.onCancel = onCancel
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(draft.applicationRadiusMillimetres == nil ? "Surface load" : "Point load")
+                .font(.title2.weight(.semibold))
+            Text(draft.region.summaryLine)
+                .font(.caption.monospaced())
+                .foregroundStyle(.secondary)
+
+            Form {
+                TextField("Name", text: $draft.name)
+                Picker("Direction", selection: $draft.direction) {
+                    ForEach(FEMLoadDirection.allCases) { Text($0.title).tag($0) }
+                }
+                if draft.applicationRadiusMillimetres == nil {
+                    Picker("Magnitude", selection: $draft.magnitudeKind) {
+                        ForEach(FEMLoadMagnitudeKind.allCases) { Text($0.title).tag($0) }
+                    }
+                } else {
+                    TextField("Effective radius [mm]", value: Binding(
+                        get: { draft.applicationRadiusMillimetres ?? 2 },
+                        set: { draft.applicationRadiusMillimetres = max(0.1, $0) }
+                    ), format: .number.precision(.fractionLength(2)))
+                }
+                TextField(
+                    draft.magnitudeKind == .forceNewtons ? "Force [N]" : "Pressure [Pa]",
+                    value: $draft.magnitude,
+                    format: .number.precision(.significantDigits(4))
+                )
+            }
+            .formStyle(.grouped)
+            .frame(minWidth: 420)
+
+            let force = draft.forceVectorNewtons()
+            Text(String(format: L("Resultant ≈ (%.3g, %.3g, %.3g) N"), force.0, force.1, force.2))
+                .font(.callout.monospaced())
+                .foregroundStyle(.secondary)
+
+            HStack {
+                Spacer()
+                Button("Cancel", action: onCancel)
+                    .keyboardShortcut(.cancelAction)
+                Button("Save", systemImage: "square.and.arrow.down") { onSave(draft) }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(24)
+    }
+}
+
+private struct SurfaceSupportEditorSheet: View {
+    @State private var draft: FEMSurfaceSupport
+    let onSave: (FEMSurfaceSupport) -> Void
+    let onCancel: () -> Void
+
+    init(state: SupportEditorState, onSave: @escaping (FEMSurfaceSupport) -> Void, onCancel: @escaping () -> Void) {
+        _draft = State(initialValue: state.draft)
+        self.onSave = onSave
+        self.onCancel = onCancel
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Support")
+                .font(.title2.weight(.semibold))
+            Text(draft.region.summaryLine)
+                .font(.caption.monospaced())
+                .foregroundStyle(.secondary)
+
+            Form {
+                TextField("Name", text: $draft.name)
+                Picker("Restraint", selection: $draft.restraint) {
+                    ForEach(FEMSupportRestraint.allCases) { Text($0.title).tag($0) }
+                }
+            }
+            .formStyle(.grouped)
+            .frame(minWidth: 420)
+
+            HStack {
+                Spacer()
+                Button("Cancel", action: onCancel)
+                    .keyboardShortcut(.cancelAction)
+                Button("Save", systemImage: "square.and.arrow.down") { onSave(draft) }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(24)
+    }
+}
+
+private struct SurfaceMomentEditorSheet: View {
+    @State private var draft: FEMSurfaceMoment
+    let onSave: (FEMSurfaceMoment) -> Void
+    let onCancel: () -> Void
+
+    init(state: MomentEditorState, onSave: @escaping (FEMSurfaceMoment) -> Void, onCancel: @escaping () -> Void) {
+        _draft = State(initialValue: state.draft)
+        self.onSave = onSave
+        self.onCancel = onCancel
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Surface moment")
+                .font(.title2.weight(.semibold))
+            Text(draft.region.summaryLine)
+                .font(.caption.monospaced())
+                .foregroundStyle(.secondary)
+            Text("Stored in the project now; CalculiX moment cards are not written yet.")
+                .font(.caption)
+                .foregroundStyle(.orange)
+
+            Form {
+                TextField("Name", text: $draft.name)
+                TextField("Torque [N·m]", value: $draft.magnitudeNewtonMetres, format: .number.precision(.significantDigits(4)))
+                TextField("Axis X", value: $draft.axisX, format: .number)
+                TextField("Axis Y", value: $draft.axisY, format: .number)
+                TextField("Axis Z", value: $draft.axisZ, format: .number)
+            }
+            .formStyle(.grouped)
+            .frame(minWidth: 420)
+
+            HStack {
+                Spacer()
+                Button("Cancel", action: onCancel)
+                    .keyboardShortcut(.cancelAction)
+                Button("Save", systemImage: "square.and.arrow.down") { onSave(draft) }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(24)
+    }
+}
+
+/// Compact case summary in the header of the pinned FEM preview.
+struct FEMPreviewSummaryRow: View {
+    @Environment(WorkbenchModel.self) private var model
+
+    var body: some View {
+        let settings = model.femSettings
+        let supports = settings.surfaceSupports.count + (settings.autoFixMinZ ? 1 : 0)
+        HStack(spacing: 6) {
+            chip(L("\(settings.surfaceLoads.count + settings.surfaceMoments.count) loads"), systemImage: "arrow.down", active: !settings.surfaceLoads.isEmpty || !settings.surfaceMoments.isEmpty)
+            chip(L("\(supports) supports"), systemImage: "pin.fill", active: supports > 0)
+            chip(model.selectedFEMMaterial?.name ?? L("No material"), systemImage: "cylinder.split.1x2", active: model.selectedFEMMaterial != nil)
+            if let estimate = model.femElementEstimate {
+                chip(L("ca. \(estimate.elementsText) elements"), systemImage: "square.grid.3x3", active: !model.calculiXCasePath.isEmpty)
+            }
+            if model.femResultsSummary?.frdPresent == true || model.femModalResults != nil {
+                chip(L("Result"), systemImage: "checkmark.seal.fill", active: true)
+                    .transition(.scale.combined(with: .opacity))
+            }
+        }
+        .animation(CaseWorkflowMotion.panel, value: model.femResultsSummary?.frdPresent)
+    }
+
+    private func chip(_ text: String, systemImage: String, active: Bool) -> some View {
+        Label(text, systemImage: systemImage)
+            .font(.caption)
+            .lineLimit(1)
+            .foregroundStyle(active ? Color.primary : Color.secondary)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(Capsule().fill(active ? Color.accentColor.opacity(0.12) : Color.secondary.opacity(0.08)))
+    }
+}
+
+/// Reference test curves are deliberately separate from the linear-elastic FEM result.
+/// Catalog strength values and the Shigley estimate cannot stand in for measured points.
+private struct FEMMaterialReferenceCharts: View {
+    let material: EngineeringMaterial
+    let peakVonMisesPa: Double?
+
+    private var tensile: MaterialReferenceCurve? {
+        guard let curve = material.stressStrainReference, curve.isUsable(kind: .stressStrain) else { return nil }
+        return curve
+    }
+
+    private var fatigue: MaterialReferenceCurve? {
+        guard let curve = material.stressLifeReference, curve.isUsable(kind: .stressLife) else { return nil }
+        return curve
+    }
+
+    var body: some View {
+        GroupBox("Material reference diagrams") {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(material.name).font(.headline)
+                if let peakVonMisesPa, peakVonMisesPa.isFinite {
+                    Text(String(format: "FEM peak von Mises: %.1f MPa (linear-elastic result)", peakVonMisesPa / 1e6))
+                        .font(.callout.monospaced())
+                } else {
+                    Text("No FEM stress result available for comparison.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Engineering stress–strain").font(.subheadline.bold())
+                    if let tensile {
+                        Chart {
+                            ForEach(tensile.points.indices, id: \.self) { index in
+                                let point = tensile.points[index]
+                                LineMark(x: .value("Total strain [%]", point.x * 100),
+                                         y: .value("Engineering stress [MPa]", point.stressPa / 1e6))
+                                    .foregroundStyle(.blue)
+                                    .interpolationMethod(.linear)
+                            }
+                            if let peakVonMisesPa, peakVonMisesPa.isFinite {
+                                RuleMark(y: .value("FEM von Mises [MPa]", peakVonMisesPa / 1e6))
+                                    .foregroundStyle(.orange)
+                                    .lineStyle(StrokeStyle(dash: [5, 4]))
+                            }
+                        }
+                        .chartXAxisLabel("Total engineering strain [%]")
+                        .chartYAxisLabel("Engineering stress [MPa]")
+                        .frame(height: 190)
+                        referenceCaption(tensile)
+                        Text("Orange line: FEM von Mises stress only. It does not determine local plastic strain or a uniaxial tensile state.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        missingCurve("No sourced stress–strain curve for this material and state.")
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Wöhler diagram (S–N, R = −1)").font(.subheadline.bold())
+                    if let fatigue {
+                        Chart {
+                            ForEach(fatigue.points.indices, id: \.self) { index in
+                                let point = fatigue.points[index]
+                                LineMark(x: .value("Cycles N", point.x),
+                                         y: .value("Stress amplitude [MPa]", point.stressPa / 1e6))
+                                    .foregroundStyle(.purple)
+                                    .interpolationMethod(.linear)
+                            }
+                        }
+                        .chartXScale(type: .log)
+                        .chartXAxisLabel("Cycles N (log)")
+                        .chartYAxisLabel("Stress amplitude [MPa]")
+                        .frame(height: 190)
+                        referenceCaption(fatigue)
+                        Text("FEM von Mises peak is not a cyclic stress amplitude. No life is inferred from this static result.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        missingCurve("No sourced Wöhler curve for this material and state. A single fatigue strength or estimated model is not a reference curve.")
+                    }
+                }
+            }
+            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func referenceCaption(_ curve: MaterialReferenceCurve) -> some View {
+        Text("Reference data · state: \(curve.state) · source: \(curve.source)")
+            .font(.caption).foregroundStyle(.secondary)
+            .textSelection(.enabled)
+    }
+
+    private func missingCurve(_ message: String) -> some View {
+        Label(message, systemImage: "chart.xyaxis.line")
+            .font(.caption).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}

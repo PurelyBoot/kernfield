@@ -1,0 +1,567 @@
+//
+//  CalculiXResultsReader.swift
+//  Kernfield - Open Engineering Workbench
+//
+
+import Foundation
+import simd
+
+struct CalculiXSolveSummary: Equatable, Sendable {
+    var jobName: String
+    var frdPresent: Bool
+    var datPresent: Bool
+    var logPresent: Bool
+    var datTail: String
+    var statusLine: String
+    var maxDisplacementMagnitude: Double?
+    var displayDisplacementMagnitude: Double?
+    var maxVonMises: Double?
+    var displayVonMises: Double?
+    /// Position of the actual maximum stress, in metres.
+    var peakVonMisesPosition: SIMD3<Double>?
+    var nodeCount: Int
+    var surfaceTriangleCount: Int
+}
+
+struct FEMNodalResults: Sendable {
+    struct Node: Equatable, Sendable {
+        var id: Int
+        var position: SIMD3<Double>
+        var displacement: SIMD3<Double>
+        var vonMises: Double?
+    }
+
+    var nodes: [Node]
+    /// Exterior surface triangles as indices into `nodes` (not CalculiX IDs).
+    var surfaceTriangles: [(Int, Int, Int)]
+    var maxDisplacementMagnitude: Double
+    /// Robust colormap / deformation reference (95th percentile of |u|).
+    var displayDisplacementMagnitude: Double
+    var maxVonMises: Double?
+    /// Robust stress legend (95th percentile).
+    var displayVonMises: Double?
+    /// True when median/p95 |u| is non-physical vs model size (singular / unconstrained).
+    var isDisplacementPathological: Bool = false
+
+    /// Display scale of the safety-factor field: values above are shown as "safe".
+    static func safetyFactorDisplayMaximum(designSafetyFactor: Double) -> Double { max(3, designSafetyFactor * 2) }
+
+    /// Surface mesh coloured by the chosen quantity. Stresses are shown in MPa and
+    /// displacements in mm so the legend reads in engineering units.
+    func meshData(quantity: ResultsColorQuantity, yieldStrengthPa: Double? = nil, designSafetyFactor: Double = 1.5) -> ResultsMeshData {
+        let vertices = nodes.map {
+            SIMD3<Float>(Float($0.position.x), Float($0.position.y), Float($0.position.z))
+        }
+
+        let rawMags = nodes.map { simd_length($0.displacement) }
+        let p99 = Self.percentile(rawMags, 0.99)
+        let clampU = max(p99, displayDisplacementMagnitude, 1e-15)
+
+        // Pathological solves: show the undeformed Benchy — scaled runaway u becomes a "football".
+        let displacements: [SIMD3<Float>]
+        if isDisplacementPathological {
+            displacements = Array(repeating: .zero, count: nodes.count)
+        } else {
+            displacements = nodes.map { node in
+                let d = node.displacement
+                let mag = simd_length(d)
+                let clamped = mag > clampU && mag > 1e-30 ? d * (clampU / mag) : d
+                return SIMD3<Float>(Float(clamped.x), Float(clamped.y), Float(clamped.z))
+            }
+        }
+
+        let scalars: [Float]
+        let minS: Float
+        let maxS: Float
+        var style = FieldColormapStyle.sequential
+        switch quantity {
+        case .vonMises:
+            let rawVM = nodes.map { $0.vonMises ?? 0 }
+            let displayVM = max(displayVonMises ?? Self.percentile(rawVM, 0.95), 1e-15)
+            scalars = rawVM.map { Float(min($0, displayVM) / 1e6) }
+            minS = 0
+            maxS = Float(displayVM / 1e6)
+        case .safetyFactor:
+            let cap = Self.safetyFactorDisplayMaximum(designSafetyFactor: designSafetyFactor)
+            let yield = max(yieldStrengthPa ?? 0, 0)
+            scalars = nodes.map { node in
+                guard let stress = node.vonMises, stress > 0, yield > 0 else { return Float(cap) }
+                return Float(min(cap, yield / stress))
+            }
+            minS = 0
+            maxS = Float(cap)
+            style = .safety
+        case .displacementMagnitude, .pressure, .velocityMagnitude:
+            if isDisplacementPathological {
+                // Don't paint a 1e8 m legend on an undeformed mesh.
+                scalars = Array(repeating: 0, count: nodes.count)
+                minS = 0
+                maxS = Float(max(displayDisplacementMagnitude, 1e-6) * 1e3)
+            } else {
+                let displayMax = max(displayDisplacementMagnitude, 1e-15)
+                scalars = rawMags.map { Float(min($0, displayMax) * 1e3) }
+                minS = 0
+                maxS = Float(displayMax * 1e3)
+            }
+        }
+
+        var indices: [UInt32] = []
+        indices.reserveCapacity(surfaceTriangles.count * 3)
+        for tri in surfaceTriangles {
+            indices.append(contentsOf: [UInt32(tri.0), UInt32(tri.1), UInt32(tri.2)])
+        }
+
+        let label: String
+        let unit: String
+        switch quantity {
+        case .vonMises:
+            label = ResultsColorQuantity.vonMises.title
+            unit = "MPa"
+        case .safetyFactor:
+            label = L("Safety factor (yield ÷ von Mises)")
+            unit = L("≥ target is safe · red < 1 yields")
+        default:
+            label = ResultsColorQuantity.displacementMagnitude.title
+            unit = "mm"
+        }
+
+        return ResultsMeshData(
+            vertices: vertices,
+            displacements: displacements,
+            scalars: scalars,
+            indices: indices,
+            scalarLabel: label,
+            scalarUnit: unit,
+            minScalar: minS,
+            maxScalar: maxS,
+            colormapStyle: style
+        )
+    }
+
+    static func percentile(_ values: [Double], _ p: Double) -> Double {
+        guard !values.isEmpty else { return 0 }
+        let sorted = values.sorted()
+        let clamped = min(1, max(0, p))
+        let idx = Int((Double(sorted.count - 1) * clamped).rounded(.down))
+        return sorted[min(idx, sorted.count - 1)]
+    }
+}
+
+enum CalculiXResultsReaderError: LocalizedError, Equatable {
+    case frdMissing(String)
+    case unreadable
+    case noNodes
+    case noDisplacements
+
+    var errorDescription: String? {
+        switch self {
+        case .frdMissing(let path):
+            return L("CalculiX FRD not found at \(path).")
+        case .unreadable:
+            return L("Could not read CalculiX FRD.")
+        case .noNodes:
+            return L("FRD contains no nodes.")
+        case .noDisplacements:
+            return L("FRD contains no DISP block.")
+        }
+    }
+}
+
+/// Post-solve CalculiX reader: file presence + FRD DISP / STRESS parsing for in-app viz.
+struct CalculiXResultsReader {
+    func readSummary(casePath: String, jobName: String = CalculiXCaseBuilder.jobName) -> CalculiXSolveSummary {
+        let caseURL = URL(fileURLWithPath: casePath)
+        let frd = caseURL.appendingPathComponent("\(jobName).frd")
+        let dat = caseURL.appendingPathComponent("\(jobName).dat")
+        let log = caseURL.appendingPathComponent(CalculiXSolverPipeline.logFileName())
+
+        let frdPresent = FileManager.default.fileExists(atPath: frd.path)
+        let datPresent = FileManager.default.fileExists(atPath: dat.path)
+        let logPresent = FileManager.default.fileExists(atPath: log.path)
+        let datTail = datPresent
+            ? OpenFOAMMeshPipeline.readLogTail(at: dat, maxBytes: 2_048).trimmingCharacters(in: .whitespacesAndNewlines)
+            : ""
+
+        var maxU: Double?
+        var displayU: Double?
+        var maxVM: Double?
+        var displayVM: Double?
+        var peakVMPosition: SIMD3<Double>?
+        var nodeCount = 0
+        var triCount = 0
+
+        if frdPresent, let results = try? readNodalResults(from: frd) {
+            maxU = results.maxDisplacementMagnitude
+            displayU = results.displayDisplacementMagnitude
+            maxVM = results.maxVonMises
+            displayVM = results.displayVonMises
+            if maxVM != nil {
+                peakVMPosition = results.nodes.max { ($0.vonMises ?? -.infinity) < ($1.vonMises ?? -.infinity) }?.position
+            }
+            nodeCount = results.nodes.count
+            triCount = results.surfaceTriangles.count
+        }
+
+        let statusLine: String
+        if let displayU {
+            if let displayVM {
+                statusLine = String(
+                    format: L("FRD loaded · typical |u| = %.4g m · typical von Mises = %.4g Pa · %d nodes"),
+                    displayU, displayVM, nodeCount
+                )
+            } else {
+                statusLine = String(
+                    format: L("FRD loaded · typical |u| = %.4g m · %d nodes (no STRESS block)"),
+                    displayU, nodeCount
+                )
+            }
+        } else if frdPresent || datPresent {
+            statusLine = L("Solve outputs present (\(jobName).frd\(frdPresent ? "" : " missing"), \(jobName).dat\(datPresent ? "" : " missing")).")
+        } else if logPresent {
+            statusLine = L("No .frd/.dat yet — check \(CalculiXSolverPipeline.logFileName()).")
+        } else {
+            statusLine = L("No CalculiX results found in case.")
+        }
+
+        return CalculiXSolveSummary(
+            jobName: jobName,
+            frdPresent: frdPresent,
+            datPresent: datPresent,
+            logPresent: logPresent,
+            datTail: datTail,
+            statusLine: statusLine,
+            maxDisplacementMagnitude: maxU,
+            displayDisplacementMagnitude: displayU,
+            maxVonMises: maxVM,
+            displayVonMises: displayVM,
+            peakVonMisesPosition: peakVMPosition,
+            nodeCount: nodeCount,
+            surfaceTriangleCount: triCount
+        )
+    }
+
+    func readNodalResults(casePath: String, jobName: String = CalculiXCaseBuilder.jobName) throws -> FEMNodalResults {
+        let frd = URL(fileURLWithPath: casePath).appendingPathComponent("\(jobName).frd")
+        guard FileManager.default.fileExists(atPath: frd.path) else {
+            throw CalculiXResultsReaderError.frdMissing(frd.path)
+        }
+        return try readNodalResults(from: frd)
+    }
+
+    func readNodalResults(from frdURL: URL) throws -> FEMNodalResults {
+        let text = try String(contentsOf: frdURL, encoding: .utf8)
+        return try parseFRD(text)
+    }
+
+    func parseFRD(_ text: String) throws -> FEMNodalResults {
+        let lines = text.split(whereSeparator: \.isNewline).map(String.init)
+
+        var positions: [Int: SIMD3<Double>] = [:]
+        var elements: [(type: Int, nodes: [Int])] = []
+        var displacements: [Int: SIMD3<Double>] = [:]
+        var stresses: [Int: (sxx: Double, syy: Double, szz: Double, sxy: Double, syz: Double, szx: Double)] = [:]
+
+        var index = 0
+        while index < lines.count {
+            let line = lines[index]
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+
+            if trimmed.hasPrefix("2C") || line.contains("    2C") {
+                index += 1
+                while index < lines.count {
+                    let row = lines[index]
+                    let rowTrim = row.trimmingCharacters(in: .whitespaces)
+                    if rowTrim.hasPrefix("-3") { break }
+                    if rowTrim.hasPrefix("-1") {
+                        if let parsed = Self.parseFRDFloatRow(row, valueCount: 3) {
+                            positions[parsed.id] = SIMD3(parsed.values[0], parsed.values[1], parsed.values[2])
+                        }
+                    }
+                    index += 1
+                }
+            } else if trimmed.hasPrefix("3C") || line.contains("    3C") {
+                index += 1
+                var currentType = 0
+                var currentNodes: [Int] = []
+                while index < lines.count {
+                    let row = lines[index]
+                    let rowTrim = row.trimmingCharacters(in: .whitespaces)
+                    if rowTrim.hasPrefix("-3") { break }
+                    if rowTrim.hasPrefix("-1") {
+                        if !currentNodes.isEmpty {
+                            elements.append((currentType, currentNodes))
+                            currentNodes = []
+                        }
+                        let tokens = Self.tokens(rowTrim)
+                        // -1  elemId  type  group  material
+                        if tokens.count >= 3, let type = Int(tokens[2]) {
+                            currentType = type
+                        }
+                    } else if rowTrim.hasPrefix("-2") {
+                        let tokens = Self.tokens(rowTrim)
+                        for token in tokens.dropFirst() {
+                            if let nid = Int(token) {
+                                currentNodes.append(nid)
+                            }
+                        }
+                    }
+                    index += 1
+                }
+                if !currentNodes.isEmpty {
+                    elements.append((currentType, currentNodes))
+                }
+            } else if let block = Self.parseResultHeader(trimmed) ?? Self.parseResultHeader(line) {
+                index += 1
+                // Skip -5 component descriptors until -1 data rows.
+                while index < lines.count {
+                    let peek = lines[index].trimmingCharacters(in: .whitespaces)
+                    if peek.hasPrefix("-5") {
+                        index += 1
+                        continue
+                    }
+                    break
+                }
+                while index < lines.count {
+                    let row = lines[index]
+                    let rowTrim = row.trimmingCharacters(in: .whitespaces)
+                    if rowTrim.hasPrefix("-3") { break }
+                    if rowTrim.hasPrefix("-1") {
+                        switch block {
+                        case .disp:
+                            if let parsed = Self.parseFRDFloatRow(row, valueCount: 3) {
+                                displacements[parsed.id] = SIMD3(
+                                    parsed.values[0], parsed.values[1], parsed.values[2]
+                                )
+                            }
+                        case .stress:
+                            if let parsed = Self.parseFRDFloatRow(row, valueCount: 6) {
+                                stresses[parsed.id] = (
+                                    sxx: parsed.values[0], syy: parsed.values[1], szz: parsed.values[2],
+                                    sxy: parsed.values[3], syz: parsed.values[4], szx: parsed.values[5]
+                                )
+                            }
+                        case .other:
+                            break
+                        }
+                    }
+                    index += 1
+                }
+            }
+            index += 1
+        }
+
+        guard !positions.isEmpty else { throw CalculiXResultsReaderError.noNodes }
+        guard !displacements.isEmpty else { throw CalculiXResultsReaderError.noDisplacements }
+
+        let sortedIDs = positions.keys.sorted()
+        var idToIndex: [Int: Int] = [:]
+        idToIndex.reserveCapacity(sortedIDs.count)
+
+        var nodes: [FEMNodalResults.Node] = []
+        nodes.reserveCapacity(sortedIDs.count)
+        var maxU = 0.0
+        var maxVM: Double?
+
+        for (idx, id) in sortedIDs.enumerated() {
+            idToIndex[id] = idx
+            let position = positions[id]!
+            let disp = displacements[id] ?? .zero
+            let mag = simd_length(disp)
+            maxU = max(maxU, mag)
+
+            var vm: Double?
+            if let s = stresses[id] {
+                vm = Self.vonMises(
+                    sxx: s.sxx, syy: s.syy, szz: s.szz,
+                    sxy: s.sxy, syz: s.syz, szx: s.szx
+                )
+                maxVM = max(maxVM ?? vm!, vm!)
+            }
+
+            nodes.append(
+                FEMNodalResults.Node(
+                    id: id,
+                    position: position,
+                    displacement: disp,
+                    vonMises: vm
+                )
+            )
+        }
+
+        let surface = Self.extractSurfaceTriangles(elements: elements, idToIndex: idToIndex)
+        let allMags = nodes.map { simd_length($0.displacement) }
+        let p50 = FEMNodalResults.percentile(allMags, 0.50)
+        let p95 = max(FEMNodalResults.percentile(allMags, 0.95), 1e-15)
+        let vmValues = nodes.compactMap(\.vonMises)
+        let displayVM = vmValues.isEmpty ? nil : max(FEMNodalResults.percentile(vmValues, 0.95), 1e-15)
+
+        let xs = nodes.map(\.position.x)
+        let ys = nodes.map(\.position.y)
+        let zs = nodes.map(\.position.z)
+        let extent = max(
+            (xs.max() ?? 0) - (xs.min() ?? 0),
+            (ys.max() ?? 0) - (ys.min() ?? 0),
+            (zs.max() ?? 0) - (zs.min() ?? 0),
+            1e-6
+        )
+        // Flag only clearly non-physical solves (singular / unconstrained), not soft-plastic mm-scale motion.
+        let pathological = p95 > max(extent * 0.8, 0.25)
+            || p50 > max(extent * 0.4, 0.1)
+
+        return FEMNodalResults(
+            nodes: nodes,
+            surfaceTriangles: surface,
+            maxDisplacementMagnitude: maxU,
+            displayDisplacementMagnitude: p95,
+            maxVonMises: maxVM,
+            displayVonMises: displayVM,
+            isDisplacementPathological: pathological
+        )
+    }
+
+    // MARK: - Parsing helpers
+
+    private enum ResultBlock {
+        case disp
+        case stress
+        case other
+    }
+
+    private static func parseResultHeader(_ line: String) -> ResultBlock? {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        guard trimmed.hasPrefix("-4") else { return nil }
+        let upper = trimmed.uppercased()
+        if upper.contains("DISP") { return .disp }
+        if upper.contains("STRESS") { return .stress }
+        return .other
+    }
+
+    /// CalculiX ASCII FRD uses fixed columns: `-1` + `%10d` + N×`%12.5E` (often no spaces).
+    static func parseFRDFloatRow(_ line: String, valueCount: Int) -> (id: Int, values: [Double])? {
+        guard let marker = line.range(of: "-1") else { return nil }
+        let rest = line[marker.upperBound...]
+        guard rest.count >= 10 + valueCount * 12 else {
+            return parseFRDFloatRowWhitespace(line, valueCount: valueCount)
+        }
+        let idField = rest.prefix(10).trimmingCharacters(in: .whitespaces)
+        guard let id = Int(idField) else {
+            return parseFRDFloatRowWhitespace(line, valueCount: valueCount)
+        }
+        var values: [Double] = []
+        values.reserveCapacity(valueCount)
+        var cursor = rest.index(rest.startIndex, offsetBy: 10)
+        for _ in 0..<valueCount {
+            guard cursor < rest.endIndex else {
+                return parseFRDFloatRowWhitespace(line, valueCount: valueCount)
+            }
+            let end = rest.index(cursor, offsetBy: 12, limitedBy: rest.endIndex) ?? rest.endIndex
+            let field = rest[cursor..<end].trimmingCharacters(in: .whitespaces)
+            guard let value = Double(field) else {
+                return parseFRDFloatRowWhitespace(line, valueCount: valueCount)
+            }
+            values.append(value)
+            cursor = end
+        }
+        return (id, values)
+    }
+
+    private static func parseFRDFloatRowWhitespace(
+        _ line: String,
+        valueCount: Int
+    ) -> (id: Int, values: [Double])? {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        guard trimmed.hasPrefix("-1") else { return nil }
+        let parts = tokens(trimmed)
+        guard parts.count >= 2 + valueCount, let id = Int(parts[1]) else { return nil }
+        let values = parts.dropFirst(2).prefix(valueCount).compactMap(Double.init)
+        guard values.count == valueCount else { return nil }
+        return (id, Array(values))
+    }
+
+    static func tokens(_ line: String) -> [String] {
+        line.split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)
+    }
+
+    static func vonMises(
+        sxx: Double, syy: Double, szz: Double,
+        sxy: Double, syz: Double, szx: Double
+    ) -> Double {
+        let term1 = (sxx - syy) * (sxx - syy)
+        let term2 = (syy - szz) * (syy - szz)
+        let term3 = (szz - sxx) * (szz - sxx)
+        let shear = 3.0 * (sxy * sxy + syz * syz + szx * szx)
+        return sqrt(0.5 * (term1 + term2 + term3) + shear)
+    }
+
+    /// Exterior faces of volume elements.
+    static func extractSurfaceTriangles(
+        elements: [(type: Int, nodes: [Int])],
+        idToIndex: [Int: Int]
+    ) -> [(Int, Int, Int)] {
+        // Count shared quads (hex) / tris (tet) so mismatched diagonals cannot leak interior faces.
+        var quadCount: [String: Int] = [:]
+        var quadOrient: [String: (Int, Int, Int, Int)] = [:]
+        var triCount: [String: Int] = [:]
+        var triOrient: [String: (Int, Int, Int)] = [:]
+
+        func addQuad(_ a: Int, _ b: Int, _ c: Int, _ d: Int) {
+            let key = [a, b, c, d].sorted().map(String.init).joined(separator: ",")
+            quadCount[key, default: 0] += 1
+            if quadOrient[key] == nil { quadOrient[key] = (a, b, c, d) }
+        }
+        func addTri(_ a: Int, _ b: Int, _ c: Int) {
+            let key = [a, b, c].sorted().map(String.init).joined(separator: ",")
+            triCount[key, default: 0] += 1
+            if triOrient[key] == nil { triOrient[key] = (a, b, c) }
+        }
+
+        for element in elements {
+            let corners = cornerNodes(type: element.type, nodes: element.nodes)
+            if corners.count >= 8 {
+                let q = corners
+                addQuad(q[0], q[1], q[2], q[3]) // bottom
+                addQuad(q[4], q[5], q[6], q[7]) // top
+                addQuad(q[0], q[1], q[5], q[4]) // -Y
+                addQuad(q[1], q[2], q[6], q[5]) // +X
+                addQuad(q[2], q[3], q[7], q[6]) // +Y
+                addQuad(q[3], q[0], q[4], q[7]) // -X
+            } else if corners.count >= 4 {
+                addTri(corners[0], corners[2], corners[1])
+                addTri(corners[0], corners[1], corners[3])
+                addTri(corners[1], corners[2], corners[3])
+                addTri(corners[0], corners[3], corners[2])
+            }
+        }
+
+        var triangles: [(Int, Int, Int)] = []
+        for (key, count) in quadCount where count == 1 {
+            guard let (a, b, c, d) = quadOrient[key],
+                  let ia = idToIndex[a], let ib = idToIndex[b],
+                  let ic = idToIndex[c], let id = idToIndex[d] else { continue }
+            triangles.append((ia, ib, ic))
+            triangles.append((ia, ic, id))
+        }
+        for (key, count) in triCount where count == 1 {
+            guard let (a, b, c) = triOrient[key],
+                  let ia = idToIndex[a], let ib = idToIndex[b], let ic = idToIndex[c] else {
+                continue
+            }
+            triangles.append((ia, ib, ic))
+        }
+        return triangles
+    }
+
+    /// FRD element type codes: 1 = hex8, 3 = tet4, 4 = tet10. Prefer node count.
+    private static func cornerNodes(type: Int, nodes: [Int]) -> [Int] {
+        if nodes.count >= 8 { return Array(nodes.prefix(8)) }
+        switch type {
+        case 1:
+            return Array(nodes.prefix(min(8, nodes.count)))
+        case 3, 4:
+            return Array(nodes.prefix(min(4, nodes.count)))
+        default:
+            if nodes.count >= 4 { return Array(nodes.prefix(4)) }
+            return nodes
+        }
+    }
+}

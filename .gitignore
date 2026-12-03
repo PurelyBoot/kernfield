@@ -1,0 +1,28 @@
+# macOS / Xcode
+.DS_Store
+xcuserdata/
+*.xcuserstate
+DerivedData/
+build/
+
+# Local recoverable copies; never commit these archives.
+/Local Archive/
+
+# Assistant chat exports and scratch environments
+Chat-Verlauf-*.md
+Chat-Verlauf-*.jsonl
+/.tmp_*/
+
+# Team-internal reference data (GET racing FS226). Kept locally only and
+# loaded at runtime if present; never published.
+**/Resources/Private/
+**/Resources/FS226-*.csv
+
+# App-update signing material (private only)
+Scripts/Release/testdata/*private*
+Scripts/Release/testdata/*_meta.json
+
+Scripts/Release/__pycache__/
+
+# OpenFOAM test-run artefacts
+/constant/

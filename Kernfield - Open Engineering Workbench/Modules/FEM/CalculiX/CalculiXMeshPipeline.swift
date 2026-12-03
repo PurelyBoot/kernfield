@@ -1,0 +1,166 @@
+//
+//  CalculiXMeshPipeline.swift
+//  Kernfield - Open Engineering Workbench
+//
+
+import Foundation
+
+struct CalculiXMeshPipeline {
+    var compute: any ComputeBackend
+    var settings: ComputeSettings
+    var heartbeatNanoseconds: UInt64 = 2_000_000_000
+
+    struct StepResult: Sendable {
+        var label: String
+        var output: String
+        var logPath: String
+    }
+
+    func run(
+        casePath: String,
+        onProgress: @escaping @MainActor (String, Double) -> Void
+    ) async throws -> StepResult {
+        let logFileName = "log.gmsh"
+        let statusFileName = "status.gmsh"
+        let localLogURL = URL(fileURLWithPath: casePath).appendingPathComponent(logFileName)
+        let localStatusURL = URL(fileURLWithPath: casePath).appendingPathComponent(statusFileName)
+        let meshOutput = CalculiXVoxelMesher.meshFileName
+        let mshURL = URL(fileURLWithPath: casePath).appendingPathComponent(meshOutput)
+
+        // Dense print STLs: volume mesh already written at case create — fully local, no Multipass.
+        if Self.prefersPrebuiltVoxelMesh(casePath: casePath),
+           FileManager.default.fileExists(atPath: mshURL.path) {
+            await onProgress(L("Using local voxel mesh (skipping gmsh)…"), 0.15)
+            await onProgress(L("Voxel mesh ready."), 0.28)
+            return StepResult(
+                label: "voxel",
+                output: "meshSource=voxel path=\(mshURL.lastPathComponent)",
+                logPath: localLogURL.path
+            )
+        }
+
+        guard let mapping = compute.pathMapping ?? settings.pathMapping else {
+            throw ComputeBackendError.notReady(L("Mac/remote mount paths are not configured."))
+        }
+        guard let remoteCase = mapping.remotePath(forMacPath: casePath)
+                ?? mapping.remotePath(forMacPath: casePath.hasSuffix("/") ? String(casePath.dropLast()) : casePath + "/") else {
+            throw ComputeBackendError.notReady(L("Case is not under the configured Mac mount path (\(mapping.macRoot))."))
+        }
+
+        await onProgress(L("Starting gmsh…"), 0.05)
+
+        let remoteCommand = Self.remoteGmshCommand(
+            remoteCase: remoteCase,
+            geoFileName: CalculiXCaseBuilder.meshScriptFileName,
+            meshFileName: meshOutput,
+            logFileName: logFileName,
+            statusFileName: statusFileName
+        )
+
+        let heartbeat = Task {
+            var tick = 0
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: heartbeatNanoseconds)
+                guard !Task.isCancelled else { return }
+                tick += 1
+                let hint = Self.progressHint(statusURL: localStatusURL, logURL: localLogURL, tick: tick)
+                let pulse = min(0.9, 0.1 + Double(tick) * 0.01)
+                await onProgress(L("Running gmsh… \(hint)"), pulse)
+            }
+        }
+
+        let result: ComputeExecResult
+        do {
+            result = try await compute.exec(remoteCommand, workingDirectory: nil)
+        } catch {
+            heartbeat.cancel()
+            throw error
+        }
+        heartbeat.cancel()
+
+        let logTail = OpenFOAMMeshPipeline.readLogTail(at: localLogURL, maxBytes: 16_384)
+        let combined = [result.standardOutput, logTail]
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n")
+
+        guard result.succeeded else {
+            throw ComputeBackendError.executionFailed(
+                L("gmsh failed.\nLog: \(localLogURL.path)\n\(OpenFOAMMeshPipeline.compactFailureOutput(combined))")
+            )
+        }
+
+        guard FileManager.default.fileExists(atPath: mshURL.path) else {
+            throw ComputeBackendError.executionFailed(
+                L("gmsh finished but \(meshOutput) was not found under \(casePath).")
+            )
+        }
+
+        await onProgress(L("gmsh finished."), 1)
+        return StepResult(
+            label: "gmsh",
+            output: OpenFOAMMeshPipeline.compactFailureOutput(combined),
+            logPath: localLogURL.path
+        )
+    }
+
+    /// True when case create wrote a local voxel volume mesh (dense STLs).
+    static func prefersPrebuiltVoxelMesh(casePath: String) -> Bool {
+        let manifestURL = URL(fileURLWithPath: casePath)
+            .appendingPathComponent(CalculiXCaseBuilder.manifestFileName)
+        guard let data = try? Data(contentsOf: manifestURL) else { return false }
+        // Prefer a light string check so date decoding quirks never skip the voxel path.
+        if let text = String(data: data, encoding: .utf8),
+           text.contains("\"meshSource\"") && text.contains("\"voxel\"") {
+            return true
+        }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        guard let manifest = try? decoder.decode(CalculiXCaseManifest.self, from: data) else {
+            return false
+        }
+        return manifest.meshSource == "voxel"
+    }
+
+    /// Prefer the small status file (line-buffered on the mount); fall back to full log.
+    static func progressHint(statusURL: URL, logURL: URL, tick: Int) -> String {
+        if let line = OpenFOAMMeshPipeline.lastNonEmptyLine(at: statusURL), !line.isEmpty {
+            let trimmed = line.count > 90 ? String(line.prefix(87)) + "…" : line
+            return "· \(trimmed)"
+        }
+        return OpenFOAMMeshPipeline.logHeartbeatHint(at: logURL, tick: tick)
+    }
+
+    /// Shell used inside the VM. Full gmsh log stays on local /tmp (sshfs is too slow);
+    /// a tiny status file on the mount keeps the UI alive; log is copied when finished.
+    static func remoteGmshCommand(
+        remoteCase: String,
+        geoFileName: String,
+        meshFileName: String,
+        logFileName: String,
+        statusFileName: String = "status.gmsh"
+    ) -> String {
+        """
+        command -v gmsh >/dev/null 2>&1 || { echo 'gmsh not found — install gmsh on the kernfield VM'; exit 127; }; \
+        cd \(ShellQuoting.quote(remoteCase)) || exit 1; \
+        rm -f \(ShellQuoting.quote(meshFileName)) \(ShellQuoting.quote(logFileName)) \(ShellQuoting.quote(statusFileName)); \
+        _kf_log="/tmp/kernfield-gmsh-$$.log"; \
+        _kf_ec="/tmp/kernfield-gmsh-$$.ec"; \
+        rm -f "$_kf_log" "$_kf_ec"; \
+        ( stdbuf -oL -eL gmsh -nt 0 -v 2 -3 \(ShellQuoting.quote(geoFileName)) -o \(ShellQuoting.quote(meshFileName)) -format msh2 >"$_kf_log" 2>&1; echo $? >"$_kf_ec" ) & \
+        _kf_pid=$!; \
+        echo "gmsh started (pid $_kf_pid)" >\(ShellQuoting.quote(statusFileName)); \
+        while kill -0 $_kf_pid 2>/dev/null; do \
+          tail -n 1 "$_kf_log" 2>/dev/null >\(ShellQuoting.quote(statusFileName)) || true; \
+          sleep 2; \
+        done; \
+        wait $_kf_pid 2>/dev/null || true; \
+        ec=$(cat "$_kf_ec" 2>/dev/null || echo 1); \
+        cp "$_kf_log" \(ShellQuoting.quote(logFileName)) 2>/dev/null || true; \
+        rm -f "$_kf_log" "$_kf_ec"; \
+        echo "__KERNFIELD_EXIT__${ec}"; \
+        echo "__KERNFIELD_LOG__\(logFileName)"; \
+        tail -n 30 \(ShellQuoting.quote(logFileName)) 2>/dev/null || true; \
+        exit $ec
+        """
+    }
+}

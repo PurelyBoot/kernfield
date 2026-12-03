@@ -1,0 +1,403 @@
+# Kernfield — Open Engineering Workbench
+
+Kernfield is an open-source engineering workbench for macOS. It takes a part
+from geometry to analysis: import STL, STEP or 3D-print toolpaths (or sketch a
+simple part), set up CFD or FEM, run OpenFOAM or CalculiX in a managed Linux
+environment, inspect the results in the app and keep a traceable record of
+which geometry and settings produced them.
+
+> **Status: test version.** CFD, FEM and Thermal are **stable**: their
+> reference cases run end-to-end with the real solvers from Settings →
+> Validation. All other modules are **beta**. Results are engineering estimates, not certified
+> analyses. Always review them before using them for design decisions. What
+> each level means and which cases back it: [docs/VALIDATION.md](docs/VALIDATION.md).
+
+| Module | Maturity | What it does |
+|--------|----------|--------------|
+| CFD (OpenFOAM 13) | stable | Case type first (external flow or geometry-free Couette-Poiseuille channel), then geometry/domain, grouped setup, case summary with validation, mesh, run, results. External aerodynamics (Laminar, kOmegaSST, kEpsilon, SpalartAllmaras): meshing with a cell-quality check, steady/transient solve, continuing a run, force coefficients, surface, streamline, midplane, vortex and Cp-section views, parameter and mesh-independence studies |
+| FEM (CalculiX) | stable | Linear static, modal (eigenfrequencies, animated mode shapes) and fatigue (S-N curve, Goodman/Gerber, Miner) on a voxel hex mesh: face/point loads, moments, supports, load cases, CFD wall pressures as a load |
+| Thermal | stable | 3D heat conduction in CalculiX (steady/transient; fixed temperature, flux, convection, sources; optional thermal stress) plus lumped networks |
+| Generative design | beta | SIMP topology optimisation shaped by the manufacturing process: 3-axis milling (prismatic, editable CAD feature tree), 5-axis milling (tool accessibility), SLM (overhang, no trapped powder, lattice) |
+| Topo-Opt | beta | Stress-guided material-removal proposals from a FEM result, smoothed and taken back into CAD |
+| Rocket | beta | Ideal 1D liquid-engine sizing, nozzle contours, thrust over burn time and altitude, nozzle-variant comparison and a transient jet simulation (2D axisymmetric; inviscid, viscous or LES) |
+| Formula Student | beta | EV point-mass lap simulation and parameter sweeps |
+| Gears | beta | Spur and planetary gear pre-sizing with contact ratio and simplified ISO 6336 tooth-root and flank safety |
+| CAD studio | beta | Parametric constraint sketches (lines, circles, arcs, splines), airfoil generator (NACA 4/5/6, Joukowski, CST, PARSEC, 15 bundled profiles, .dat), wing loft, feature-based parts, assemblies, STEP import/export |
+| Optimization | beta | CAD parameters as design variables (grid or Latin hypercube), mass, CFD and FEM per design, constraints and the Pareto front |
+| Your own modules | — | Script modules (`.kfmodule`) that you add without rebuilding Kernfield, shared through a gallery — see [docs/MODULES.md](docs/MODULES.md) |
+
+The interface is available in **English and German** (Settings → Language).
+
+## Getting started
+
+On the first launch Kernfield sets up the compute environment and then shows a
+short introduction. **Help → Introduction & Tutorials** (⌘?) opens it again.
+Guided tutorials load sample geometry and walk you through one step at a time
+in a small panel:
+
+- **First steps:** projects, sidebar, geometry and the compute environment.
+- **Wing in the wind tunnel (CFD):** a NACA 2412 wing, meshed and solved, then
+  lift, drag, streamlines and Cp.
+- **Beam under load (FEM):** a clamped beam compared with Euler–Bernoulli.
+- **Build your own module:** a script module from the template.
+
+## Features in detail
+
+### CAD studio
+
+- Fusion-style workflow: pick edges, faces or a profile first, then set the
+  feature's properties and axes in the panel.
+- Sketches on planar faces of a body; planar body faces can be extruded
+  directly (join or cut). Extrude one-sided, symmetric or with a start offset.
+- Sketch entities: lines, circles (diameter/radius dimensions), arcs (3-point,
+  centre, tangent), splines through points and a NACA 4-digit profile generator.
+  Constraints include tangency (line–circle, circle–circle, line–arc).
+- Chamfer by two distances or distance and angle; fillets.
+- Parameter table: named values with units and formulas (`span/2`, `sqrt`,
+  `sin`, `min/max` …) that sketch dimensions and feature values can reference;
+  changing a value rebuilds the model. Cyclic references are reported.
+- Assemblies: components with offset and rotation, rigid, revolute and slider
+  joints with limits, interference check with overlap volume.
+- STEP export (AP214/AP242 header) and STEP import as an editable body.
+
+### CFD
+
+- **Workflow:** Case type → Geometry / domain → Setup (fluid & physics,
+  boundaries, mesh, numerics, reference values) → Case (effective settings and
+  validation errors before anything is written) → Mesh → Run → Results.
+  A collapsible preview stays above every step: the 3D model with the
+  wind-tunnel domain (or a channel sketch with walls, u(y) and cells), a
+  progress row, and on the Mesh step the chosen side/top/front cut.
+  Internal flow is listed as “in preparation” until inlet/outlet patches are
+  written. The 2D channel (X × Y × 1 cells, empty faces) runs blockMesh +
+  icoFoam and compares u(y) with the analytical Couette-Poiseuille profile for
+  the configured wall speeds and pressure drop. Channel settings and case path
+  are saved with the project.
+- **Before solving:** a body that is not closed is made watertight when the
+  case is created:
+  1. With a STEP master, all solids are fused in OpenCASCADE and
+     re-tessellated. This removes the double inner walls where parts touch or
+     overlap, with exact geometry and no deviation. A 24-body chassis went
+     from 3,936 to 101 problem edges.
+  2. Remaining holes at open edges are closed; the filled area is reported.
+  3. Leftover zero-thickness faces (e.g. a sketch profile from a revolve)
+     are removed.
+  With a fixed or moving ground the floor sits at the body's lowest point. A
+  face lying exactly on the floor cannot be meshed cleanly (sliver cells, the
+  solve diverges), so the floor is raised by one finest surface cell (at most
+  2 % of the body height) and the body stands slightly in the ground.
+  **Check cell quality** marks
+  skewed, non-orthogonal, squeezed and abruptly shrinking cells red on the body.
+  Its thresholds are stricter than checkMesh, because such cells make transient
+  runs diverge even when checkMesh reports "Mesh OK".
+- **Solving:** recommended step counts next to the input; progress shows the
+  time step. Choose between flow from rest and an instant start, plus the
+  reference area (frontal, planform or custom). The domain height is
+  independent of its width.
+- **Continue:** resumes a finished or stopped run from its last written time
+  step; force history and averages carry on across both parts.
+- **Divergence:** a diverging run is stopped automatically. The message names
+  the likely cause: failed mesh checks, the body resting on the ground plane,
+  an open STL, or a few extremely thin cells with a high initial Courant number.
+  Transient runs adapt Δt to keep the Courant number at or below 1 (never above
+  the planned Δt): prism layers are 5–30× thinner than the cells Δt is sized
+  for, and a fixed Δt let them start at Co ≈ 8 and diverge. Writes and vortex
+  frames follow physical time.
+- **Results:**
+  - Force coefficients, time-averaged for transient runs, with a Cd/Cl history
+    chart.
+  - Surface, streamlines, midplane and vortex (Q-criterion) views, with a
+    time-lapse video of the vortices. The midplane is cut by OpenFOAM through
+    the real cells (Cpt from p and U), so the body appears exactly where the
+    mesh has no fluid.
+  - All CFD views open with the flow coming from the left (side, top and
+    isometric), vertical axis up.
+  - Cp along a span-wise section, upper and lower surface separated.
+  - Every computed view is saved with its case.
+- **See the mesh:** on the Mesh page, **Show mesh** cuts the volume mesh
+  through the body centre (side, top or front section). Every cell is drawn
+  with its edges and coloured by refinement level, so the refinement zones and
+  prism layers are visible, together with the meshed body surface.
+- **Refine where the flow needs it:** after a solve, cells where the velocity
+  changes by more than 5/10/20 % of U∞ across one cell (|∇U|·∛V/U∞) are split
+  with refineHexMesh. The boundary layer is kept, the solution is mapped onto
+  the finer mesh, and an estimate with a cell limit comes first. Continue the
+  run afterwards.
+- **Studies & queue (Run page):**
+  - Parameter studies over angle of attack, inlet velocity or cell size: Cd/Cl
+    chart and best L/D.
+  - Mesh-independence study (coarse/medium/fine, refinement ratio √2) with
+    Richardson extrapolation and grid convergence index.
+  - A queue for unattended runs. Every variant stays an ordinary case;
+    `study.json`/`study.csv` go to `exports/CFD/study-…`.
+
+### Optimization
+
+A module of its own:
+
+1. Pick up to four CAD parameters as design variables with their ranges.
+2. Sample them on a grid or a Latin hypercube.
+3. Choose one or two objectives (mass, volume, Cd, Cl, L/D, drag force,
+   maximum stress, maximum displacement) and constraints.
+
+For every design, Kernfield works through these steps:
+
+- Rebuild the B-rep and compute the mass from the volume.
+- Run CFD and/or FEM through the normal pipelines.
+- Find FEM supports and loads again on the changed geometry, by the plane and
+  normal of the originally picked face.
+
+The result is a scatter chart with the Pareto front. **Apply to CAD** adopts a
+design. `study.json` and `study.csv` are written to `exports/Optimization/`.
+The original parameters and geometry are restored at the end.
+
+### Airfoils
+
+- **Profile…** in the sketcher has a type picker with live preview. It places
+  the profile at its leading edge with chord, angle and an *inverted* switch
+  for downforce wings.
+- Families:
+  - NACA 4-digit, 4-digit modified, 5-digit (including reflexed) and 6-series
+    63/64/65
+  - Joukowski / Kármán–Trefftz
+  - CST (with "Convert to CST") and PARSEC
+  - 15 bundled profiles (S1223, E423, E387, SD7037, MH 32, Clark Y …)
+  - `.dat` import/export (Selig and Lednicer)
+- Analysis: thickness, camber, leading-edge radius and area, plus a vortex
+  panel method for Cl, Cm and Cp(x). It is inviscid: no drag, no stall.
+- **Wing from profile:** loft from root to tip with taper, sweep, dihedral and
+  twist. Profile values are sketch parameters, so the Optimization module can
+  vary them.
+
+### Generative design
+
+- A density-based topology optimisation (SIMP, matching the published top88
+  code) on a voxel grid, with its own FE solver on the Mac.
+- Manufacturing rules act during the optimisation:
+  - **3-axis milling:** no undercuts along the tool axis and inside corners at
+    least the cutter radius. *Open in CAD* turns the result into an editable
+    sketch + extrude feature tree with fillets.
+  - **5-axis milling:** every machined surface reachable from a cone of tool
+    directions, no internal voids, smooth surfaces.
+  - **SLM:** overhang angle to the build direction, escape holes for trapped
+    powder, minimum wall check and optional gyroid infill. Exported as STL or
+    3MF.
+- **Compare processes** shows mass and stiffness side by side.
+
+### FEM and Topo-Opt
+
+- Modal analysis lists the eigenfrequencies and animates the mode shapes.
+  Fatigue uses S-N curves from the material catalog with Goodman/Gerber mean
+  stress correction and Miner's rule over load blocks.
+
+- CFD wall pressures (kinematic p × ρ, with a load factor) are mapped by
+  nearest neighbour onto the outer faces of the FEM mesh and written as nodal
+  forces. The resultant force is noted in `job.inp`.
+- Topo-Opt results are strongly smoothed. **Open in CAD** takes them over as an
+  editable (faceted) body, and **Check in FEM** re-analyses it.
+
+### Rocket
+
+- Thrust over burn time: constant, throttle-bucket or regressive profile with
+  start-up and shut-down ramps; total impulse, propellant mass and mean Isp.
+- Thrust and Isp over altitude (U.S. Standard Atmosphere 1976), with the
+  pe = p∞ altitude marked.
+- Nozzle variants: several expansion ratios in one chart. The ideal ratio for
+  the design altitude is added and marked. Flow separation (Summerfield,
+  pe < 0.4·p∞) is flagged over altitude, over the burn and per variant.
+  The design inputs and the jet panel also warn when the nozzle is that
+  overexpanded at p∞, with the ε that stays above the limit and the ε that
+  expands exactly to p∞; the jet then shows backflow into the bell.
+- Jet simulation of chamber, nozzle and plume, framed from the engine to where
+  the plume breaks up. It runs until the shock diamonds are stable (with a
+  time limit). Flow model: inviscid (default), viscous (laminar) or LES
+  (Smagorinsky or WALE).
+  The open boundaries draw in ambient air and let subsonic outflow leave at
+  p∞, so the surrounding air stays at ambient pressure instead of building up
+  and squeezing the jet.
+- Videos per view: visual, temperature, velocity, pressure and schlieren.
+
+### Reports, undo and the command palette
+
+- **Report** (toolbar, ⌥⌘E, ⌘K, project overview, or from the phone) writes a
+  PDF to `exports/Report/`; **Save copy…** puts it anywhere else. On the phone,
+  **Open PDF** shows every page in the iOS viewer; Share → Save to Files keeps
+  it. It has a title page, a table of contents, every module's
+  results with charts and views, studies, the Pareto front, validation and the
+  timeline. You choose the sections, author, team and logo.
+- **Undo/redo** (⌘Z / ⇧⌘Z) covers the inputs of every module; solves are
+  not undone.
+- **⌘K** opens a command palette for modules, steps, solver runs, tutorials,
+  validation, exports and your own modules.
+
+### Phone companion (Tailscale)
+
+Settings → Phone companion opens a small web page served by Kernfield. It is
+off by default. The page is reachable only over Tailscale and localhost and is
+protected by a token (with a QR code). It offers:
+
+- Status and progress, with actions such as starting the next step.
+- CFD, FEM and Rocket tabs with results, files and all jet videos.
+- The project timeline and an HTML report of the whole project.
+- Optional push notifications through [ntfy](https://ntfy.sh): run finished,
+  failed or diverged, convergence reached, queue job done.
+
+### Home Hub (optional)
+
+Settings → Home Hub enables a separate, read-only loopback adapter. Home Hub
+can show the current project's status, results, journal and preview in a
+dark mobile dashboard. See [docs/HOME_HUB.md](docs/HOME_HUB.md) for setup,
+permissions and current limits.
+
+### Project timeline and exports
+
+Every run, variant and result of a project appears in a timeline (project
+overview, phone, report) with its key figures. Exports are sorted by module and
+run under `<project>.kernfield/exports/<Module>/<run>/`.
+
+### Your own modules
+
+Anyone can add a tool without rebuilding Kernfield. A module is a folder with
+`module.json` (inputs, command) and a script, e.g. Python. Kernfield builds the
+input form, runs the script on the Mac or in the compute container, and shows
+the figures, tables, charts, images and files the script writes.
+
+- Settings → Modules → **New module from template** creates a working example.
+- A module runs only after you allow it once; editing `module.json` asks again.
+- Developers can also add built-in Swift modules.
+
+The full guide is in [docs/MODULES.md](docs/MODULES.md).
+
+### Gears
+
+- Search for spur, planetary and compound-planetary trains by tooth count, with
+  even planet spacing, tip clearance and undercut checks.
+- Per mesh: contact ratio εα and a simplified ISO 6336 check of tooth root
+  and flank. Inputs are torque, application factor, planet load sharing and the
+  material (16MnCr5, 31CrMoV9, 42CrMo4). Safety factors are shown against your
+  minimum values.
+
+### Validation
+
+Settings → Validation runs reference cases with the real solvers in their own
+case folders, leaving the project untouched:
+
+- CFD: a cube and a sphere in free stream.
+- FEM: a cantilever (deflection, stress, self-weight) and a tension rod.
+
+Every module also has analytic and literature cases as unit tests, listed in
+[docs/VALIDATION.md](docs/VALIDATION.md).
+
+### Accessibility
+
+Standard controls work with VoiceOver and keyboard navigation. Icon-only
+buttons are labelled, 3D views and drawn plots are described, and verdicts
+are never shown by colour alone. Picking in 3D and drawing in the sketcher still
+need a pointer. Details: [docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md).
+
+### Compute environment
+
+Kernfield stops the compute VM and container when it quits (Settings →
+Compute backend; can be turned off).
+
+## Requirements
+
+- macOS 26.5 or later, Apple silicon or Intel
+- Xcode 26 to build from source
+- [Homebrew](https://brew.sh) with the PlaneGCS dependencies:
+  `brew install eigen boost`
+- For CFD/FEM a Linux compute environment. Kernfield installs and sizes it for
+  you (Settings → Install / remove compute tools):
+  - **Colima** (default on Apple silicon; free; OpenFOAM runs natively on arm64)
+  - **Docker Desktop**
+  - **Multipass** (default on Intel Macs)
+- Optional: `brew install gmsh` for STEP import and the CAD studio on the Mac
+- Optional: Python 3 for script modules (included with the Xcode command-line tools)
+- Optional: [Tailscale](https://tailscale.com) for the phone companion away from home
+
+## Build and run
+
+```sh
+git clone https://github.com/PurelyBoot/kernfield.git
+cd kernfield
+brew install eigen boost
+open "Kernfield - Open Engineering Workbench.xcodeproj"
+```
+
+Select the scheme **Kernfield - Open Engineering Workbench** and run (⌘R).
+On first launch Kernfield checks your Mac and suggests a compute provider. The
+first installation builds the solver image (OpenFOAM 13, Gmsh, CalculiX) and
+takes a while; later starts are quick.
+
+Kernfield sizes the compute environment from your Mac (CPU cores, memory, free
+disk) and leaves headroom for macOS. You can set fixed values under
+Settings → Compute backend → Resources.
+
+## Tests
+
+```sh
+xcodebuild test -project "Kernfield - Open Engineering Workbench.xcodeproj" \
+  -scheme "Kernfield - Open Engineering Workbench" -destination 'platform=macOS' \
+  -only-testing:"Kernfield - Open Engineering WorkbenchTests"
+```
+
+The shared scheme runs tests in English (`KERNFIELD_LANGUAGE=english`).
+
+## Known limitations
+
+- Most new workflows are covered by unit tests but have not all been clicked
+  through in the running app yet. Please report anything that behaves oddly.
+- The end-to-end reference cases (Settings → Validation) have not yet run
+  against the real solvers in this version. The same goes for the cell-quality
+  check, the CFD→FEM pressure mapping, FEM heat transfer, modal and fatigue,
+  the jet LES modes and the CalculiX check of generative results. All of them
+  are checked against independent reference solvers in the unit tests.
+- Airfoil coordinates from the UIUC database come without a stated licence;
+  see `Resources/Airfoils/AirfoilSources.md` before commercial use.
+- Bodies that touch only along a line keep a few non-manifold edges after
+  fusing; snappyHexMesh copes with these, but they can cost layer coverage.
+- Generative 5-axis surfaces are smoothed facets, not fitted NURBS. Tool
+  holders are not checked for collisions.
+- The Formula Student default car now uses a 13:1 final drive. The old 4:1
+  default gave an unrealistic 108 m/s top speed; saved projects keep their own
+  ratio.
+- Since this version, FEM meshes are no longer about one voxel too large and
+  supports and loads grab only the intended face. Earlier FEM results were by estimate up
+  to about 40–50 % too stiff; re-run important cases.
+- Optimization and mesh refinement have not yet run end-to-end with the real
+  solvers. FEM faces are re-found only for planar faces; a design fails with a
+  message when a picked face disappears.
+- Angle-of-attack studies pitch the body in the case. The freestream, drag and
+  lift directions stay fixed.
+- Splines and NACA profiles are not deformed by the sketch solver; other
+  geometry attaches to their end points only.
+- STEP files contain geometry only, no colours or manufacturing data (PMI).
+- Rocket nozzle results use the ideal 1D model (frozen γ and c*, no nozzle
+  losses). Burn profile and nozzle variants are not yet saved with the project.
+- The phone companion uses ntfy for push notifications. Web Push in the browser
+  would need HTTPS and is not implemented.
+
+## Feedback from testers
+
+Please report problems and ideas as GitHub issues. Helpful details: macOS
+version, Mac model, compute provider, the module and step, the status message
+shown in the app and, if possible, the project or geometry that triggers it.
+
+## Contributing
+
+- Architecture overview: [ARCHITECTURE.md](ARCHITECTURE.md)
+- User-facing text is written in English. In views use SwiftUI literals
+  (`Text("…")`); elsewhere use `L("…")`. Add the German translation in
+  `Localizable.xcstrings` (Xcode adds new keys automatically when you build).
+  `Scripts/check_localizations.py <DerivedData>` lists missing translations.
+- New modules start as `alpha` (`ModuleMaturity`) and move up once they pass
+  reference cases. How to add one (script or Swift): [docs/MODULES.md](docs/MODULES.md).
+
+## License
+
+Kernfield is free software under the GNU General Public License v3.0 or later
+(see [LICENSE](LICENSE)). Vendored and runtime components keep their own
+licenses: PlaneGCS (LGPL-2.1-or-later), OpenFOAM (GPL-3.0), CalculiX (GPL-2.0),
+Gmsh (GPL-2.0-or-later). See [ARCHITECTURE.md](ARCHITECTURE.md#third-party-components).
+
+This program comes with ABSOLUTELY NO WARRANTY; see the license for details.

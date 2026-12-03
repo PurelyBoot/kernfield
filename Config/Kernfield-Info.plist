@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Merged with the generated Info.plist (GENERATE_INFOPLIST_FILE = YES). -->
+	<!-- Short user-visible name. Xcode's generated CFBundleName (= PRODUCT_NAME) overrides
+	     this entry, so the menu bar name actually comes from InfoPlist.xcstrings (en/de).
+	     PRODUCT_NAME stays unchanged so bundle ID, test host paths and module name keep working. -->
+	<key>CFBundleName</key>
+	<string>Kernfield</string>
+	<key>CFBundleDisplayName</key>
+	<string>Kernfield</string>
+	<!-- HTTPS app-update feed (Ed25519-signed JSON). Separate from .kfmod gallery indexes. -->
+	<key>KernfieldAppUpdateFeedURL</key>
+	<string>https://github.com/PurelyBoot/kernfield/releases/latest/download/app-update.json</string>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Kernfield Module</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>H-Engineering.kernfield.module-archive</string>
+			</array>
+		</dict>
+	</array>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>H-Engineering.kernfield.module-archive</string>
+			<key>UTTypeDescription</key>
+			<string>Kernfield Module</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.zip-archive</string>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>kfmod</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
+</dict>
+</plist>

@@ -1,0 +1,163 @@
+import Foundation
+
+struct FEMValidationCheck: Identifiable, Equatable, Sendable {
+    enum State: Sendable { case pass, warning, fail }
+    var id: String
+    var title: String
+    var detail: String
+    var state: State
+}
+
+enum FEMValidation {
+    static func checks(
+        resultWarning: String?, mesh: FEMMeshQualityReport?, material: EngineeringMaterial?,
+        settings: FEMAnalysisSettings, summary: CalculiXSolveSummary?, pathologicalDisplacement: Bool
+    ) -> [FEMValidationCheck] {
+        var items: [FEMValidationCheck] = []
+        items.append(FEMValidationCheck(id: "provenance", title: L("Geometry & solved inputs"),
+            detail: resultWarning ?? L("Source geometry, material and solved settings match this result."),
+            state: resultWarning == nil ? .pass : .warning))
+        if let mesh {
+            let state: FEMValidationCheck.State = mesh.level == .pass ? .pass : mesh.level == .warning ? .warning : .fail
+            items.append(FEMValidationCheck(id: "mesh", title: L("Volume mesh"), detail: mesh.summary, state: state))
+        } else {
+            items.append(FEMValidationCheck(id: "mesh", title: L("Volume mesh"), detail: L("No mesh-quality report is available for this case."), state: .warning))
+        }
+        items.append(FEMValidationCheck(id: "material", title: L("Material"),
+            detail: material == nil ? L("No material is selected.") : L("\(material!.name) is assigned to the solved model."),
+            state: material == nil ? .fail : .pass))
+        let hasSupport = settings.autoFixMinZ || !settings.surfaceSupports.isEmpty
+        let freeModal = settings.analysisKind == .modal && !hasSupport
+        items.append(FEMValidationCheck(id: "boundary", title: L("Boundary conditions"),
+            detail: freeModal ? L("Unsupported part: free-free modes are computed.")
+                : hasSupport ? L("\(settings.surfaceLoads.count) loads, \(settings.surfaceMoments.count) moments and \(settings.surfaceSupports.count) picked supports.") : L("No support is defined; the model can be singular."),
+            state: hasSupport ? .pass : freeModal ? .warning : .fail))
+        let hasMechanicalLoad = abs(settings.gravityMagnitude) > 1e-12
+            || !settings.surfaceLoads.isEmpty || !settings.surfaceMoments.isEmpty
+        let pathState: FEMValidationCheck.State = !hasMechanicalLoad ? .pass : !hasSupport ? .fail : .warning
+        let pathDetail: String
+        if !hasMechanicalLoad {
+            pathDetail = L("No mechanical load is active.")
+        } else if !hasSupport {
+            pathDetail = L("Mechanical loads have no path to a support; the solve would be singular.")
+        } else {
+            pathDetail = L("Load-to-support path is plausible for this single connected part. Assembly contacts are not solved yet.")
+        }
+        items.append(FEMValidationCheck(id: "loadPath", title: L("Mechanical load path"), detail: pathDetail, state: pathState))
+        let resultOK = summary?.frdPresent == true && !pathologicalDisplacement
+        items.append(FEMValidationCheck(id: "result", title: L("Solver output"),
+            detail: pathologicalDisplacement ? L("Displacement field is non-physical; inspect supports and contacts.") : summary?.frdPresent == true ? L("job.frd was read successfully.") : L("No readable job.frd result is available."),
+            state: resultOK ? .pass : .fail))
+        return items
+    }
+}
+
+/// Engineering verdict on a linear static result: safety against yield, local
+/// stress peaks that are likely singularities, and deformations that leave the
+/// range of linear theory. A plausibility aid, not a certification.
+struct FEMResultAssessment: Equatable, Sendable {
+    enum Verdict: Equatable, Sendable { case pass, review, fail }
+
+    var verdict: Verdict
+    var headline: String
+    var peakVonMisesPa: Double?
+    var typicalVonMisesPa: Double?
+    var maxDisplacementMetres: Double?
+    /// Yield ÷ peak von Mises.
+    var minimumSafetyFactor: Double?
+    /// Yield ÷ p95 von Mises: the safety factor away from local peaks.
+    var typicalSafetyFactor: Double?
+    var designSafetyFactor: Double
+    var checks: [FEMValidationCheck]
+
+    /// Peak-to-p95 ratio above which the peak is treated as a probable singularity.
+    static let singularityRatio = 3.0
+    /// Displacement relative to part size above which linear theory is questionable.
+    static let largeDisplacementRatio = 0.05
+
+    static func evaluate(
+        peakVonMisesPa: Double?, typicalVonMisesPa: Double?, maxDisplacementMetres: Double?,
+        modelExtentMetres: Double?, yieldStrengthPa: Double?, designSafetyFactor: Double
+    ) -> FEMResultAssessment {
+        var checks: [FEMValidationCheck] = []
+        let design = max(designSafetyFactor, 1)
+        let peak = peakVonMisesPa.flatMap { $0 > 0 && $0.isFinite ? $0 : nil }
+        let typical = typicalVonMisesPa.flatMap { $0 > 0 && $0.isFinite ? $0 : nil } ?? peak
+        let yield = yieldStrengthPa.flatMap { $0 > 0 ? $0 : nil }
+        let minimum = yield.flatMap { y in peak.map { y / $0 } }
+        let typicalSF = yield.flatMap { y in typical.map { y / $0 } }
+        var verdict = Verdict.pass
+
+        if let minimum, let typicalSF {
+            if minimum >= design {
+                checks.append(.init(id: "sf", title: L("Safety against yield"), detail: String(format: L("Minimum safety factor %.2f ≥ target %.2f."), minimum, design), state: .pass))
+            } else if typicalSF >= design {
+                verdict = .review
+                checks.append(.init(id: "sf", title: L("Safety against yield"), detail: String(format: L("Only the local peak is below the target (%.2f < %.2f); away from peaks the safety factor is %.2f."), minimum, design, typicalSF), state: .warning))
+            } else if typicalSF >= 1 {
+                verdict = .fail
+                checks.append(.init(id: "sf", title: L("Safety against yield"), detail: String(format: L("Safety factor %.2f is below the target %.2f over a larger area."), typicalSF, design), state: .fail))
+            } else {
+                verdict = .fail
+                checks.append(.init(id: "sf", title: L("Safety against yield"), detail: String(format: L("The part yields: safety factor %.2f < 1 over a larger area."), typicalSF), state: .fail))
+            }
+        } else {
+            verdict = .review
+            checks.append(.init(id: "sf", title: L("Safety against yield"), detail: yield == nil ? L("Select a material with yield strength to judge the stresses.") : L("No von Mises stress was read from the result."), state: .warning))
+        }
+
+        if let peak, let typical, peak > typical * singularityRatio {
+            if verdict == .pass { verdict = .review }
+            checks.append(.init(id: "singularity", title: L("Local stress peak"), detail: String(format: L("The peak is %.1f× the p95 stress. This is typical for sharp inner corners, point loads or supports (stress singularity): round the corner or refine the mesh before trusting the peak."), peak / typical), state: .warning))
+        } else if peak != nil {
+            checks.append(.init(id: "singularity", title: L("Local stress peak"), detail: L("Peak and typical stress are consistent; no sign of a singularity."), state: .pass))
+        }
+
+        if let displacement = maxDisplacementMetres, let extent = modelExtentMetres, extent > 0 {
+            let ratio = displacement / extent
+            if ratio > largeDisplacementRatio * 4 {
+                verdict = .fail
+                checks.append(.init(id: "displacement", title: L("Deformation size"), detail: String(format: L("Displacement is %.0f %% of the part size. Check supports and units; linear theory does not apply."), ratio * 100), state: .fail))
+            } else if ratio > largeDisplacementRatio {
+                if verdict == .pass { verdict = .review }
+                checks.append(.init(id: "displacement", title: L("Deformation size"), detail: String(format: L("Displacement is %.1f %% of the part size – beyond the small-deformation assumption of a linear solve."), ratio * 100), state: .warning))
+            } else {
+                checks.append(.init(id: "displacement", title: L("Deformation size"), detail: String(format: L("Displacement is %.2f %% of the part size – small, linear theory applies."), ratio * 100), state: .pass))
+            }
+        }
+
+        let headline: String
+        switch verdict {
+        case .pass: headline = L("Design holds the loads with the target safety.")
+        case .review: headline = L("Review the highlighted points before relying on this result.")
+        case .fail: headline = L("The design does not meet the target – reinforce it or reduce the loads.")
+        }
+        return FEMResultAssessment(verdict: verdict, headline: headline, peakVonMisesPa: peak, typicalVonMisesPa: typical,
+                                   maxDisplacementMetres: maxDisplacementMetres, minimumSafetyFactor: minimum,
+                                   typicalSafetyFactor: typicalSF, designSafetyFactor: design, checks: checks)
+    }
+}
+
+extension FEMValidation {
+    /// What still blocks a meaningful solve, shown before the user starts ccx.
+    static func readiness(hasGeometry: Bool, material: EngineeringMaterial?, settings: FEMAnalysisSettings, hasCase: Bool) -> [FEMValidationCheck] {
+        let hasSupport = settings.autoFixMinZ || !settings.surfaceSupports.isEmpty
+        let hasLoad = abs(settings.gravityMagnitude) > 1e-12 || !settings.surfaceLoads.isEmpty || !settings.surfaceMoments.isEmpty || settings.cfdPressureLoad != nil
+        if settings.analysisKind == .modal {
+            return [
+                .init(id: "geometry", title: L("Geometry"), detail: hasGeometry ? L("Active part selected.") : L("Import or build a part in Geometry first."), state: hasGeometry ? .pass : .fail),
+                .init(id: "material", title: L("Material"), detail: material.map { L("\($0.name) assigned.") } ?? L("Select a material."), state: material == nil ? .fail : .pass),
+                .init(id: "supports", title: L("Supports"), detail: hasSupport ? L("\(settings.surfaceSupports.count) picked support(s)\(settings.autoFixMinZ ? " + " + L("fixed base") : "").") : (settings.modalExcludeRigidBodyModes ? L("No support: free-free modes; the six rigid-body modes are left out.") : L("No support: free-free modes including six rigid-body modes near 0 Hz.")), state: hasSupport ? .pass : .warning),
+                .init(id: "loads", title: L("Loads"), detail: L("Modal analysis needs no loads; they are ignored."), state: .pass),
+                .init(id: "case", title: L("Mesh & case"), detail: hasCase ? L("CalculiX case is prepared.") : L("Create the mesh and case in step Mesh."), state: hasCase ? .pass : .fail)
+            ]
+        }
+        return [
+            .init(id: "geometry", title: L("Geometry"), detail: hasGeometry ? L("Active part selected.") : L("Import or build a part in Geometry first."), state: hasGeometry ? .pass : .fail),
+            .init(id: "material", title: L("Material"), detail: material.map { $0.yieldStrengthPa == nil ? L("\($0.name) has no yield strength – safety factors cannot be shown.") : L("\($0.name) assigned.") } ?? L("Select a material."), state: material == nil ? .fail : (material?.yieldStrengthPa == nil ? .warning : .pass)),
+            .init(id: "supports", title: L("Supports"), detail: hasSupport ? L("\(settings.surfaceSupports.count) picked support(s)\(settings.autoFixMinZ ? " + " + L("fixed base") : "").") : L("Add at least one support, otherwise the model can move freely."), state: hasSupport ? .pass : .fail),
+            .init(id: "loads", title: L("Loads"), detail: hasLoad ? L("\(settings.surfaceLoads.count) load(s), \(settings.surfaceMoments.count) moment(s)\(abs(settings.gravityMagnitude) > 1e-12 ? " + " + L("gravity") : "").") : L("No load is defined; the result would be zero."), state: hasLoad ? .pass : .warning),
+            .init(id: "case", title: L("Mesh & case"), detail: hasCase ? L("CalculiX case is prepared.") : L("Create the mesh and case in step Mesh."), state: hasCase ? .pass : .fail)
+        ]
+    }
+}

@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "bundleID": "H-Engineering.Kernfield---Open-Engineering-Workbench",
+  "channel": "release",
+  "releases": [
+    {
+      "version": "1.9",
+      "build": "2",
+      "url": "https://example.com/releases/Kernfield-1.9-2.dmg",
+      "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "teamID": "ABCDE12345",
+      "minimumOS": "26.5",
+      "notes": "Example only. Replace URL, sha256, teamID and sign before publishing."
+    }
+  ]
+}

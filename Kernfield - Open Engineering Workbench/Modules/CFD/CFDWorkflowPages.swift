@@ -1,0 +1,323 @@
+//
+//  CFDWorkflowPages.swift
+//  Kernfield - Open Engineering Workbench
+//
+//  Shared CFD workflow pages: case kind selection, case summary/creation and
+//  the back/continue footer.
+//
+
+import SwiftUI
+
+/// Back / continue buttons between CFD workflow steps.
+struct CFDStepFooter: View {
+    @Environment(WorkbenchModel.self) private var model
+    var canContinue = true
+    var hint: String?
+
+    /// Same look as `CaseStepFooter` in the other modules.
+    var body: some View {
+        CaseStepFooter(
+            previousTitle: model.cfdStep.previous?.title,
+            nextTitle: model.cfdStep.next?.title,
+            canContinue: canContinue,
+            hint: hint,
+            onBack: { if let previous = model.cfdStep.previous { model.cfdStep = previous } },
+            onNext: { if let next = model.cfdStep.next { model.cfdStep = next } }
+        )
+    }
+}
+
+struct CFDCaseTypePage: View {
+    @Environment(WorkbenchModel.self) private var model
+
+    private var isSimple: Bool { model.experienceSettings.level.usesSimpleChoices }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(isSimple
+                 ? L("Pick wind tunnel or your own box channel. Large buttons keep the first choice simple; other case types stay under Show all settings.")
+                 : L("What do you want to simulate? The case type decides which geometry, setup inputs and pipeline the following steps show. Settings of the other case types stay saved."))
+                .foregroundStyle(.secondary)
+            if isSimple {
+                ForEach(CFDCaseKind.allCases.filter(\.isSimplePrimaryChoice)) { kind in
+                    CFDBasicChoice(
+                        title: kind.simpleTitle,
+                        detail: kind.simpleSummary,
+                        symbol: kind.systemImage,
+                        selected: model.cfdSettings.caseKind == kind,
+                        accessibilityIdentifier: "cfd.caseKind.\(kind.rawValue)"
+                    ) {
+                        model.selectCFDCaseKind(kind)
+                    }
+                }
+                CaseSimpleModeNote { model.experienceSettings.level = .advanced }
+                if !model.cfdSettings.caseKind.isSimplePrimaryChoice {
+                    Text(String(format: L("Current case type: %@. Switch to Advanced to change it, or pick Wind tunnel / Box channel above."), model.cfdSettings.caseKind.title))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            } else {
+                ForEach(CFDCaseKind.allCases) { kind in
+                    caseCard(kind)
+                }
+            }
+            CFDStepFooter(canContinue: model.cfdSettings.caseKind.isAvailable)
+        }
+    }
+
+    private func caseCard(_ kind: CFDCaseKind) -> some View {
+        let selected = model.cfdSettings.caseKind == kind
+        return Button {
+            model.selectCFDCaseKind(kind)
+        } label: {
+            HStack(alignment: .top, spacing: 14) {
+                Image(systemName: kind.systemImage)
+                    .font(.title2)
+                    .frame(width: 34)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text(kind.title).font(.headline)
+                        if !kind.isAvailable {
+                            Text("In preparation")
+                                .font(.caption.weight(.semibold))
+                                .padding(.horizontal, 6).padding(.vertical, 2)
+                                .background(Capsule().fill(Color.secondary.opacity(0.2)))
+                        }
+                        Text(kind.usesGeometry ? L("with geometry") : L("without geometry"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Text(kind.summary)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.leading)
+                }
+                Spacer()
+                if selected {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor)
+                }
+            }
+            .padding(18)
+            .frame(maxWidth: .infinity, minHeight: 100, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(selected ? Color.accentColor : Color.secondary.opacity(0.35),
+                                  lineWidth: selected ? 2 : 1)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!kind.isAvailable)
+        .opacity(kind.isAvailable ? 1 : 0.55)
+        .accessibilityLabel(Text(kind.title))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("cfd.caseKind.\(kind.rawValue)")
+    }
+}
+
+/// Large single-choice control used by the basic CFD pages.
+struct CFDBasicChoice: View {
+    let title: String
+    let detail: String
+    let symbol: String
+    let selected: Bool
+    let accessibilityIdentifier: String?
+    let action: () -> Void
+
+    init(
+        title: String,
+        detail: String,
+        symbol: String,
+        selected: Bool,
+        accessibilityIdentifier: String? = nil,
+        action: @escaping () -> Void
+    ) {
+        self.title = title
+        self.detail = detail
+        self.symbol = symbol
+        self.selected = selected
+        self.accessibilityIdentifier = accessibilityIdentifier
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: symbol).font(.title2).frame(width: 36)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(.headline)
+                    Text(detail).font(.callout).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor) }
+            }
+            .padding(18)
+            .frame(maxWidth: .infinity, minHeight: 88, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 14).fill(Color.accentColor.opacity(selected ? 0.10 : 0.03)))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(selected ? Color.accentColor : Color.secondary.opacity(0.3), lineWidth: selected ? 2 : 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(title))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier(accessibilityIdentifier ?? "cfd.choice.\(title)")
+    }
+}
+
+/// Reviewable summary of the effective settings + validation, then case creation.
+struct CFDCasePage: View {
+    @Environment(WorkbenchModel.self) private var model
+
+    var body: some View {
+        let issues = model.cfdSetupIssues
+        let errors = issues.filter { $0.severity == .error }
+        let kind = model.cfdSettings.caseKind
+        let isGeometryFree = kind == .channel || kind == .boxChannel
+        VStack(alignment: .leading, spacing: 16) {
+            GroupBox("Effective settings") {
+                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
+                    ForEach(Array(model.cfdSetupSummary.enumerated()), id: \.offset) { _, row in
+                        GridRow {
+                            Text(row.title).foregroundStyle(.secondary)
+                            Text(verbatim: row.value).textSelection(.enabled)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 4)
+            }
+
+            GroupBox("Validation") {
+                VStack(alignment: .leading, spacing: 6) {
+                    if issues.isEmpty {
+                        Label("No problems found.", systemImage: "checkmark.circle")
+                            .foregroundStyle(.green)
+                    }
+                    ForEach(issues) { issue in
+                        Label(issue.message, systemImage: issue.severity == .error
+                              ? "xmark.octagon" : "exclamationmark.triangle")
+                            .foregroundStyle(issue.severity == .error ? Color.red : Color.orange)
+                    }
+                    if !errors.isEmpty {
+                        Button("Fix in Setup", systemImage: "slider.horizontal.3") { model.cfdStep = .problem }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 4)
+            }
+
+            GroupBox("Create case") {
+                VStack(alignment: .leading, spacing: 10) {
+                    LabeledContent("Mount", value: model.computeSettings.macPath.isEmpty ? L("not set") : model.computeSettings.macPath)
+                    switch kind {
+                    case .channel:
+                        channelCaseControls(hasErrors: !errors.isEmpty)
+                    case .boxChannel:
+                        boxChannelCaseControls(hasErrors: !errors.isEmpty)
+                    case .externalFlow, .internalFlow:
+                        externalCaseControls(hasErrors: !errors.isEmpty)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 4)
+            }
+
+            CFDStepFooter(canContinue: isGeometryFree ? !model.cfdChannelCasePath.isEmpty : !model.openFOAMCasePath.isEmpty)
+        }
+    }
+
+    @ViewBuilder
+    private func externalCaseControls(hasErrors: Bool) -> some View {
+        @Bindable var model = model
+        if model.experienceSettings.level == .basic {
+            LabeledContent("Case name", value: model.openFOAMCaseName.isEmpty ? model.suggestedOpenFOAMCaseName() : model.openFOAMCaseName)
+        } else {
+            TextField("Case name", text: Binding(
+                get: { model.openFOAMCaseName.isEmpty ? model.suggestedOpenFOAMCaseName() : model.openFOAMCaseName },
+                set: { model.openFOAMCaseName = $0 }
+            ))
+            .textFieldStyle(.roundedBorder)
+        }
+        LabeledContent("Case path", value: model.openFOAMCasePath.isEmpty ? "—" : model.openFOAMCasePath)
+        if model.isComputeBusy {
+            ProgressView(value: min(max(model.computeProgress, 0.01), 1.0)) {
+                Text(model.computeDetail.isEmpty ? L("Working…") : model.computeDetail)
+            }
+        }
+        HStack {
+            Button("Create case", systemImage: "folder.badge.plus") {
+                Task {
+                    await model.createOpenFOAMCase()
+                    if !model.openFOAMCasePath.isEmpty { model.cfdStep = .mesh }
+                }
+            }
+            .disabled(model.isComputeBusy || hasErrors)
+            .keyboardShortcut(.defaultAction)
+            if model.openFOAMCasePath.isEmpty {
+                Button("Reconnect existing case…", systemImage: "link") {
+                    model.restoreSolverSessionState()
+                    if model.openFOAMCasePath.isEmpty {
+                        model.meshStatusText = L("No OpenFOAM case found under \(model.computeSettings.macPath).")
+                    }
+                }
+                .disabled(model.computeSettings.macPath.isEmpty)
+            }
+        }
+        Text("Changes to the setup or domain need a new case; an existing mesh keeps its previous settings.")
+            .font(.caption).foregroundStyle(.secondary)
+    }
+
+    @ViewBuilder
+    private func boxChannelCaseControls(hasErrors: Bool) -> some View {
+        LabeledContent("Case path", value: model.cfdChannelCasePath.isEmpty ? "—" : model.cfdChannelCasePath)
+        if let stored = CFDBoxChannelCase.storedSettings(at: URL(fileURLWithPath: model.cfdChannelCasePath)),
+           !model.cfdChannelCasePath.isEmpty,
+           stored != model.cfdSettings.boxChannel {
+            Label(L("The setup changed after the case was created. Create a new case to apply it."),
+                  systemImage: "exclamationmark.triangle")
+                .foregroundStyle(.orange)
+        }
+        HStack {
+            Button(L("Create box channel case"), systemImage: "folder.badge.plus") {
+                let previousPath = model.cfdChannelCasePath
+                if model.createBoxChannelCase() != nil, model.cfdChannelCasePath != previousPath {
+                    model.cfdStep = .mesh
+                }
+            }
+            .disabled(model.isComputeBusy || model.isSimulationRunning || hasErrors)
+            .keyboardShortcut(.defaultAction)
+        }
+        Text(L("Changes to size, cells or walls need a new case; an existing mesh keeps its previous settings."))
+            .font(.caption).foregroundStyle(.secondary)
+    }
+
+    @ViewBuilder
+    private func channelCaseControls(hasErrors: Bool) -> some View {
+        LabeledContent("Case path", value: model.cfdChannelCasePath.isEmpty ? "—" : model.cfdChannelCasePath)
+        if model.cfdChannelCasePath.isEmpty, !model.cfdChannelUnavailablePath.isEmpty {
+            Label(L("Recorded channel case is unavailable: \(model.cfdChannelUnavailablePath). Use “Reconnect latest channel case…” or create a new case."),
+                  systemImage: "exclamationmark.triangle")
+                .foregroundStyle(.orange)
+                .textSelection(.enabled)
+        }
+        if let stored = model.cfdChannelCaseSettings, stored != model.cfdSettings.channel {
+            Label("The setup changed after the case was created. Create a new case to apply it.",
+                  systemImage: "exclamationmark.triangle")
+                .foregroundStyle(.orange)
+        }
+        HStack {
+            Button("Create channel case", systemImage: "folder.badge.plus") {
+                let previousPath = model.cfdChannelCasePath
+                model.createChannelCase()
+                if model.cfdChannelCasePath != previousPath { model.cfdStep = .mesh }
+            }
+            .disabled(model.isComputeBusy || model.isSimulationRunning || hasErrors)
+            .keyboardShortcut(.defaultAction)
+            Button("Reconnect latest channel case…", systemImage: "link") { model.reconnectLatestChannelCase() }
+                .disabled(model.computeSettings.macPath.isEmpty)
+        }
+        if !model.cfdChannelStatus.isEmpty {
+            Text(model.cfdChannelStatus).font(.caption).textSelection(.enabled)
+        }
+    }
+}

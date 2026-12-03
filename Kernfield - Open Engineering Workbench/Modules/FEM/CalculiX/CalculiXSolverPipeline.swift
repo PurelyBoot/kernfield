@@ -1,0 +1,216 @@
+//
+//  CalculiXSolverPipeline.swift
+//  Kernfield - Open Engineering Workbench
+//
+
+import Foundation
+
+struct CalculiXSolverPipeline {
+    var compute: any ComputeBackend
+    var settings: ComputeSettings
+    /// Zero means: use the VM core count but leave two cores responsive.
+    var solverThreads: Int = 0
+    var heartbeatNanoseconds: UInt64 = 1_000_000_000
+
+    static let solverBinary = "ccx"
+    static let jobName = CalculiXCaseBuilder.jobName
+
+    static func pidFileName() -> String {
+        ".kernfield.\(solverBinary).pid"
+    }
+
+    static func logFileName() -> String {
+        "log.\(solverBinary)"
+    }
+
+    func run(
+        casePath: String,
+        onProgress: @escaping @MainActor (String, Double) -> Void
+    ) async throws {
+        let mapping = try resolvedMapping()
+        let remoteCase = try remoteCasePath(casePath: casePath, mapping: mapping)
+        let logName = Self.logFileName()
+        let pidName = Self.pidFileName()
+        let localLogURL = URL(fileURLWithPath: casePath).appendingPathComponent(logName)
+
+        await onProgress(L("Starting \(Self.solverBinary)…"), 0.08)
+
+        let remoteCommand = Self.remoteSolverCommand(
+            remoteCase: remoteCase,
+            jobName: Self.jobName,
+            logFileName: logName,
+            pidFileName: pidName,
+            solverThreads: solverThreads
+        )
+
+        let heartbeat = Task.detached(priority: .utility) {
+            var tick = 0
+            var lastBytes = 0
+            let startedAt = Date()
+            var lastFraction = 0.1
+            // Immediate first pulse so the UI does not sit on "Starting…" until the first sleep.
+            await onProgress(L("\(Self.solverBinary) · starting… · \(ComputeProgressETA.statusLine(fraction: 0.1, startedAt: startedAt))"), 0.1)
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 400_000_000)
+                guard !Task.isCancelled else { return }
+                tick += 1
+                let attrs = try? FileManager.default.attributesOfItem(atPath: localLogURL.path)
+                let bytes = (attrs?[.size] as? NSNumber)?.intValue ?? 0
+                let hint = Self.ccxProgressHint(logURL: localLogURL, tick: tick)
+                let timePulse = min(0.9, 0.1 + Double(tick) * 0.028)
+                let sizePulse = bytes > 0
+                    ? min(0.9, 0.15 + log10(Double(max(bytes, 10))) / 6.5)
+                    : 0.1
+                var pulse = max(timePulse, sizePulse)
+                if bytes > lastBytes {
+                    pulse = min(0.93, pulse + 0.05)
+                    lastBytes = bytes
+                }
+                lastFraction = max(lastFraction, pulse)
+                let eta = ComputeProgressETA.statusLine(fraction: lastFraction, startedAt: startedAt)
+                let pct = ComputeProgressETA.percentLabel(lastFraction)
+                await onProgress("\(Self.solverBinary) · \(pct) · \(hint) · \(eta)", lastFraction)
+            }
+        }
+
+        do {
+            let result = try await compute.exec(remoteCommand, workingDirectory: nil)
+            heartbeat.cancel()
+
+            if result.succeeded {
+                let missing = Self.missingSolverArtifacts(casePath: casePath, jobName: Self.jobName)
+                guard missing.isEmpty else {
+                    let tail = await Task.detached {
+                        OpenFOAMMeshPipeline.readLogTail(at: localLogURL, maxBytes: 16_384)
+                    }.value
+                    let output = [tail, result.standardOutput]
+                        .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+                        .joined(separator: "\n")
+                    throw ComputeBackendError.executionFailed(
+                        L("\(Self.solverBinary) returned exit code 0, but its shared case is missing or has empty output: \(missing.joined(separator: ", ")). The result is not counted as a successful solve. Check that the VM case path points to this mounted case.\n\(OpenFOAMMeshPipeline.compactFailureOutput(output))")
+                    )
+                }
+                await onProgress("\(Self.solverBinary) finished.", 1)
+                return
+            }
+
+            let tail = await Task.detached {
+                OpenFOAMMeshPipeline.readLogTail(at: localLogURL, maxBytes: 16_384)
+            }.value
+            let failureDetail = Self.failureDetail(exitCode: result.exitCode, output: result.standardOutput)
+            throw ComputeBackendError.executionFailed(
+                L("\(Self.solverBinary) failed (exit \(result.exitCode)).\(failureDetail)\nLog: \(localLogURL.path)\n\(OpenFOAMMeshPipeline.compactFailureOutput(tail.isEmpty ? result.standardOutput : tail))")
+            )
+        } catch {
+            heartbeat.cancel()
+            throw error
+        }
+    }
+
+    func cancel(casePath: String) async throws {
+        let mapping = try resolvedMapping()
+        let remoteCase = try remoteCasePath(casePath: casePath, mapping: mapping)
+        let command = Self.remoteCancelCommand(
+            remoteCase: remoteCase,
+            solver: Self.solverBinary,
+            pidFileName: Self.pidFileName()
+        )
+        _ = try await compute.exec(command, workingDirectory: nil)
+    }
+
+    static func remoteSolverCommand(
+        remoteCase: String,
+        jobName: String,
+        logFileName: String,
+        pidFileName: String,
+        solverThreads: Int = 0
+    ) -> String {
+        let requestedThreads = max(0, solverThreads)
+        return """
+        command -v \(solverBinary) >/dev/null 2>&1 || { echo 'ccx not found — install CalculiX (ccx) on the kernfield VM'; exit 127; }; \
+        cd \(ShellQuoting.quote(remoteCase)) || exit 1; \
+        test -f \(ShellQuoting.quote("\(jobName).inp")) || { echo 'job.inp missing — run mesh first'; exit 1; }; \
+        rm -f \(ShellQuoting.quote(logFileName)) \(ShellQuoting.quote(pidFileName)); \
+        available_threads=$(nproc 2>/dev/null || echo 1); \
+        requested_threads=\(requestedThreads); \
+        if [ "$requested_threads" -le 0 ]; then requested_threads=$((available_threads>2 ? available_threads-2 : 1)); fi; \
+        if [ "$requested_threads" -gt "$available_threads" ]; then requested_threads=$available_threads; fi; \
+        export OMP_NUM_THREADS="$requested_threads"; \
+        echo "Kernfield: CalculiX requested $OMP_NUM_THREADS OpenMP thread(s) of $available_threads available." >\(ShellQuoting.quote(logFileName)); \
+        stdbuf -oL -eL \(solverBinary) \(ShellQuoting.quote(jobName)) >>\(ShellQuoting.quote(logFileName)) 2>&1 & \
+        echo $! >\(ShellQuoting.quote(pidFileName)); \
+        wait $(cat \(ShellQuoting.quote(pidFileName))); \
+        status=$?; \
+        rm -f \(ShellQuoting.quote(pidFileName)); \
+        echo "__KERNFIELD_EXIT__${status}"; \
+        tail -n 20 \(ShellQuoting.quote(logFileName)) 2>/dev/null || true; \
+        exit $status
+        """
+    }
+
+    static func remoteCancelCommand(remoteCase: String, solver: String, pidFileName: String) -> String {
+        """
+        cd \(ShellQuoting.quote(remoteCase)) 2>/dev/null || true; \
+        if [ -f \(ShellQuoting.quote(pidFileName)) ]; then \
+          pid=$(cat \(ShellQuoting.quote(pidFileName))); \
+          kill -TERM "$pid" 2>/dev/null || true; \
+          sleep 1; \
+          kill -KILL "$pid" 2>/dev/null || true; \
+          rm -f \(ShellQuoting.quote(pidFileName)); \
+        fi; \
+        pkill -TERM -f \(ShellQuoting.quote(solver)) 2>/dev/null || true; \
+        sleep 1; \
+        pkill -KILL -f \(ShellQuoting.quote(solver)) 2>/dev/null || true; \
+        echo cancelled
+        """
+    }
+
+    static func missingSolverArtifacts(casePath: String, jobName: String) -> [String] {
+        ["\(jobName).frd", logFileName()].filter { name in
+            let url = URL(fileURLWithPath: casePath).appendingPathComponent(name)
+            guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+                  let size = attributes[.size] as? NSNumber else { return true }
+            return size.intValue <= 0
+        }
+    }
+
+    static func failureDetail(exitCode: Int32, output: String) -> String {
+        let wasKilled = exitCode == 137 || output.contains("__KERNFIELD_EXIT__137")
+        guard wasKilled else { return "" }
+        return L(" The solver was killed during execution. If the VM ran out of memory, use a coarser mesh (for example 2 mm instead of 1 mm), regenerate job.inp, and try again. Large generated meshes now use CalculiX's iterative solver.")
+    }
+
+    private func resolvedMapping() throws -> ComputePathMapping {
+        guard let mapping = compute.pathMapping ?? settings.pathMapping else {
+            throw ComputeBackendError.notReady(L("Mac/remote mount paths are not configured."))
+        }
+        return mapping
+    }
+
+    private func remoteCasePath(casePath: String, mapping: ComputePathMapping) throws -> String {
+        if let remote = mapping.remotePath(forMacPath: casePath) {
+            return remote
+        }
+        throw ComputeBackendError.notReady(L("Case is not under the configured Mac mount path (\(mapping.macRoot))."))
+    }
+
+    /// Prefer CalculiX step / increment lines; fall back to generic log heartbeat.
+    /// Never read the whole log — full `String(contentsOf:)` over sshfs stalls ccx and freezes the UI.
+    nonisolated static func ccxProgressHint(logURL: URL, tick: Int) -> String {
+        let tail = OpenFOAMMeshPipeline.readLogTail(at: logURL, maxBytes: 8_192)
+        if !tail.isEmpty {
+            let lines = tail.split(whereSeparator: \.isNewline).map(String.init)
+            for line in lines.reversed() {
+                let trimmed = line.trimmingCharacters(in: .whitespaces)
+                if trimmed.localizedCaseInsensitiveContains("increment")
+                    || trimmed.localizedCaseInsensitiveContains("step")
+                    || trimmed.localizedCaseInsensitiveContains("factor=")
+                    || trimmed.localizedCaseInsensitiveContains("using up to") {
+                    let short = trimmed.count > 72 ? String(trimmed.prefix(72)) + "…" : trimmed
+                    return short
+                }
+            }
+        }
+        return OpenFOAMMeshPipeline.logHeartbeatHint(at: logURL, tick: tick)
+    }
+}

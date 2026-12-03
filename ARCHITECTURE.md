@@ -1,0 +1,249 @@
+# Kernfield Architecture
+
+Living architecture document. Product direction lives in `Project_Vision.md`
+(kept next to the repository). Status: October 2026, schema version 4.
+
+## Goal
+
+Kernfield is a modular, open-source engineering workbench for macOS: import or
+sketch geometry, define an analysis, run it on a managed Linux toolchain or on
+the Mac itself, inspect results and keep enough provenance to reproduce them.
+OpenFOAM and CalculiX are solver backends, not architectural centres.
+
+## Layers
+
+```mermaid
+flowchart TB
+  UI["Workbench UI · @MainActor WorkbenchModel"]
+  L10n["Localization · Localizable.xcstrings (EN source, DE)"]
+  Project["Project bundle · project.json · schema v4"]
+  Geometry["Geometry · STL / STEP / G-code import · CAD studio"]
+  Provenance["Provenance · geometry fingerprint · case inputs"]
+  Modules["Module registry · maturity stable / beta / alpha"]
+  CFD["CFD · OpenFOAM 13 (stable)"]
+  FEM["FEM · CalculiX (stable)"]
+  Local["On-Mac modules (beta) · Thermal · Topo-Opt · Rocket · Formula Student · Gears"]
+  Optimization["Optimization · CAD parameters → CFD + FEM → Pareto front"]
+  UserModules["Script modules · .kfmodule · gallery"]
+  Events["ComputeEventBus · timeline · push · report"]
+  Companion["Phone companion · Tailscale web page"]
+  Validation["ValidationCatalog · reference cases"]
+  Workspace["Case workspace · local work folder + archive"]
+  Compute["Compute backend"]
+  Backends["Colima · Docker Desktop · Multipass · Mock"]
+
+  UI --> L10n
+  UI --> Project
+  UI --> Modules
+  Project --> Geometry
+  Project --> Provenance
+  Modules --> CFD
+  Modules --> FEM
+  Modules --> Local
+  CFD --> Workspace
+  FEM --> Workspace
+  Workspace --> Compute
+  Compute --> Backends
+  FEM --> Local
+  Modules --> Optimization
+  Modules --> UserModules
+  Optimization --> CFD
+  Optimization --> FEM
+  Optimization --> Geometry
+  CFD --> Events
+  FEM --> Events
+  Optimization --> Events
+  UserModules --> Events
+  Events --> Companion
+  Validation --> CFD
+  Validation --> FEM
+```
+
+| Layer | Responsibility | Key types |
+|-------|----------------|-----------|
+| UI | Window shell: `NavigationSplitView` with a native source-list sidebar grouped by workflow stage (Project · Model · Simulate · Optimize · Applications · My Modules, `SidebarGroup`), one compute row in the sidebar footer with a detail popover (`ComputeStatusStyle` holds the one wording/colour per compute state), a three-item toolbar (Run, Report, Search ⌘K) and a one-line status bar. Menus carry the full command set: File (New, Open, Open Recent, Save — asks for a location while untitled, Show in Finder ⌥⌘R, Import Geometry ⇧⌘I, Export Report), Go (every destination in sidebar order, ⌘1 … ⌘9), Compute (Run current module, Start/Stop, Refresh), CAD (Open CAD Studio ⇧⌘C; Create Sketch ⇧⌘K, Sketch on XY/XZ/YZ, Measure ⌥⌘M, Cancel ⌘. while the studio is open). Keyboard focus: clicking empty detail space ends text editing through a background tap target, so clicks into text fields keep focus; CAD sketch tool shortcuts use Control-Shift (⌃⇧L/R/C/A/D/F/⌫) so plain letter/Delete keys stay available for name fields (`KeyboardShortcutUITests`). Project overview: header, workflow strip (Model → Simulate → Optimize with what each holds), case list (paths and hashes in the context menu), report, timeline. Every GroupBox in the detail area uses `KernfieldGroupBoxStyle` (headline label, hairline container; nested boxes drop the container). Design rules in `PRODUCT.md` / `DESIGN.md`. All UI state on the main actor | `WorkbenchModel`, `WorkbenchRootView`, `UI/WorkbenchSidebar.swift`, `ProjectOverviewView`, `SettingsView` |
+| Localization | English source strings, German catalog, in-app language switch | `KernfieldLanguage`, `L()`, `Localizable.xcstrings` |
+| Project | Portable `.kernfield` bundle, schema migration, recent projects; MissionPlanning and AeroVariants persistence via `WorkbenchProjectSettings` | `EngineeringProject`, `ProjectStore`, `ProjectModuleConfiguration`, `WorkbenchProjectSettings` |
+| Geometry | STL analysis, STEP tessellation via Gmsh, G-code/BGCode reconstruction, voxel sidecars, parametric CAD document | `GeometryImportService`, `GmshSTEPConverter`, `GCodeToolpathReconstructor`, `VoxelSolidStore`, `CADPartDocument`; CAD studio fixes: sketch plane offset in 3D preview (`CADSceneView`), pan gesture held until release (`CADStudioView`), origin snap, keyboard shortcuts (⌃⇧⌫ for sketch delete) |
+| Provenance | Geometry identity, per-geometry drafts, prepared and solved inputs | `GeometryFingerprint`, `AnalysisRecord`, `WorkbenchAnalysisState` |
+| Modules | Registered tools with title, maturity and root view; solver adapters | `WorkbenchModule`, `ModuleMaturity`, `ModuleRegistry`, `SolverAdapter` |
+| Case workspace | Keeps active solver cases on local disk, archives verified copies | `ManagedCaseWorkspace`, `CaseDirectoryAllocator` |
+| Compute | Environment lifecycle, tool checks, command execution, path mapping, sizing; stops the VM on quit | `ComputeBackend`, `DockerComputeBackend`, `MultipassComputeBackend`, `ComputeResourcePlan`, `KernfieldToolchainManager` |
+| Events | Long-running work announces results once; listeners stay decoupled | `ComputeEvent`, `ComputeEventBus`, `ProjectTimeline` |
+| Companion | Opt-in web page over Tailscale (token, BSD sockets), push via ntfy, HTML/PDF report | `CompanionController`, `CompanionHTTPServer`, `CompanionReport` |
+| Validation | Reference cases per module; end-to-end cases run the real solvers in separate case folders | `ValidationCase`, `ValidationCatalog`, `CFDValidationCases`, `FEMValidationCases` |
+| Studies | Unattended sequences of ordinary cases: CFD parameter/mesh studies, queue, multi-objective optimisation | `CFDStudy`, `CFDMeshIndependence`, `OptimizationStudy`, `OptimizationGeometry` |
+| Extensibility | Script modules from `module.json` (form, runner, results), trust bound to the manifest hash; sharing as `.kfmodule.zip` and a gallery index with SHA-256 check | `ScriptModuleManifest`, `ScriptModuleRunner`, `ScriptModule` |
+| Airfoils | Profile families, bundled coordinates, panel method, wing loft; sketch parameters drive them | `Project/Geometry/Airfoils/`, `CADAirfoilDesigner` |
+| Editing | Snapshot undo/redo of module inputs, ⌘K command registry | `UI/CommandPalette*` |
+| Case workflow UI | Shared step-by-step layout for solver modules: status-aware step bar (pending / done / warning / blocked), preview pinned above every step, per-step input checklist, uniform back/continue footer, direction-aware page transitions (fade only with Reduce Motion). Modules supply the step enum, checks and preview content. Used by FEM, Thermal, Topology optimisation, Generative design, Propulsion, Gear sizing, Formula Student, Optimization and user modules; each page renders from the step it is given so outgoing pages stay intact during the transition. CFD still uses its own `CFDStepPreviewPanel` and `WorkflowStepStrip`, which shares the step bar look (`StepBarLayout`, `StepBarItem`); its step marks come from `cfdStepStatus` (the former preview progress chips) and its footer (`CFDStepFooter`) renders `CaseStepFooter`. Back/continue lives only in the scaffold footer: module pages carry no own navigation buttons. Step bars never scroll: when the full bar does not fit, unselected steps collapse to their number; only the current step is filled, completed steps show a check ring. Basic experience level (`WorkbenchExperienceLevel.usesSimpleChoices`): large described choice buttons (`CaseChoiceGrid`, `CaseActionTile`, `CaseSimpleModeNote` with a link to all settings) replace detail fields; presets write the regular settings, so advanced values and saved cases stay untouched (FEM: `FEMSimpleMaterialChoice`, `FEMMeshFineness`, `FEMGravityChoice`; other modules: `ModuleSimpleModeChoices`). Step checks: a step that has not run yet is pending (neutral), never a warning; a check belongs only to the step whose inputs it judges (Rocket's cycle step does not repeat engine-input warnings). Launch summary: modules pass `checks`, `launchStep` and `launchSummary` to the scaffold; the launch step then opens with `CaseLaunchSummaryCard` – readiness headline, every failed/doubtful check of the earlier steps (`CaseLaunchReadiness`, each check id once, in workflow order) and the key facts of the case. Clicking an entry jumps to its step, scrolls to the input tagged with `caseInputAnchor(_:)` (anchor = `CaseStepCheck.focus ?? id`) and briefly outlines it; `app.*` anchors (`CaseExternalInput`) open Geometry, Materials or FEM instead. Used by FEM (Solve), Thermal, Topology optimisation, Generative design, Optimization, user modules (Run), Propulsion (Jet) and Formula Student (Simulations); Gear sizing computes live and has no launch step. | `UI/CaseWorkflow.swift` (`CaseWorkflowScaffold`, `CaseWorkflowStepBar`, `CaseWorkflowPreviewPanel`, `CaseStepChecklist`, `CaseStepFooter`, `CaseChoiceGrid`, `CaseLaunchReadiness`, `CaseLaunchSummaryCard`), `Modules/Core/ModuleSimpleModeChoices.swift` |
+| Onboarding | Introduction, guided tutorials with sample geometry | `TutorialCatalog`, `TutorialSample`, `TutorialPanel` |
+
+## Modules and maturity
+
+Every module declares a `ModuleMaturity`, shown as a badge in the sidebar and
+project overview. New modules default to `alpha`.
+
+| Module | Maturity | Runs on | Current capability | Important boundary |
+|--------|----------|---------|--------------------|--------------------|
+| CFD | stable | Linux env (OpenFOAM 13) | Unified workflow case type → geometry/domain → setup (fluid/physics, boundaries, mesh, numerics, reference values) → case (effective-settings summary + validation) → mesh → run → results, with a preview pinned above every step (`CFDStepPreviewPanel`: 3D model + domain or channel sketch, progress chips, and on the Mesh step the selected mesh section with its picker). Case types: external aero (blockMesh → snappyHexMesh → simpleFoam/pimpleFoam/icoFoam; Laminar, kOmegaSST, kEpsilon, SpalartAllmaras with their start fields) the freely defined box channel (mm size, cells, per-face BCs via interactive wall selection → blockMesh + icoFoam; `BoxChannelView`, SceneKit preview `BoxChannel3DPreview` with orbit/zoom/pan, all six faces clickable (Option-click = face behind), optional cell grid, velocity arrows, corner axis triad `PreviewAxisTriadView`; one scrollable editor sheet with kind tiles hosted by `CFDStepPreviewPanel` via `cfdBoxChannelEditorPresented`; draft/geometry logic in `BoxChannelEditing.swift`: `CFDBoxBoundaryDraft` applies one boundary to several faces with per-face normal inlet/outlet speed and validates every selected face, `CFDBoxSceneGeometry` builds face quads and thinned grid lines), and the geometry-free 2D Couette-Poiseuille channel (blockMesh X×Y×1 with empty faces → icoFoam → u(y) against the analytical profile); cell-quality check, mesh section view, continue runs, live run monitor on the Run step (`SolverRunMonitorView` / `SolverRunMonitor`: force coefficients from `postProcessing/forceCoeffs*` read by header column names, compute seconds per step from `ExecutionTime` in `log.<solver>`, Courant/NaN/FATAL checks, two stacked panels on one shared time axis and a heuristic trend verdict — settled / approaching / drifting / instability / inconsistent / insufficient data; polled every 2 s while running, also on the channel without forces), force coefficients (time-averaged when transient) with optional evaluation blending (`CFDEvaluationBlend.swift`: weighted mean of last value, Δt-weighted second-half mean and trailing 10 % mean of the same Cd/Cl; rejects mixed quantity/unit/reference, shows raw values, normalised weights, contributions and spread; weights finite ≥ 0, weight-0 methods never enter value or spread, missing estimates (empty history/averaging window) are omitted and the rest renormalised, duplicates rejected, result clamped to the weighted range and independent of input order; display only via `CFDEvaluationBlendView` on Run and Results with weight presets and blended Cd/Cl summary rows, `CFDAnalysisSettings.evaluationBlend`), selectable background mesh topology for external flow (`CFDMeshTopology.swift`: Cartesian single block, H-grid with blocks split at the body box and ≤ 4× graded far field, C-grid with half-circle inlet arcs and rectangular wake extruded along the span — free stream only; UI via `CFDMeshTopologyPickerView` / Basic tiles + schematic on Setup and Mesh, validation and block/cell summary; `CFDBlockMeshLayout.validationErrors()` checks block volumes, shared-edge cell counts and patch coverage before the case is written; snappyHexMesh still snaps the body), surface / streamline / midplane / vortex / Cp-section views, parameter and mesh-independence studies, reference cases (cube, sphere) | Internal (pipe) flow is shown as “in preparation” (openings stored, no inlet/outlet patches written); compressible, inviscid and heat-source solvers not offered; one wall patch per case. With a ground, the floor is raised by one finest surface cell into a body resting on it (`CaseBuilder.groundContactDomain`), so the contact is a clean cut instead of a coplanar face; the body loses that sliver below the floor. Channel case path is saved in `project.analyses` (`cfd.channel`) and restored on project open when the folder still exists (also resolved by name under the managed work/archive roots); missing folders show a clear reconnect hint. `kernfield-channel.json` stores the case settings snapshot. User-defined box channel (`BoxChannelCase.swift`, `CFDAnalysisSettings.boxChannel`): size in mm and cells per axis, one boundary per face (inlet, outlet, fixed/moving wall, slip, empty) with fixed value / zero gradient / fixed gradient for U and p (pressure in Pa, gradients along the outward normal, written as p/ρ), multi-face edit via `setBoundary(_:for:)`; validation rejects over-/under-constrained openings, inflow pointing outward, non-tangential wall speeds, unpaired empty faces and unbalanced closed boxes before export (blockMesh + icoFoam, `pRefCell` when no face fixes p, snapshot `kernfield-box-channel.json`). |
+| FEM | stable | Mac (voxel hex mesh) + Linux env (ccx) | Case workflow geometry → loads & supports → analysis & material → mesh → solve → results on `CaseWorkflowScaffold` (`FEMCaseStep`, `FEMCaseWorkflowContext`); the first three steps refine the model-wide `FEMWorkbenchStep.setup`; the part with picked loads (face picking happens in the pinned preview) or the deformed result stays visible above every step. Linear static CalculiX, voxel-first meshing, face loads, point loads, moments, supports, load cases/combinations, CFD wall pressure as nodal loads, FRD results, hotspots, validation checklist; modal analysis (`*FREQUENCY`, eigenfrequencies, animated mode shapes, rigid-body modes excluded for free parts); stress-life fatigue (Shigley S-N curve, Goodman/Gerber, Miner over load blocks); reference cases in docs/VALIDATION.md | Linear elastic, small strain, isotropic material only; transient dynamics is stored, not solved. Modal: no prestress, no damping, mass-normalised shapes without physical amplitude. Fatigue uses the von Mises equivalent stress scaled from one static load case (no multiaxial/critical-plane method, no notch-sensitivity or rainflow counting); missing σ_W is estimated from Rm. First-order voxel hexes (C3D8): curved and slanted faces are stair-stepped, so peak stresses at notches, holes and fillets are not reliable and need a convergence check; walls thinner than one cell are one cell thick. "Fixed normal" supports fix all DOF. Point loads and moments are spread equally over the picked nodes. Results are historical when geometry, material or settings differ. |
+| Thermal | stable | Mac; 3D field also Linux env (ccx) | Steady and transient lumped conductance networks; 3D heat conduction with CalculiX on the FEM voxel mesh (steady and transient `*HEAT TRANSFER`, DC3D8) with fixed temperature, heat flux, convection (`*FILM`) and volumetric source; optional coupled thermal stress (C3D8); temperature field in the 3D viewer with time slider, min/max, CSV export | No conjugate heat transfer with CFD, no radiation, no contact resistance between parts, temperature-independent material data. Voxel faces are stair-stepped, so local gradients at curved faces carry a cell-size error. Thermal-stress clamps fix all DOF. |
+| Topo-Opt | beta | Mac | Stress-guided voxel material removal (freeform, triangular, circular lattice), preserve faces, run history and comparison, smoothed STL/STEP (faceted B-rep) export, send to CAD and back to FEM | Heuristic peeling on the original stress field, not SIMP/compliance optimisation: stresses are not re-solved during removal, so the proposal must be meshed and solved again. Resolution is the FEM voxel size; smoothing keeps volume to about 2 % but rounds sharp edges. Fix: protective radius on non-cubic voxels |
+| Rocket | beta | Mac | Ideal 1D performance (frozen γ/c*), Rao-style nozzle contours with reference engines, parameter sweeps, thrust over burn time and altitude (US Std. Atmosphere 1976), nozzle-variant comparison with Summerfield separation warning, CSV/OpenSCAD/STL export; transient 2D axisymmetric jet (`RocketJetEulerSolver`: MUSCL + HLLC + SSP-RK2) coupled to a chamber/nozzle grid, open far-field boundaries with a p∞ pressure outlet, optional laminar Navier–Stokes or LES (Smagorinsky/WALE), convergence check, MP4 export. All inputs saved with the project. | Engineering estimate: no thermochemistry (O/F does not change γ/c*), no combustion dynamics (burn shape is a chosen profile), no nozzle losses; separation is flagged, not modelled. The jet is 2D axisymmetric with one ideal gas and tracers instead of chemistry; walls are staircase slip walls, so there is no boundary layer; LES in 2D cannot reproduce 3D turbulence. |
+| Formula Student | beta | Mac | EV point-mass lap simulation for Acceleration/Skidpad/Autocross/Endurance, parameter sweeps, PDF reports, torque-curve digitizer, load-collective import | Generic TV/TC/regen models with neutral defaults; team data is imported locally and never bundled. |
+| Gears | beta | Mac | Spur, planetary and compound planetary pre-sizing search; contact ratio and ISO 6336 tooth-root and flank safety per mesh (root stress uses weaker tooth of pair, helix factor Y_β caps β at 30°) | x = 0 standard gearing only; K_V = K_Hβ = K_Hα = 1; internal-gear interference, backlash and bearings still need KISSsoft; no life factors Z_NT/Y_NT |
+| Optimization | beta | Mac + Linux env | Grid / Latin-hypercube designs over CAD parameters; mass from the B-rep volume, CFD and FEM per design; constraints; Pareto front; apply a design to CAD | FEM faces re-found only for planar faces; not yet run end-to-end with the solvers. |
+| Generative design | beta | Mac (own voxel FE solver); CalculiX check | SIMP compliance optimisation (top88-equivalent) with manufacturing filters: 3-axis (no undercuts, cutter radius → editable sketch+extrude feature tree), 5-axis (accessibility cone, no voids), SLM (overhang, escape holes, min wall, gyroid infill) | Active load case only; 5-axis surfaces are faceted, no holder collision check; CalculiX check unverified. |
+| Mission planning | beta | Mac | Multi-stage ideal Δv budget (Tsiolkovsky per stage, rotation assist, vertical-phase gravity loss, constant-q drag) to circular, elliptical or C3 departure targets; several plans per project, own launch sites and engines; persisted as `MissionPlanningSettings` under `mission.planning`; UI with "From Rocket" button to create plans from reference engines; localized validation messages in DE/EN via `Localizable.xcstrings`; registered in WorkbenchModel sidebar under Applications | No trajectory integration; validation messages shown in app language; model and persistence covered by unit tests, UI not yet checked by hand in the running app |
+| Aero variants | beta | Mac | Material add/remove variants (box/cylinder) with mass/volume bookkeeping; variant STL via voxel mask (`AeroVariantGeometry`); CFD case + Optimization handoff (`AeroVariantPipeline` → `CaseBuilder` / `OptimizationStudy`); Pipeline: Variante → STL → CFD-Fall → Ergebnisse → Optimierung; UI with VoiceOver accessibility, registered in WorkbenchModel sidebar under Optimize; project persistence via `WorkbenchProjectSettings` | Stair-stepped at the voxel size (CFD screening only); solver run needs local OpenFOAM; Accessibility IDs/Labels for study, variants, edits, actions |
+| CAD studio (in Geometry) | beta | Mac (Gmsh OCC) | Sketches (lines, rectangles, circles, arcs, splines, NACA) with PlaneGCS constraints and auto-constraints, profile detection, parameters with formulas, extrude/revolve/press-pull/shell/mirror/pattern/fillet/chamfer, sketches on faces, section view, assemblies with rigid/revolute/slider joints and interference check, B-rep via Gmsh's OpenCASCADE API, STEP AP214/AP242 import/export + STL | Not a full CAD system by design (see vision). Every change rebuilds the whole feature history; edge/face references are matched geometrically and can be lost after large changes (reported, not guessed). No drawings, no sheet metal, no variable-radius fillets; STEP exports geometry only (no colours, PMI or assembly structure). Presented edge to edge inside Geometry (no extra header, frame or badge); ribbon groups are neutral with sentence-case captions. |
+
+## Project bundle and provenance
+
+A project is a directory `Name.kernfield` containing `project.json`,
+`geometry/` and optional `exports/`.
+
+- The manifest has a schema version (currently 4) and preserves configurations
+  from modules that this version does not understand.
+- Geometry references have stable IDs. A STEP import keeps the STEP file as the
+  master and an STL as the work mesh; G-code imports add a voxel sidecar.
+- CFD, FEM and Topo-Opt drafts are stored per geometry.
+- An analysis records its module, case folder, geometry ID, SHA-256 source
+  fingerprint, prepared inputs and solved inputs.
+- Legacy cases without a geometry ID are restored only when the project has
+  exactly one geometry. Kernfield never guesses a case from a similar folder
+  name.
+- A source mesh changed outside Kernfield must be re-imported.
+
+## Case workspace
+
+Solver folders live outside the bundle:
+
+- **Local work folder** (`~/Library/Application Support/Kernfield/temp@Kernfield`)
+  is mounted into the Linux environment. New cases are allocated here with
+  versioned names such as `bracket_fem_v001`; existing results are never
+  overwritten.
+- **Archive folder** (configurable, e.g. an external drive) holds completed
+  cases. After viewing, on case switch and on quit, a case is copied there,
+  verified byte by byte and only then removed locally. An unchanged staged case
+  is recognised from file metadata first.
+- **Viewing** reads archived cases in place. A case is copied back into the work
+  folder only when a compute step (mesh, solve, VM-side preview) needs it
+  (`stageCaseForCompute`), off the main thread.
+- Result files (`.frd`, surface `.vtk`) are parsed off the main actor; a newer
+  load request discards an older one.
+
+## Compute
+
+`ComputeBackend` exposes `refreshStatus`, `start`, `stop`, `exec` (with
+timeout) and path mapping. Providers (`ComputeProvider`):
+
+| Provider | Engine | Default on | Sizing |
+|----------|--------|-----------|--------|
+| Colima | Kernfield-owned Colima profile `kernfield`, Docker context `colima-kernfield`, VZ (virtiofs) on Apple silicon | Apple silicon | VM sized by Kernfield |
+| Docker Desktop | Docker context `desktop-linux` | — | Docker Desktop's VM; container CPUs limited by Kernfield |
+| Multipass | Ubuntu 22.04 VM `kernfield` (also runs on Apple silicon) | Intel Macs | VM sized by Kernfield |
+
+All Docker-based providers run the same image `kernfield-compute:13-native`
+(Ubuntu 22.04, OpenFOAM 13, Gmsh, CalculiX) in the host's native architecture —
+OpenFOAM 13 packages exist for amd64 and arm64, so nothing runs under Rosetta.
+It is built locally by `KernfieldToolchainManager` and marked with the label
+`org.kernfield.managed`; the earlier amd64-only `kernfield-compute:13` is
+removed on the next install. Removal only touches Kernfield-marked resources.
+
+**Working copy on the VM disk.** `RemoteWorkingCopy` lets snappyHexMesh and
+the CFD solver run in a copy of the case under `~/.kernfield-working-copies`
+inside the VM or container instead of on the shared mount. Logs, PID and rank
+files stay in the shared case folder, so progress parsing and cancel are
+unchanged; when the step ends, only files newer than the copy are copied back.
+It falls back to the shared mount when the VM disk is short. Setting:
+`ComputeSettings.usesVMLocalWorkingCopy` (on by default); inside the VM,
+`KERNFIELD_WORKING_COPY=0|1` overrides it.
+
+**Result files.** New cases write fields and meshes in binary. The volume
+VTK for streamlines is exported in binary (ASCII fallback); surface patches
+stay ASCII. `VTKLegacyScanner` reads both encodings directly from bytes, and
+the last parsed volume field is cached by path, size and date.
+
+`ComputeResourcePlan.recommended(for:)` derives CPUs, memory and disk from the
+host: one or two cores and at least 4 GB RAM stay with macOS, efficiency cores
+count half, disk is 30 % of free space within 20–100 GB. Settings can switch to
+manual values (clamped to the host). Solvers use all cores of the environment
+(`nproc`), so the environment size is the parallelism control.
+
+`MockComputeBackend` supports tests and previews.
+
+## Localization
+
+- English is the source language; German is the only translation today.
+- SwiftUI literals (`Text("…")`, `Button("…")`, `.help("…")`) are looked up
+  through the `\.locale` environment set at the window root.
+- Strings produced outside views use `L("…")`. It resolves against the language
+  chosen in Kernfield's settings, not the macOS language, and interpolations
+  become format arguments as with `String(localized:)`.
+- The window content is rebuilt on a language switch, so every `L()` string
+  refreshes.
+- Internal keys (limiter names, timing stage names, raw values persisted in
+  projects) stay English and are translated only at display time.
+- `LocalizationTests` fails if a catalog entry lacks German;
+  `Scripts/check_localizations.py <DerivedData>` checks that every string the
+  compiler extracted has a translation.
+- `KERNFIELD_LANGUAGE=english|german` overrides the setting; the shared test
+  scheme uses English.
+
+## Concurrency
+
+`WorkbenchModel` is `@MainActor`. Parsers, numerical pipelines, file I/O and
+mesh work are not UI-isolated and run in detached tasks where they are heavy
+(results loading, case staging, topology export). This is the migration path
+toward Swift 6 concurrency checking.
+
+## Validation contract
+
+| State | Meaning |
+|-------|---------|
+| Draft | Settings exist; no case is prepared. |
+| Ready | A case and its prepared inputs exist. |
+| Running | A solver run has been started. |
+| Completed | Solver inputs and geometry fingerprint were recorded at completion. |
+| Historical / unverified | Results were imported from an older case, or the active geometry/settings differ. |
+
+Completed means the run is traceable. It does not claim numerical convergence
+or engineering safety. Reference problems with stated tolerances are listed per module in
+[docs/VALIDATION.md](docs/VALIDATION.md); CFD and FEM cases also run end-to-end
+from Settings → Validation. Mesh-convergence studies are still open.
+
+## AI assistant access (read-only)
+
+`Tools/kernfield-mcp/server.py` is a stdio MCP server (Python standard library
+only) that reads project bundles, timelines, the module registry, installed
+module manifests and `docs/`. It never runs solvers or writes files, returns a
+source (file:line or file#JSON-pointer) with every item and marks all recorded
+results `"validation": "nicht nachgewiesen"`. The Codex skill
+`.agents/skills/kernfield/` drives it; `Tools/kernfield-skill/install-codex.sh`
+registers both. ChatGPT chat would need a remote HTTPS transport, which does not
+exist yet (see `Tools/kernfield-skill/README.md`).
+
+## Third-party components
+
+| Component | Use | License |
+|-----------|-----|---------|
+| PlaneGCS (vendored, `ThirdParty/PlaneGCS`) | 2D sketch constraint solver | LGPL-2.1-or-later |
+| Eigen, Boost.Graph (Homebrew headers, build time) | PlaneGCS dependencies | MPL-2.0, BSL-1.0 |
+| Gmsh (runtime, Mac and Linux env) | STEP tessellation, OpenCASCADE B-rep, tet meshing | GPL-2.0-or-later |
+| OpenFOAM 13 (runtime, Linux env) | CFD solver | GPL-3.0 |
+| CalculiX ccx (runtime, Linux env) | FEM solver | GPL-2.0 |
+
+Kernfield itself is licensed under GPL-3.0-or-later.
+
+## Testing
+
+Unit tests (`Kernfield - Open Engineering WorkbenchTests`, ~300 tests) cover
+project persistence and migration, geometry/case provenance, case workspace
+staging and archiving, compute plans and toolchain scripts, thermal energy
+balances, CFD/FEM parsing and case generation, topology connectivity, Formula
+Student models and localization completeness.
+
+Run them with the shared scheme `Kernfield - Open Engineering Workbench`
+(Product → Test, or `xcodebuild test -scheme "Kernfield - Open Engineering Workbench" -destination 'platform=macOS'`).

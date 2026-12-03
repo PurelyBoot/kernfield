@@ -1,0 +1,857 @@
+//
+//  GeometryPreviewView.swift
+//  Kernfield - Open Engineering Workbench
+//
+//  Simplified SceneKit preview inspired by OpenFOAMed STLPreviewView.
+//
+
+import AppKit
+import SceneKit
+import simd
+import SwiftUI
+
+/// Fits all eight corners in the actual viewport, including the depth of an
+/// isometric view. The optional scale leaves room for views with an overlay.
+enum PreviewCameraFit {
+    enum FlowView { case isometric, front, top, side }
+
+    /// Camera direction (from the target towards the camera) and screen-up
+    /// for a body in a flow: the flow always comes from the left, as is usual
+    /// in fluid mechanics, with the vertical axis up (Z, or Y for flow along Z).
+    static func flowAligned(_ view: FlowView, flow: CFDFlowDirection) -> (direction: SCNVector3, up: SCNVector3) {
+        let c = flow.unitVector
+        let downstream = simd_normalize(SIMD3<Float>(Float(c.0), Float(c.1), Float(c.2)))
+        let vertical: SIMD3<Float> = abs(downstream.z) > 0.9 ? SIMD3(0, 1, 0) : SIMD3(0, 0, 1)
+        // Seen from this side, downstream points to the right of the screen.
+        let side = simd_normalize(simd_cross(downstream, vertical))
+        let direction: SIMD3<Float>
+        var up = vertical
+        switch view {
+        case .front: direction = -downstream
+        case .side: direction = side
+        case .top:
+            direction = vertical
+            up = simd_normalize(simd_cross(vertical, downstream))
+        case .isometric: direction = simd_normalize(-0.8 * downstream + 1.3 * side + 0.7 * vertical)
+        }
+        return (SCNVector3(direction.x, direction.y, direction.z), SCNVector3(up.x, up.y, up.z))
+    }
+
+    static func apply(
+        to view: SCNView, min: SCNVector3, max: SCNVector3,
+        direction: SCNVector3, up: SCNVector3 = SCNVector3(0, 1, 0),
+        scale: CGFloat = 1, orthographic: Bool = false
+    ) {
+        guard let node = view.pointOfView, let camera = node.camera else { return }
+        let center = SCNVector3((min.x + max.x) / 2, (min.y + max.y) / 2, (min.z + max.z) / 2)
+        let length = sqrt(direction.x * direction.x + direction.y * direction.y + direction.z * direction.z)
+        guard length > 0 else { return }
+        let unit = SCNVector3(direction.x / length, direction.y / length, direction.z / length)
+        node.position = SCNVector3(center.x + unit.x, center.y + unit.y, center.z + unit.z)
+        node.look(at: center, up: up, localFront: SCNVector3(0, 0, -1))
+
+        let aspect = Swift.max(view.bounds.width, 1) / Swift.max(view.bounds.height, 1)
+        let fieldOfView = CGFloat(50 * Double.pi / 180)
+        let verticalTangent = tan(fieldOfView / 2)
+        let horizontalTangent = verticalTangent * aspect
+        var distance: CGFloat = 0
+        var halfWidth: CGFloat = 0
+        var halfHeight: CGFloat = 0
+        for x in [min.x, max.x] {
+            for y in [min.y, max.y] {
+                for z in [min.z, max.z] {
+                    let local = node.convertPosition(SCNVector3(x, y, z), from: nil)
+                    halfWidth = Swift.max(halfWidth, abs(local.x))
+                    halfHeight = Swift.max(halfHeight, abs(local.y))
+                    distance = Swift.max(distance,
+                                   abs(local.x) / horizontalTangent + local.z + 1,
+                                   abs(local.y) / verticalTangent + local.z + 1)
+                }
+            }
+        }
+        let padding = Swift.max(scale, 0.1) * 1.12
+        camera.projectionDirection = .vertical
+        camera.usesOrthographicProjection = orthographic
+        camera.fieldOfView = 50
+        if orthographic {
+            camera.orthographicScale = Double(Swift.max(halfHeight * 2, halfWidth * 2 / aspect, 0.001) * padding)
+        }
+        let fittedDistance = Swift.max(distance * padding, 0.01)
+        node.position = SCNVector3(center.x + unit.x * fittedDistance,
+                                   center.y + unit.y * fittedDistance,
+                                   center.z + unit.z * fittedDistance)
+        view.defaultCameraController.target = center
+    }
+}
+
+struct GeometryVectorMarker: Equatable {
+    var id: UUID
+    var x: Double
+    var y: Double
+    var z: Double
+    var dx: Double
+    var dy: Double
+    var dz: Double
+    var nx: Double
+    var ny: Double
+    var nz: Double
+}
+
+/// Splits triangle elements so a picked face uses a different material on the
+/// original mesh, without a transparent second surface or missing triangles.
+enum GeometryPreviewTrianglePartition {
+    static func split(indices: [UInt32], highlighted: [Int]) -> (normal: [UInt32], highlighted: [UInt32]) {
+        let triangleCount = indices.count / 3
+        var selected = [Bool](repeating: false, count: triangleCount)
+        for triangle in highlighted where triangle >= 0 && triangle < triangleCount {
+            selected[triangle] = true
+        }
+        var normal: [UInt32] = []
+        var colored: [UInt32] = []
+        normal.reserveCapacity(indices.count)
+        colored.reserveCapacity(min(indices.count, highlighted.count * 3))
+        for triangle in 0..<triangleCount {
+            let start = triangle * 3
+            if selected[triangle] {
+                colored.append(contentsOf: indices[start..<(start + 3)])
+            } else {
+                normal.append(contentsOf: indices[start..<(start + 3)])
+            }
+        }
+        return (normal, colored)
+    }
+}
+
+struct GeometryPreviewView: View {
+    let stlPath: String
+    var domain: ComputationalDomain? = nil
+    var flowDirection: CFDFlowDirection = .plusX
+    var inletVelocity: Double = 30
+    /// When true, orbit is disabled and clicks pick a triangle face.
+    var facePickEnabled: Bool = false
+    var highlightedTriangleIndices: [Int] = []
+    var vectorMarkers: [GeometryVectorMarker] = []
+    var onTrianglePicked: ((Int) -> Void)? = nil
+    var onTriangleHit: ((Int, SIMD3<Float>) -> Void)? = nil
+    /// Minimum size of the 3D viewport (compact panels pass a smaller one).
+    var minimumViewportSize = CGSize(width: 420, height: 280)
+
+    var body: some View {
+        GeometryPreviewRepresentable(
+            stlPath: stlPath,
+            domain: domain,
+            flowDirection: flowDirection,
+            inletVelocity: inletVelocity,
+            facePickEnabled: facePickEnabled,
+            highlightedTriangleIndices: highlightedTriangleIndices,
+            vectorMarkers: vectorMarkers,
+            onTrianglePicked: onTrianglePicked,
+            onTriangleHit: onTriangleHit
+        )
+        .frame(minWidth: minimumViewportSize.width, minHeight: minimumViewportSize.height)
+        .accessibilityElement()
+        .accessibilityLabel(L("3D geometry preview: \(URL(fileURLWithPath: stlPath).lastPathComponent)")
+            + (domain == nil ? "" : ", " + L("wind-tunnel domain and flow direction \(flowDirection.rawValue)")))
+        .accessibilityAddTraits(.isImage)
+        .contentShape(Rectangle())
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(Color.secondary.opacity(0.25), lineWidth: 1)
+        )
+    }
+}
+
+private struct GeometryPreviewRepresentable: NSViewRepresentable {
+    let stlPath: String
+    let domain: ComputationalDomain?
+    let flowDirection: CFDFlowDirection
+    let inletVelocity: Double
+    let facePickEnabled: Bool
+    let highlightedTriangleIndices: [Int]
+    let vectorMarkers: [GeometryVectorMarker]
+    let onTrianglePicked: ((Int) -> Void)?
+    let onTriangleHit: ((Int, SIMD3<Float>) -> Void)?
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
+    func makeNSView(context: Context) -> PreviewHostNSView {
+        let host = PreviewHostNSView(frame: NSRect(x: 0, y: 0, width: 420, height: 280))
+        let scn = host.scnView
+        scn.scene = SCNScene()
+        scn.autoenablesDefaultLighting = false
+        scn.allowsCameraControl = true
+        scn.defaultCameraController.automaticTarget = false
+        scn.defaultCameraController.interactionMode = .orbitArcball
+        scn.defaultCameraController.inertiaEnabled = true
+        scn.defaultCameraController.minimumVerticalAngle = -89
+        scn.defaultCameraController.maximumVerticalAngle = 89
+        scn.antialiasingMode = .multisampling4X
+        scn.rendersContinuously = true
+        scn.preferredFramesPerSecond = 60
+        scn.backgroundColor = .windowBackgroundColor
+        context.coordinator.setup(in: scn)
+        scn.onValidLayout = { [weak coordinator = context.coordinator] view in
+            coordinator?.viewDidLayout(in: view)
+        }
+        scn.onPick = { [weak coordinator = context.coordinator] view, point in
+            coordinator?.handlePick(in: view, at: point)
+        }
+        context.coordinator.update(
+            in: scn,
+            stlPath: stlPath,
+            domain: domain,
+            flowDirection: flowDirection,
+            inletVelocity: inletVelocity,
+            colorScheme: colorScheme,
+            facePickEnabled: facePickEnabled,
+            highlightedTriangleIndices: highlightedTriangleIndices,
+            vectorMarkers: vectorMarkers,
+            onTrianglePicked: onTrianglePicked,
+            onTriangleHit: onTriangleHit
+        )
+        return host
+    }
+
+    func updateNSView(_ host: PreviewHostNSView, context: Context) {
+        if host.bounds.width < 1 || host.bounds.height < 1 {
+            host.applySize(NSSize(width: 420, height: 280))
+        }
+        context.coordinator.update(
+            in: host.scnView,
+            stlPath: stlPath,
+            domain: domain,
+            flowDirection: flowDirection,
+            inletVelocity: inletVelocity,
+            colorScheme: colorScheme,
+            facePickEnabled: facePickEnabled,
+            highlightedTriangleIndices: highlightedTriangleIndices,
+            vectorMarkers: vectorMarkers,
+            onTrianglePicked: onTrianglePicked,
+            onTriangleHit: onTriangleHit
+        )
+    }
+
+    final class Coordinator {
+        private let analyzer = STLAnalyzer()
+        private var loadedPath = ""
+        private var modelNode: SCNNode?
+        private var originalModelGeometry: SCNGeometry?
+        private var vectorMarkersNode: SCNNode?
+        private var domainNode: SCNNode?
+        private var flowNode: SCNNode?
+        private var axesNode: SCNNode?
+        private var hasBounds = false
+        private var pendingPath = ""
+        private var pendingDomain: ComputationalDomain?
+        private var pendingFlow: CFDFlowDirection = .plusX
+        private var pendingVelocity = 30.0
+        private var pendingScheme: ColorScheme = .light
+        private var pendingFacePickEnabled = false
+        private var pendingHighlightedTriangles: [Int] = []
+        private var pendingVectorMarkers: [GeometryVectorMarker] = []
+        private var lastVectorMarkers: [GeometryVectorMarker] = []
+        private var onTrianglePicked: ((Int) -> Void)?
+        private var onTriangleHit: ((Int, SIMD3<Float>) -> Void)?
+        private var cachedMesh: STLMesh?
+        private var lastFitKey = ""
+        private var lastHighlightKey = ""
+
+        func setup(in view: SCNView) {
+            let cameraNode = SCNNode()
+            let camera = SCNCamera()
+            camera.zNear = 0.1
+            camera.zFar = 100_000
+            camera.automaticallyAdjustsZRange = true
+            cameraNode.camera = camera
+            cameraNode.name = "camera"
+            view.scene?.rootNode.addChildNode(cameraNode)
+            view.pointOfView = cameraNode
+
+            let ambient = SCNNode()
+            ambient.light = SCNLight()
+            ambient.light?.type = .ambient
+            ambient.light?.intensity = 420
+            view.scene?.rootNode.addChildNode(ambient)
+
+            let key = SCNNode()
+            key.light = SCNLight()
+            key.light?.type = .directional
+            key.light?.intensity = 700
+            key.light?.castsShadow = false
+            key.eulerAngles = SCNVector3(-0.58, 0.52, 0.08)
+            view.scene?.rootNode.addChildNode(key)
+
+            // Fill the underside and back faces so face picks remain legible
+            // while orbiting around thin parts and cavities.
+            let fill = SCNNode()
+            fill.light = SCNLight()
+            fill.light?.type = .directional
+            fill.light?.intensity = 500
+            fill.light?.castsShadow = false
+            fill.eulerAngles = SCNVector3(0.72, -2.2, 0.3)
+            view.scene?.rootNode.addChildNode(fill)
+        }
+
+        func viewDidLayout(in view: SCNView) {
+            hasBounds = true
+            apply(in: view)
+        }
+
+        func handlePick(in view: SCNView, at point: CGPoint) {
+            guard pendingFacePickEnabled, let mesh = cachedMesh else { return }
+            let near = view.unprojectPoint(SCNVector3(point.x, point.y, 0))
+            let far = view.unprojectPoint(SCNVector3(point.x, point.y, 1))
+            let origin = SIMD3<Float>(Float(near.x), Float(near.y), Float(near.z))
+            let dest = SIMD3<Float>(Float(far.x), Float(far.y), Float(far.z))
+            let direction = dest - origin
+            let callback = onTrianglePicked
+            let hitCallback = onTriangleHit
+
+            // Always ray-pick off the MainActor — SceneKit hitTest freezes on aircraft-scale STLs.
+            Task.detached(priority: .userInitiated) {
+                let face = STLFaceClusterer.nearestTriangleHit(
+                    mesh: mesh,
+                    rayOrigin: origin,
+                    rayDirection: direction
+                )
+                guard let face else { return }
+                let (a, b, c) = STLFaceClusterer.triangleVertices(mesh: mesh, triangle: face)
+                let af = SIMD3<Float>(Float(a.0), Float(a.1), Float(a.2))
+                let bf = SIMD3<Float>(Float(b.0), Float(b.1), Float(b.2))
+                let cf = SIMD3<Float>(Float(c.0), Float(c.1), Float(c.2))
+                let normal = simd_cross(bf - af, cf - af)
+                let denom = simd_dot(direction, normal)
+                let hit = abs(denom) > 1e-9
+                    ? origin + direction * (simd_dot(af - origin, normal) / denom)
+                    : (af + bf + cf) / 3
+                await MainActor.run {
+                    if let hitCallback { hitCallback(face, hit) }
+                    else { callback?(face) }
+                }
+            }
+        }
+
+        func update(
+            in view: SCNView,
+            stlPath: String,
+            domain: ComputationalDomain?,
+            flowDirection: CFDFlowDirection,
+            inletVelocity: Double,
+            colorScheme: ColorScheme,
+            facePickEnabled: Bool,
+            highlightedTriangleIndices: [Int],
+            vectorMarkers: [GeometryVectorMarker],
+            onTrianglePicked: ((Int) -> Void)?,
+            onTriangleHit: ((Int, SIMD3<Float>) -> Void)?
+        ) {
+            pendingPath = stlPath
+            pendingDomain = domain
+            pendingFlow = flowDirection
+            pendingVelocity = inletVelocity
+            pendingScheme = colorScheme
+            pendingFacePickEnabled = facePickEnabled
+            pendingHighlightedTriangles = highlightedTriangleIndices
+            pendingVectorMarkers = vectorMarkers
+            self.onTrianglePicked = onTrianglePicked
+            self.onTriangleHit = onTriangleHit
+            view.allowsCameraControl = !facePickEnabled
+            if let preview = view as? PreviewSCNView {
+                preview.pickEnabled = facePickEnabled
+            }
+            if view.bounds.width > 1, view.bounds.height > 1 {
+                hasBounds = true
+            }
+            guard hasBounds else { return }
+            apply(in: view)
+        }
+
+        private func apply(in view: SCNView) {
+            guard let scene = view.scene else { return }
+            let bg: NSColor = pendingScheme == .dark
+                ? NSColor(calibratedWhite: 0.14, alpha: 1)
+                : NSColor(calibratedWhite: 0.90, alpha: 1)
+            view.backgroundColor = bg
+            scene.background.contents = bg
+
+            if pendingPath != loadedPath {
+                modelNode?.removeFromParentNode()
+                modelNode = nil
+                originalModelGeometry = nil
+                vectorMarkersNode?.removeFromParentNode()
+                vectorMarkersNode = nil
+                lastVectorMarkers = []
+                cachedMesh = nil
+                lastHighlightKey = ""
+                loadedPath = pendingPath
+                if !pendingPath.isEmpty, let mesh = try? analyzer.parseSTL(at: pendingPath), let node = makeModelNode(mesh: mesh) {
+                    cachedMesh = mesh
+                    modelNode = node
+                    originalModelGeometry = node.geometry
+                    scene.rootNode.addChildNode(node)
+                }
+            }
+
+            domainNode?.removeFromParentNode()
+            flowNode?.removeFromParentNode()
+            axesNode?.removeFromParentNode()
+
+            if let domain = pendingDomain {
+                domainNode = makeWireframe(domain: domain)
+                scene.rootNode.addChildNode(domainNode!)
+                flowNode = makeFlowArrow(domain: domain, direction: pendingFlow, velocity: pendingVelocity)
+                scene.rootNode.addChildNode(flowNode!)
+                let span = max(domain.length, domain.width, domain.height)
+                axesNode = makeAxes(
+                    anchor: SCNVector3(Float(domain.minX), Float(domain.minY), Float(domain.minZ)),
+                    length: max(span * 0.08, 5)
+                )
+                scene.rootNode.addChildNode(axesNode!)
+            } else if let modelNode {
+                let (minB, maxB) = modelNode.boundingBox
+                let size = max(maxB.x - minB.x, maxB.y - minB.y, maxB.z - minB.z)
+                axesNode = makeAxes(anchor: modelNode.convertPosition(minB, to: nil), length: Double(max(size * 0.15, 5)))
+                scene.rootNode.addChildNode(axesNode!)
+            }
+
+            updateHighlight()
+            updateVectorMarkers(in: scene)
+
+            let fitKey = "\(pendingPath)|\(String(describing: pendingDomain))|\(pendingFlow.rawValue)|\(Int(view.bounds.width))x\(Int(view.bounds.height))"
+            if fitKey != lastFitKey {
+                fitCamera(in: view)
+                lastFitKey = fitKey
+            } else {
+                updateOrbitPivot(in: view)
+            }
+        }
+
+        private func updateHighlight() {
+            // Never join all triangle IDs into a string — large aircraft picks can be
+            // tens of thousands of indices and freeze the MainActor for minutes.
+            let key = highlightCacheKey(pendingHighlightedTriangles)
+            guard key != lastHighlightKey else { return }
+            lastHighlightKey = key
+            guard let modelNode, let originalModelGeometry else { return }
+            guard let mesh = cachedMesh, !pendingHighlightedTriangles.isEmpty else {
+                modelNode.geometry = originalModelGeometry
+                return
+            }
+            let path = loadedPath
+            let highlighted = pendingHighlightedTriangles
+            Task.detached(priority: .userInitiated) { [weak self] in
+                let partition = GeometryPreviewTrianglePartition.split(
+                    indices: mesh.indices, highlighted: highlighted
+                )
+                await MainActor.run {
+                    guard let self, self.loadedPath == path, self.lastHighlightKey == key,
+                          let modelNode = self.modelNode,
+                          let original = self.originalModelGeometry,
+                          let source = original.sources(for: .vertex).first else { return }
+                    guard !partition.highlighted.isEmpty else {
+                        modelNode.geometry = original
+                        return
+                    }
+                    let selectedMaterial = SCNMaterial()
+                    selectedMaterial.diffuse.contents = NSColor.systemYellow
+                    selectedMaterial.lightingModel = .constant
+                    selectedMaterial.isDoubleSided = true
+                    var elements: [SCNGeometryElement] = []
+                    var materials: [SCNMaterial] = []
+                    if !partition.normal.isEmpty {
+                        elements.append(Self.triangleElement(partition.normal))
+                        materials.append(original.materials[0])
+                    }
+                    elements.append(Self.triangleElement(partition.highlighted))
+                    materials.append(selectedMaterial)
+                    let geometry = SCNGeometry(sources: [source], elements: elements)
+                    geometry.materials = materials
+                    modelNode.geometry = geometry
+                }
+            }
+        }
+
+        private static func triangleElement(_ indices: [UInt32]) -> SCNGeometryElement {
+            let data = indices.withUnsafeBufferPointer { Data(buffer: $0) }
+            return SCNGeometryElement(
+                data: data, primitiveType: .triangles,
+                primitiveCount: indices.count / 3,
+                bytesPerIndex: MemoryLayout<UInt32>.size
+            )
+        }
+
+        private func updateVectorMarkers(in scene: SCNScene) {
+            guard pendingVectorMarkers != lastVectorMarkers else { return }
+            lastVectorMarkers = pendingVectorMarkers
+            vectorMarkersNode?.removeFromParentNode()
+            vectorMarkersNode = nil
+            guard let mesh = cachedMesh, !pendingVectorMarkers.isEmpty else { return }
+            let span = max(mesh.boundingBox.maxX - mesh.boundingBox.minX,
+                           mesh.boundingBox.maxY - mesh.boundingBox.minY,
+                           mesh.boundingBox.maxZ - mesh.boundingBox.minZ)
+            let length = CGFloat(max(span * 0.1, 3))
+            let group = SCNNode()
+            for marker in pendingVectorMarkers {
+                let direction = SIMD3<Float>(Float(marker.dx), Float(marker.dy), Float(marker.dz))
+                guard simd_length(direction) > 1e-9 else { continue }
+                let unit = simd_normalize(direction)
+                let arrow = SCNNode()
+                let shaft = SCNCylinder(radius: length * 0.035, height: length * 0.75)
+                shaft.firstMaterial?.diffuse.contents = NSColor.systemRed
+                let shaftNode = SCNNode(geometry: shaft)
+                shaftNode.position.y = length * 0.375
+                arrow.addChildNode(shaftNode)
+                let tip = SCNCone(topRadius: 0, bottomRadius: length * 0.09, height: length * 0.25)
+                tip.firstMaterial?.diffuse.contents = NSColor.systemRed
+                let tipNode = SCNNode(geometry: tip)
+                tipNode.position.y = length * 0.875
+                arrow.addChildNode(tipNode)
+                arrow.simdOrientation = simd_quatf(from: SIMD3<Float>(0, 1, 0), to: unit)
+                let normal = SIMD3<Float>(Float(marker.nx), Float(marker.ny), Float(marker.nz))
+                let offset = simd_dot(unit, normal) < 0 ? -Double(length) : 0
+                arrow.position = SCNVector3(
+                    marker.x + Double(unit.x) * offset,
+                    marker.y + Double(unit.y) * offset,
+                    marker.z + Double(unit.z) * offset
+                )
+                group.addChildNode(arrow)
+            }
+            vectorMarkersNode = group
+            scene.rootNode.addChildNode(group)
+        }
+
+        private func highlightCacheKey(_ triangles: [Int]) -> String {
+            guard !triangles.isEmpty else { return "" }
+            var hasher = Hasher()
+            hasher.combine(triangles.count)
+            hasher.combine(triangles[0])
+            hasher.combine(triangles[triangles.count / 2])
+            hasher.combine(triangles[triangles.count - 1])
+            return String(hasher.finalize())
+        }
+
+        private func makeModelNode(mesh: STLMesh) -> SCNNode? {
+            guard !mesh.vertices.isEmpty, !mesh.indices.isEmpty else { return nil }
+
+            let vertexData = mesh.vertices.withUnsafeBufferPointer { Data(buffer: $0) }
+            let source = SCNGeometrySource(
+                data: vertexData,
+                semantic: .vertex,
+                vectorCount: mesh.vertices.count / 3,
+                usesFloatComponents: true,
+                componentsPerVector: 3,
+                bytesPerComponent: MemoryLayout<Float>.size,
+                dataOffset: 0,
+                dataStride: MemoryLayout<Float>.size * 3
+            )
+            let indexData = mesh.indices.withUnsafeBufferPointer { Data(buffer: $0) }
+            let element = SCNGeometryElement(
+                data: indexData,
+                primitiveType: .triangles,
+                primitiveCount: mesh.indices.count / 3,
+                bytesPerIndex: MemoryLayout<UInt32>.size
+            )
+            let geometry = SCNGeometry(sources: [source], elements: [element])
+            let material = SCNMaterial()
+            material.diffuse.contents = NSColor.controlAccentColor
+            material.lightingModel = .blinn
+            material.isDoubleSided = true
+            geometry.materials = [material]
+            let node = SCNNode(geometry: geometry)
+            node.name = "stl-model"
+            return node
+        }
+
+        private func makeWireframe(domain: ComputationalDomain) -> SCNNode {
+            let minV = SCNVector3(Float(domain.minX), Float(domain.minY), Float(domain.minZ))
+            let maxV = SCNVector3(Float(domain.maxX), Float(domain.maxY), Float(domain.maxZ))
+            let corners = [
+                SCNVector3(minV.x, minV.y, minV.z), SCNVector3(maxV.x, minV.y, minV.z),
+                SCNVector3(maxV.x, maxV.y, minV.z), SCNVector3(minV.x, maxV.y, minV.z),
+                SCNVector3(minV.x, minV.y, maxV.z), SCNVector3(maxV.x, minV.y, maxV.z),
+                SCNVector3(maxV.x, maxV.y, maxV.z), SCNVector3(minV.x, maxV.y, maxV.z)
+            ]
+            let edges = [(0,1),(1,2),(2,3),(3,0),(4,5),(5,6),(6,7),(7,4),(0,4),(1,5),(2,6),(3,7)]
+            var vertices: [Float] = []
+            for (a, b) in edges {
+                let s = corners[a], e = corners[b]
+                vertices += [Float(s.x), Float(s.y), Float(s.z), Float(e.x), Float(e.y), Float(e.z)]
+            }
+            let data = vertices.withUnsafeBufferPointer { Data(buffer: $0) }
+            let source = SCNGeometrySource(
+                data: data, semantic: .vertex, vectorCount: vertices.count / 3,
+                usesFloatComponents: true, componentsPerVector: 3,
+                bytesPerComponent: MemoryLayout<Float>.size, dataOffset: 0,
+                dataStride: MemoryLayout<Float>.size * 3
+            )
+            let element = SCNGeometryElement(
+                data: nil, primitiveType: .line, primitiveCount: edges.count, bytesPerIndex: 0
+            )
+            // Build indices explicitly
+            var indices: [UInt32] = []
+            for i in 0..<UInt32(edges.count * 2) { indices.append(i) }
+            let indexData = indices.withUnsafeBufferPointer { Data(buffer: $0) }
+            let lineElement = SCNGeometryElement(
+                data: indexData, primitiveType: .line, primitiveCount: edges.count,
+                bytesPerIndex: MemoryLayout<UInt32>.size
+            )
+            let geometry = SCNGeometry(sources: [source], elements: [lineElement])
+            let material = SCNMaterial()
+            material.diffuse.contents = NSColor.secondaryLabelColor
+            material.lightingModel = .constant
+            geometry.materials = [material]
+            _ = element
+            return SCNNode(geometry: geometry)
+        }
+
+        private func makeFlowArrow(domain: ComputationalDomain, direction: CFDFlowDirection, velocity: Double) -> SCNNode {
+            let span = max(domain.length, domain.width, domain.height)
+            let scale = max(0.15, min(2.8, velocity / 30.0))
+            let length = span * 0.12 * scale
+
+            let shaft = SCNCylinder(radius: length * 0.04, height: length * 0.75)
+            shaft.firstMaterial?.diffuse.contents = NSColor.systemOrange
+            let shaftNode = SCNNode(geometry: shaft)
+
+            let cone = SCNCone(topRadius: 0, bottomRadius: length * 0.1, height: length * 0.25)
+            cone.firstMaterial?.diffuse.contents = NSColor.systemOrange
+            let coneNode = SCNNode(geometry: cone)
+            coneNode.position = SCNVector3(0, length * 0.5, 0)
+
+            let group = SCNNode()
+            group.addChildNode(shaftNode)
+            group.addChildNode(coneNode)
+
+            // SceneKit's look rotation is ambiguous when the flow is parallel
+            // to its up vector. Rotate the arrow's local +Y axis explicitly.
+            switch direction {
+            case .plusY: break
+            case .minusY: group.simdOrientation = simd_quatf(angle: .pi, axis: SIMD3<Float>(1, 0, 0))
+            case .plusX: group.simdOrientation = simd_quatf(angle: -.pi / 2, axis: SIMD3<Float>(0, 0, 1))
+            case .minusX: group.simdOrientation = simd_quatf(angle: .pi / 2, axis: SIMD3<Float>(0, 0, 1))
+            case .plusZ: group.simdOrientation = simd_quatf(angle: .pi / 2, axis: SIMD3<Float>(1, 0, 0))
+            case .minusZ: group.simdOrientation = simd_quatf(angle: -.pi / 2, axis: SIMD3<Float>(1, 0, 0))
+            }
+
+            // Place on inlet face center.
+            let c = domain.center
+            var ox = c.0, oy = c.1, oz = c.2
+            switch direction {
+            case .plusX: ox = domain.minX
+            case .minusX: ox = domain.maxX
+            case .plusY: oy = domain.minY
+            case .minusY: oy = domain.maxY
+            case .plusZ: oz = domain.minZ
+            case .minusZ: oz = domain.maxZ
+            }
+            group.position = SCNVector3(ox, oy, oz)
+            return group
+        }
+
+        private func makeAxes(anchor: SCNVector3, length: Double) -> SCNNode {
+            let root = SCNNode()
+            func axis(_ color: NSColor, to end: SCNVector3) -> SCNNode {
+                let vertices: [Float] = [
+                    Float(anchor.x), Float(anchor.y), Float(anchor.z),
+                    Float(end.x), Float(end.y), Float(end.z)
+                ]
+                let data = vertices.withUnsafeBufferPointer { Data(buffer: $0) }
+                let source = SCNGeometrySource(
+                    data: data, semantic: .vertex, vectorCount: 2,
+                    usesFloatComponents: true, componentsPerVector: 3,
+                    bytesPerComponent: MemoryLayout<Float>.size, dataOffset: 0,
+                    dataStride: MemoryLayout<Float>.size * 3
+                )
+                let indices: [UInt32] = [0, 1]
+                let indexData = indices.withUnsafeBufferPointer { Data(buffer: $0) }
+                let element = SCNGeometryElement(
+                    data: indexData, primitiveType: .line, primitiveCount: 1,
+                    bytesPerIndex: MemoryLayout<UInt32>.size
+                )
+                let geometry = SCNGeometry(sources: [source], elements: [element])
+                let material = SCNMaterial()
+                material.diffuse.contents = color
+                material.lightingModel = .constant
+                geometry.materials = [material]
+                return SCNNode(geometry: geometry)
+            }
+            root.addChildNode(axis(.systemRed, to: SCNVector3(anchor.x + CGFloat(length), anchor.y, anchor.z)))
+            root.addChildNode(axis(.systemGreen, to: SCNVector3(anchor.x, anchor.y + CGFloat(length), anchor.z)))
+            root.addChildNode(axis(.systemBlue, to: SCNVector3(anchor.x, anchor.y, anchor.z + CGFloat(length))))
+            return root
+        }
+
+        private func orbitPivot() -> SCNVector3 {
+            if let domain = pendingDomain {
+                let c = domain.center
+                return SCNVector3(c.0, c.1, c.2)
+            }
+            if let modelNode {
+                let (minB, maxB) = modelNode.boundingBox
+                let worldMin = modelNode.convertPosition(minB, to: nil)
+                let worldMax = modelNode.convertPosition(maxB, to: nil)
+                return SCNVector3(
+                    (worldMin.x + worldMax.x) / 2,
+                    (worldMin.y + worldMax.y) / 2,
+                    (worldMin.z + worldMax.z) / 2
+                )
+            }
+            return SCNVector3Zero
+        }
+
+        private func updateOrbitPivot(in view: SCNView) {
+            let pivot = orbitPivot()
+            view.defaultCameraController.automaticTarget = false
+            view.defaultCameraController.interactionMode = .orbitArcball
+            view.defaultCameraController.target = pivot
+        }
+
+        private func fitCamera(in view: SCNView) {
+            let minimum: SCNVector3
+            let maximum: SCNVector3
+            if let domain = pendingDomain {
+                minimum = SCNVector3(domain.minX, domain.minY, domain.minZ)
+                maximum = SCNVector3(domain.maxX, domain.maxY, domain.maxZ)
+            } else if let modelNode {
+                let (minB, maxB) = modelNode.boundingBox
+                minimum = modelNode.convertPosition(minB, to: nil)
+                maximum = modelNode.convertPosition(maxB, to: nil)
+            } else {
+                minimum = SCNVector3(-50, -50, -50)
+                maximum = SCNVector3(50, 50, 50)
+            }
+            if pendingDomain != nil {
+                // CFD: flow from the left, vertical axis up.
+                let aligned = PreviewCameraFit.flowAligned(.isometric, flow: pendingFlow)
+                PreviewCameraFit.apply(to: view, min: minimum, max: maximum,
+                                       direction: aligned.direction, up: aligned.up)
+            } else {
+                PreviewCameraFit.apply(to: view, min: minimum, max: maximum,
+                                       direction: SCNVector3(1.35, 0.85, 1.35))
+            }
+            updateOrbitPivot(in: view)
+        }
+    }
+}
+
+final class PreviewSCNView: SCNView {
+    private var spaceMouseTracking: NSTrackingArea?
+    var onValidLayout: ((PreviewSCNView) -> Void)?
+    var onPick: ((PreviewSCNView, CGPoint) -> Void)?
+    var pickEnabled = false
+    /// CAD-style picking: a click (no drag) picks, a drag still orbits the camera.
+    var picksOnClickOnly = false
+    private var clickStart: CGPoint?
+
+    override var acceptsFirstResponder: Bool { true }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func scrollWheel(with event: NSEvent) {
+        guard event.modifierFlags.contains(.shift),
+              let cameraNode = pointOfView, let camera = cameraNode.camera else {
+            super.scrollWheel(with: event)
+            return
+        }
+        let delta = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY : event.deltaY * 12
+        guard delta != 0 else { return }
+        let factor = exp(Double(-delta) * 0.008)
+        if camera.usesOrthographicProjection {
+            camera.orthographicScale = min(1_000_000, max(0.0001, camera.orthographicScale * factor))
+        } else {
+            let target = defaultCameraController.target
+            let offset = SIMD3<Double>(
+                Double(cameraNode.position.x - target.x),
+                Double(cameraNode.position.y - target.y),
+                Double(cameraNode.position.z - target.z)
+            )
+            let distance = simd_length(offset)
+            guard distance > 0 else { return }
+            let next = min(1_000_000, max(0.0001, distance * factor))
+            let zoomedOffset = offset / distance * next
+            cameraNode.position = SCNVector3(
+                target.x + CGFloat(zoomedOffset.x),
+                target.y + CGFloat(zoomedOffset.y),
+                target.z + CGFloat(zoomedOffset.z)
+            )
+        }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let area = spaceMouseTracking { removeTrackingArea(area) }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        spaceMouseTracking = area
+        addTrackingArea(area)
+    }
+
+    override func mouseEntered(with event: NSEvent) { SpaceMouseNavigation.shared.focus(self) }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow == nil { SpaceMouseNavigation.shared.release(self) }
+        super.viewWillMove(toWindow: newWindow)
+    }
+
+    override func layout() {
+        super.layout()
+        guard bounds.width > 1, bounds.height > 1 else { return }
+        rendersContinuously = true
+        onValidLayout?(self)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        SpaceMouseNavigation.shared.focus(self)
+        if pickEnabled && picksOnClickOnly {
+            window?.makeFirstResponder(self)
+            clickStart = convert(event.locationInWindow, from: nil)
+            super.mouseDown(with: event)
+            return
+        }
+        if pickEnabled {
+            window?.makeFirstResponder(self)
+            let point = convert(event.locationInWindow, from: nil)
+            onPick?(self, point)
+            return
+        }
+        super.mouseDown(with: event)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        super.mouseUp(with: event)
+        guard pickEnabled, picksOnClickOnly, let start = clickStart else { return }
+        clickStart = nil
+        let point = convert(event.locationInWindow, from: nil)
+        if hypot(point.x - start.x, point.y - start.y) < 4 { onPick?(self, point) }
+    }
+}
+
+final class PreviewHostNSView: NSView {
+    let scnView = PreviewSCNView()
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        scnView.autoresizingMask = [.width, .height]
+        scnView.frame = bounds
+        addSubview(scnView)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
+    override func layout() {
+        super.layout()
+        scnView.frame = bounds
+    }
+
+    func applySize(_ size: NSSize) {
+        let resolved = NSSize(width: max(size.width, 420), height: max(size.height, 280))
+        if frame.size != resolved {
+            setFrameSize(resolved)
+        }
+        scnView.frame = NSRect(origin: .zero, size: resolved)
+    }
+}

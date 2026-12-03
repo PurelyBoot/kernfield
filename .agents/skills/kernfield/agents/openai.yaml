@@ -1,0 +1,7 @@
+interface:
+  display_name: "Kernfield"
+  short_description: "Kernfield-Projekte, Module und Doku mit Quellen"
+  default_prompt: "Use $kernfield to summarize the status of my Kernfield projects with sources."
+
+policy:
+  allow_implicit_invocation: true
