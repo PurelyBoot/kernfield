@@ -89,6 +89,15 @@ class SignAppUpdateFeedTests(unittest.TestCase):
         self.assertEqual(data["releases"][0]["build"], "3")
         self.assertTrue(data["signature"])
 
+    def test_canonical_json_keeps_non_ascii_like_foundation(self):
+        # The app re-serializes with JSONSerialization, which emits raw UTF-8
+        # and "/" unescaped (after normalization). Escaping "ö" as ö broke
+        # the v1.9-1 feed signature for notes with umlauts.
+        self.assertEqual(
+            feed.canonical_json({"notes": "Größe → …", "url": "https://a/b"}),
+            '{"notes":"Größe → …","url":"https://a/b"}'.encode("utf-8"),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

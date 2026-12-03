@@ -24,8 +24,9 @@ SHA_PATTERN = re.compile(r"[0-9a-fA-F]{64}\Z")
 
 
 def canonical_json(obj: dict) -> bytes:
-    # ensure_ascii=True matches Foundation JSONSerialization escapes.
-    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+    # Foundation JSONSerialization writes non-ASCII (ä, →, …) as raw UTF-8, not
+    # \uXXXX escapes, so ensure_ascii must be False or the app rejects the feed.
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
 
 
 def validate_release(item: dict) -> None:
