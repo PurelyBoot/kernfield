@@ -8,7 +8,7 @@ Die macOS-App entsteht aus `Kernfield - Open Engineering Workbench.xcodeproj`. D
 
 **Stand 3. Dezember 2026:** Ein eigener Ed25519-Release-Schlüssel ist erzeugt; der öffentliche Teil steht in `AppUpdateTrust.embeddedPublicKeyBase64`, der private liegt **außerhalb** des Repos unter `~/Secrets/kernfield-updates/app_update_ed25519_private.pem` (bitte zusätzlich im Passwortmanager sichern — ohne ihn können installierte Apps keine Updates mehr verifizieren). Der Testschlüssel unter `Scripts/Release/testdata/` bleibt nur für Tests.
 
-Feed-URL: `https://github.com/PurelyBoot/kernfield/releases/latest/download/app-update.json`. Die App ruft ohne Anmeldung ab — das Repo muss dafür **öffentlich** sein. Vor dem Public-Schalten: Der erste Commit (`b6f12a4`) enthält noch FS226-Teamdaten (TV-LUT, Regen-Schwellen), die in `3608c0e` entfernt wurden; die Historie vorher bereinigen bzw. neu beginnen.
+Feed-URL: `https://github.com/PurelyBoot/kernfield/releases/latest/download/app-update.json`. Seit 3. Dezember 2026 ist `PurelyBoot/kernfield` **öffentlich** (frische Historie ohne personenbezogene Daten und ohne Team-Interna); die alte Entwicklungshistorie liegt privat in `PurelyBoot/kernfield-archive`. Commits in diesem Repo laufen unter der GitHub-Noreply-Adresse (`git config user.email` lokal gesetzt).
 
 ## Release veröffentlichen (ein Befehl)
 
@@ -98,7 +98,7 @@ Zur Deinstallation die `.app` in den Papierkorb bewegen. Fälle, Archive, Projek
 | Developer ID Application Identität | **Fehlt** — nur `Apple Development: …` vorhanden |
 | Notarisierung / Stapler-Ticket | **Nicht prüfbar** ohne Developer-ID-Releasebuild |
 | Eigener Ed25519-Release-Schlüssel | **Vorhanden** (seit 2026-12-03), öffentlicher Teil eingebettet |
-| Erreichbarer HTTPS-Feed + Paket | **Fehlt** — `PurelyBoot/kernfield` noch privat |
+| Erreichbarer HTTPS-Feed + Paket | Repo öffentlich; Feed entsteht mit dem ersten `publish_release.sh --publish` |
 | Update zwischen zwei signierten Builds | **Lokal simuliert** (Tests); echter Netz-Durchlauf blockiert |
 
 **Lokal geprüft:** Versionsvergleich (Swift + `verify_app.py`), Ed25519-Feed-Signatur, SHA-256, Zwei-Versions-Auswahl und Download-Pfad ohne Codesign (DMG), ZIP ohne `.app` abgelehnt, Menübefehl, `prepare_github_app_update.py`. Private Schlüssel gehören nicht ins Repository (`Scripts/Release/testdata/*private*`).
