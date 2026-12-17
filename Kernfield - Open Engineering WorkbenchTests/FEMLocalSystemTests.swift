@@ -357,4 +357,116 @@ final class FEMLocalSystemTests: XCTestCase {
         // CalculiX: 9 = mid(2,4) = node 10 here, 10 = mid(3,4) = node 9.
         XCTAssertEqual(mesh.elements[0].nodeIDs, [1, 2, 3, 4, 5, 6, 7, 8, 10, 9])
     }
+
+    // MARK: Normal loads on curved and multi-face selections
+
+    /// Hex ring r = 5…10 mm (metres), 32 segments, 4 layers along z over 20 mm.
+    private func ringMesh() -> (mesh: CalculiXMeshData, outer: [Int], radius: Double, length: Double, segments: Int) {
+        let segments = 32, layers = 4
+        let radii = [0.005, 0.010], length = 0.020
+        var nodes: [CalculiXMeshData.Node] = []
+        func id(_ ring: Int, _ k: Int, _ layer: Int) -> Int { 1 + ring + 2 * ((k % segments) + segments * layer) }
+        for layer in 0...layers {
+            for k in 0..<segments {
+                for ring in 0..<2 {
+                    let a = 2 * Double.pi * Double(k) / Double(segments)
+                    nodes.append(.init(id: id(ring, k, layer), x: radii[ring] * cos(a), y: radii[ring] * sin(a),
+                                       z: length * Double(layer) / Double(layers)))
+                }
+            }
+        }
+        var elements: [CalculiXMeshData.Element] = []
+        for layer in 0..<layers {
+            for k in 0..<segments {
+                let bottom = [id(0, k, layer), id(1, k, layer), id(1, k + 1, layer), id(0, k + 1, layer)]
+                let top = [id(0, k, layer + 1), id(1, k, layer + 1), id(1, k + 1, layer + 1), id(0, k + 1, layer + 1)]
+                elements.append(.init(id: elements.count + 1, nodeIDs: bottom + top))
+            }
+        }
+        let mesh = CalculiXMeshData(nodes: nodes, elements: elements, elementType: "C3D8")
+        let outer = nodes.filter { hypot($0.x, $0.y) > 0.0099 }.map(\.id)
+        return (mesh, outer, radii[1], length, segments)
+    }
+
+    private func curvedRegion() -> FEMFaceRegion {
+        var region = FEMFaceRegion(triangleIndices: [], normalX: 0, normalY: 0, normalZ: 1,
+                                   centroidX: 0, centroidY: 0, centroidZ: 0, area: 1)
+        region.normalCoherence = 0
+        return region
+    }
+
+    func testPressureOnACylinderPushesEveryNodeAlongItsOwnNormal() throws {
+        let ring = ringMesh()
+        let load = FEMSurfaceLoad(name: "p", region: curvedRegion(), direction: .normalInward,
+                                  magnitudeKind: .pressurePascals, magnitude: 1e6)
+        let forces = try XCTUnwrap(FEMNodalLoadDistribution.normalForces(load: load, mesh: ring.mesh, nodeIDs: ring.outer))
+        let positions = Dictionary(uniqueKeysWithValues: ring.mesh.nodes.map { ($0.id, SIMD3($0.x, $0.y, $0.z)) })
+        var sum = 0.0, resultant = SIMD3<Double>.zero
+        for (id, f) in forces {
+            let p = try XCTUnwrap(positions[id])
+            let radial = simd_normalize(SIMD3(p.x, p.y, 0))
+            XCTAssertEqual(simd_dot(simd_normalize(f), radial), -1, accuracy: 1e-9, "inward, radial")
+            sum += simd_length(f)
+            resultant += f
+        }
+        // Lateral area of the 32-gon prism. A node sums the area vectors of its
+        // two neighbouring facets, which meet at 2π/n: |a₁ + a₂| = (|a₁| + |a₂|)·cos(π/n).
+        let n = Double(ring.segments)
+        let area = n * 2 * ring.radius * sin(.pi / n) * ring.length
+        XCTAssertEqual(sum, 1e6 * area * cos(.pi / n), accuracy: 1e6 * area * 1e-9)
+        XCTAssertEqual(simd_length(resultant), 0, accuracy: 1e-6)
+    }
+
+    func testPressureOnHalfACylinderGivesPressureTimesProjectedArea() throws {
+        let ring = ringMesh()
+        let upper = ring.mesh.nodes.filter { ring.outer.contains($0.id) && $0.y > -1e-12 }.map(\.id)
+        let load = FEMSurfaceLoad(name: "p", region: curvedRegion(), direction: .normalInward,
+                                  magnitudeKind: .pressurePascals, magnitude: 1e6)
+        let forces = try XCTUnwrap(FEMNodalLoadDistribution.normalForces(load: load, mesh: ring.mesh, nodeIDs: upper))
+        let resultant = forces.values.reduce(SIMD3<Double>.zero, +)
+        // Σ p·A·n over the half polygon = p · 2R · L, pointing to −y.
+        XCTAssertEqual(resultant.y, -1e6 * 2 * ring.radius * ring.length, accuracy: 1e-6)
+        XCTAssertEqual(resultant.x, 0, accuracy: 1e-6)
+        XCTAssertEqual(resultant.z, 0, accuracy: 1e-6)
+    }
+
+    func testTotalNormalForceOnACurvedSelectionKeepsItsMagnitude() throws {
+        let ring = ringMesh()
+        let load = FEMSurfaceLoad(name: "F", region: curvedRegion(), direction: .normalOutward,
+                                  magnitudeKind: .forceNewtons, magnitude: 250)
+        let forces = try XCTUnwrap(FEMNodalLoadDistribution.normalForces(load: load, mesh: ring.mesh, nodeIDs: ring.outer))
+        XCTAssertEqual(forces.values.reduce(0) { $0 + simd_length($1) }, 250, accuracy: 1e-9)
+        let positions = Dictionary(uniqueKeysWithValues: ring.mesh.nodes.map { ($0.id, SIMD3($0.x, $0.y, $0.z)) })
+        for (id, f) in forces {
+            let p = try XCTUnwrap(positions[id])
+            XCTAssertGreaterThan(simd_dot(f, SIMD3(p.x, p.y, 0)), 0, "outward")
+        }
+    }
+
+    func testWriterPushesPressureOnTheWholeShaftSeatInsteadOfOneAveragedNormal() throws {
+        let deck = try torsionDeck { settings, mesh in
+            settings.surfaceMoments = []
+            let lateral = (0..<mesh.triangleCount).filter { abs(STLFaceClusterer.triangleNormal(mesh: mesh, triangle: $0).0) < 0.5 }
+            let region = try XCTUnwrap(STLFaceClusterer.region(from: mesh, triangleIndices: lateral))
+            XCTAssertTrue(region.isCurved)
+            settings.surfaceLoads = [FEMSurfaceLoad(name: "Seat pressure", region: region, direction: .normalInward,
+                                                    magnitudeKind: .pressurePascals, magnitude: 1e6)]
+        }
+        XCTAssertTrue(deck.text.contains("** Load “Seat pressure”: pressure along the local surface normal"))
+        let positions = Dictionary(uniqueKeysWithValues: deck.mesh.nodes.map { ($0.id, SIMD3($0.x, $0.y, $0.z)) })
+        var sum = 0.0, axial = 0.0, resultant = SIMD3<Double>.zero
+        for (id, f) in deck.nodalForces {
+            let p = try XCTUnwrap(positions[id])
+            XCTAssertLessThan(simd_dot(f, SIMD3(0, p.y, p.z)), 1e-12, "pushes towards the axis")
+            sum += simd_length(f)
+            axial += abs(f.x)
+            resultant += f
+        }
+        // Voxel steps at the bar ends add a small axial share.
+        XCTAssertLessThan(axial, sum * 0.02)
+        // The voxel skin is a staircase: Σ|F| is p times its (larger) area, but
+        // the net force of a pressure all round stays zero.
+        XCTAssertGreaterThan(sum, 1e6 * 2 * Double.pi * 0.009 * 0.09)
+        XCTAssertEqual(simd_length(resultant), 0, accuracy: sum * 1e-3)
+    }
 }

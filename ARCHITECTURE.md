@@ -113,7 +113,11 @@ A project is a directory `Name.kernfield` containing `project.json`,
   a second `-2 -o` pass would re-triangulate the STL and break the map). A
   face whose triangles cannot all be matched is left out of the map on its own.
   FEM face picks use the original B-rep face when that sidecar is available
-  (one click = one STEP face, Shift-click adds or removes faces); STL meshes
+  (one click = one STEP face). Face picks collect: every click adds a face or
+  removes it again, a floating bar in the viewport counts the selection and
+  confirms it with ✓ (Return) or cancels with ✕ (Esc); "Select faces…" asks
+  for the load type (force, pressure, moment, support, coordinate system)
+  only after ✓, so one load acts on all selected faces. STL meshes
   and STEP meshes tessellated before the map existed fall back to triangle
   clustering with an adjustable edge angle (planar or curved). The FEM solve
   uses the STL projection of the selected faces; curved faces (cylinders,
@@ -123,7 +127,11 @@ A project is a directory `Name.kernfield` containing `project.json`,
   a local axis; `CalculiXInpWriter` converts them to global nodal `*CLOAD`s
   (area-weighted via `FEMNodalLoadDistribution`) or writes `*RIGID BODY` with
   REF/ROT nodes and the moment on the ROT node's DOFs 1–3; comment lines in
-  the deck state each resultant.
+  the deck state each resultant. Normal forces and pressures on a curved or
+  multi-face selection have no single normal: each node gets its outward
+  area vector Σ A·n̂ of the exterior element faces it shares
+  (`FEMNodalLoadDistribution.areaVectors`), so pressure gives F_i = ∓p·a_i
+  with the exact resultant; flat single faces keep the uniform split.
   External CFD still has one body wall patch; CAD-face-specific OpenFOAM
   patches and native proprietary CAD readers are not implemented yet.
   New FEM cases defer voxelization until the Mesh step (`pendingVoxel` in the

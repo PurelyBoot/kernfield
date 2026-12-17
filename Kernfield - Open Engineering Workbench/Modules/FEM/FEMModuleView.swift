@@ -21,6 +21,8 @@ struct FEMModuleView: View {
     @State private var facePickMode: FacePickMode = .none
     @State private var highlightedTriangles: [Int] = []
     @State private var draftRegion: FEMFaceRegion?
+    /// After ✓ in `.faces` mode: which load the collected faces get.
+    @State private var showsLoadTypeChooser = false
     @State private var loadEditor: LoadEditorState?
     @State private var supportEditor: SupportEditorState?
     @State private var momentEditor: MomentEditorState?
@@ -36,11 +38,21 @@ struct FEMModuleView: View {
 
     private enum FacePickMode {
         case none
+        /// Collect faces first, choose the load type after confirming.
+        case faces
         case load
         case pointLoad
         case support
         case moment
         case coordinateSystem
+
+        /// Clicks add or remove faces until the selection is confirmed with ✓.
+        var collectsFaces: Bool {
+            switch self {
+            case .faces, .load, .support, .moment: return true
+            case .none, .pointLoad, .coordinateSystem: return false
+            }
+        }
     }
 
     private var caseStep: Binding<FEMCaseStep> {
@@ -177,6 +189,30 @@ struct FEMModuleView: View {
         facePickMode = .none
         draftRegion = nil
         highlightedTriangles = []
+        showsLoadTypeChooser = false
+    }
+
+    /// ✓ on a collected selection: open the editor of the chosen load type,
+    /// or ask for the type when the faces were picked first.
+    private func confirmSelection() {
+        guard let region = draftRegion else { return }
+        if facePickMode == .faces {
+            showsLoadTypeChooser = true
+        } else {
+            openEditor(for: facePickMode, region: region)
+        }
+    }
+
+    private func chooseLoadType(_ type: FaceLoadType) {
+        guard let region = draftRegion else { return }
+        showsLoadTypeChooser = false
+        switch type {
+        case .force: loadEditor = .create(region)
+        case .pressure: loadEditor = .createPressure(region)
+        case .moment: momentEditor = .create(region)
+        case .support: supportEditor = .create(region)
+        case .coordinateSystem: openEditor(for: .coordinateSystem, region: region)
+        }
     }
 
     // MARK: Pinned preview
@@ -259,7 +295,10 @@ struct FEMModuleView: View {
 
     @ViewBuilder
     private func previewBadge(step: FEMCaseStep) -> some View {
-        if step == .loads, facePickMode != .none {
+        if step == .loads, facePickMode.collectsFaces {
+            faceSelectionBar
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else if step == .loads, facePickMode != .none {
             HStack(spacing: 8) {
                 CaseWorkflowPreviewBadge(text: pickModeHint, systemImage: "hand.point.up.left", tint: .orange)
                 if let draftRegion, facePickMode != .pointLoad {
@@ -288,6 +327,92 @@ struct FEMModuleView: View {
             )
             .transition(.opacity)
         }
+    }
+
+    /// Floating bar while faces are collected: count, ✓ (Return) and ✕ (Esc).
+    /// In `.faces` mode ✓ asks for the load type in a popover.
+    private var faceSelectionBar: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "hand.point.up.left")
+                .foregroundStyle(.orange)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(draftRegion.map { String(format: L("%@ selected"), selectionLabel($0)) } ?? L("No face selected"))
+                    .font(.callout.weight(.semibold))
+                    .monospacedDigit()
+                Text(facePickMode == .faces
+                     ? L("Click faces to add them, click again to remove. ✓ then choose the load.")
+                     : L("Click faces to add them, click again to remove. ✓ when done."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if draftRegion != nil {
+                Button(L("Clear"), systemImage: "arrow.uturn.backward") {
+                    draftRegion = nil
+                    highlightedTriangles = []
+                    showsLoadTypeChooser = false
+                }
+                .labelStyle(.iconOnly)
+                .help(L("Clear the selection and keep picking"))
+            }
+            Button(L("Cancel"), systemImage: "xmark") { cancelPick() }
+                .labelStyle(.iconOnly)
+                .keyboardShortcut(.cancelAction)
+                .help(L("Cancel picking (Esc)"))
+            Button {
+                confirmSelection()
+            } label: {
+                Label(L("Confirm"), systemImage: "checkmark")
+                    .font(.body.weight(.bold))
+                    .padding(.horizontal, 6)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.green)
+            .keyboardShortcut(.defaultAction)
+            .disabled(draftRegion == nil)
+            .help(L("Confirm the selection (Return)"))
+            .accessibilityIdentifier("fem.faceSelection.confirm")
+            .popover(isPresented: $showsLoadTypeChooser, arrowEdge: .top) {
+                loadTypeChooser
+            }
+        }
+        .controlSize(.large)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.green.opacity(draftRegion == nil ? 0 : 0.6), lineWidth: 1.5))
+        .shadow(color: .black.opacity(0.15), radius: 6, y: 2)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(L("Face selection"))
+    }
+
+    private var loadTypeChooser: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(draftRegion.map { String(format: L("What acts on the %@?"), selectionLabel($0)) } ?? "")
+                .font(.headline)
+                .padding(.bottom, 4)
+            ForEach(FaceLoadType.allCases) { type in
+                Button {
+                    chooseLoadType(type)
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: type.systemImage)
+                            .font(.title3)
+                            .frame(width: 28)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(type.title).font(.body.weight(.medium))
+                            Text(type.detail).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(Rectangle())
+                    .padding(.vertical, 4)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("fem.faceSelection.type.\(String(describing: type))")
+            }
+        }
+        .padding(14)
+        .frame(width: 330)
     }
 
     // MARK: Steps
@@ -642,7 +767,7 @@ struct FEMModuleView: View {
     private func loadsAndSupportsBox(model: WorkbenchModel, simple: Bool) -> some View {
         GroupBox("Loads & supports") {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Pick a face or point in the preview, then set direction and magnitude. Forces are applied to nearby surface nodes.")
+                Text("Select one or more faces in the preview, confirm with ✓, then choose the load and set direction and magnitude.")
                     .foregroundStyle(.secondary)
 
                 if simple {
@@ -658,6 +783,15 @@ struct FEMModuleView: View {
                 .foregroundStyle(.secondary)
 
                 if !simple { HStack {
+                    Button("Select faces…", systemImage: "checkmark.circle") {
+                        facePickMode = .faces
+                        draftRegion = nil
+                        highlightedTriangles = []
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .fieldInfo(L("Click as many faces as you like (click again to remove), confirm with ✓ in the preview, then choose force, pressure, moment, support or coordinate system. The load acts on all selected faces."))
+                    .disabled(model.importedGeometryPath.isEmpty || facePickMode != .none)
+
                     Button("Add surface load…", systemImage: "arrow.down.square") {
                         facePickMode = .load
                         draftRegion = nil
@@ -825,8 +959,8 @@ struct FEMModuleView: View {
     private func simplePickTiles(model: WorkbenchModel) -> some View {
         let disabled = model.importedGeometryPath.isEmpty
         return LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 12, alignment: .top)], alignment: .leading, spacing: 12) {
-            pickTile(.support, title: L("Hold a face"), detail: L("Click the face where the part is fixed, screwed or clamped."), systemImage: "pin.fill")
-            pickTile(.load, title: L("Push on a face"), detail: L("Click a face and enter the force, e.g. 100 N downwards."), systemImage: "arrow.down.square")
+            pickTile(.support, title: L("Hold faces"), detail: L("Click the faces where the part is fixed, screwed or clamped, then confirm with ✓."), systemImage: "pin.fill")
+            pickTile(.load, title: L("Push on faces"), detail: L("Click one or more faces, confirm with ✓ and enter the force, e.g. 100 N downwards."), systemImage: "arrow.down.square")
             pickTile(.pointLoad, title: L("Push at a point"), detail: L("Click a single spot, e.g. where a weight hangs."), systemImage: "arrow.down")
             if facePickMode != .none {
                 CaseActionTile(title: L("Cancel picking"), detail: L("Leave pick mode without adding anything."), systemImage: "xmark.circle") {
@@ -861,7 +995,8 @@ struct FEMModuleView: View {
         let featureAngle = min(max(pickFeatureAngle, STLFaceClusterer.fallbackFeatureAngleRange.lowerBound),
                                STLFaceClusterer.fallbackFeatureAngleRange.upperBound)
         let followsCurvature = pickFollowsCurvature
-        let extends = extendsSelection && mode != .pointLoad
+        let collects = mode.collectsFaces
+        let extends = collects || (extendsSelection && mode != .pointLoad)
         let previous = draftRegion
         model.statusMessage = catalog == nil
             ? L("Clustering face… (large STLs can take a few seconds)")
@@ -901,13 +1036,25 @@ struct FEMModuleView: View {
                     selection: followsCurvature ? .tangent : .planar
                 )
             }
-            let region: FEMFaceRegion? = extends
+            let region: FEMFaceRegion? = extends && !collects
                 ? mesh.flatMap { mesh in picked.flatMap { STLFaceClusterer.toggled($0, in: previous, mesh: mesh) } }
                 : picked
             await MainActor.run {
                 guard facePickMode == mode else { return }
                 guard let picked else {
                     model.statusMessage = L("Could not cluster a face at that pick.")
+                    return
+                }
+                if collects {
+                    // Toggle against the selection as it is now, so quick
+                    // successive clicks all count.
+                    let current = mesh.flatMap { STLFaceClusterer.toggled(picked, in: draftRegion, mesh: $0) }
+                    draftRegion = current
+                    highlightedTriangles = current?.triangleIndices ?? []
+                    showsLoadTypeChooser = false
+                    model.statusMessage = current.map {
+                        String(format: L("%@ selected · click more faces, click a face again to remove it, then confirm with ✓."), selectionLabel($0))
+                    } ?? L("Selection is empty.")
                     return
                 }
                 draftRegion = region
@@ -945,6 +1092,8 @@ struct FEMModuleView: View {
                     to: region, mesh: mesh,
                     name: String(format: L("CS %d"), model.femSettings.coordinateSystems.count + 1)))
             }
+        case .faces:
+            showsLoadTypeChooser = true
         case .none:
             break
         }
@@ -964,7 +1113,7 @@ struct FEMModuleView: View {
         let hasSTEPMaster = model.project.geometryReferences
             .first(where: { model.isActiveGeometryReference($0) })?.masterRelativePath != nil
         if let faceCatalog, faceCatalogPath == model.importedGeometryPath {
-            Label(String(format: L("Picks select exact STEP faces (%d faces). Shift-click adds or removes faces."), faceCatalog.faces.count),
+            Label(String(format: L("Picks select exact STEP faces (%d faces). Each click adds or removes a face."), faceCatalog.faces.count),
                   systemImage: "checkmark.seal")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -997,7 +1146,7 @@ struct FEMModuleView: View {
                     } label: {
                         FieldInfoLabel(
                             title: L("Edge angle"),
-                            info: L("A triangle pick grows across neighbouring triangles until the angle between them exceeds this value. Lower values stop at chamfers and grooves; Shift-click adds more faces.")
+                            info: L("A triangle pick grows across neighbouring triangles until the angle between them exceeds this value. Lower values stop at chamfers and grooves; further clicks add more faces.")
                         )
                     }
                 }
@@ -1053,6 +1202,7 @@ struct FEMModuleView: View {
         case .support: return L("Pick mode: click a face for a support. Orbit is paused.")
         case .moment: return L("Pick mode: click a face for a surface moment. Orbit is paused.")
         case .coordinateSystem: return L("Pick mode: click a face to place a coordinate system. Orbit is paused.")
+        case .faces: return L("Pick mode: click faces to select them, then confirm with ✓.")
         case .none: return ""
         }
     }
@@ -1712,14 +1862,53 @@ struct FEMResultDashboard: View {
     }
 }
 
+/// What a confirmed face selection becomes.
+private enum FaceLoadType: CaseIterable, Identifiable {
+    case force, pressure, moment, support, coordinateSystem
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .force: return L("Force")
+        case .pressure: return L("Pressure")
+        case .moment: return L("Moment")
+        case .support: return L("Support")
+        case .coordinateSystem: return L("Coordinate system")
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .force: return L("Total force on all selected faces, in a direction or along their normals")
+        case .pressure: return L("Pressure on all selected faces, each along its own normal")
+        case .moment: return L("Torque about an axis, e.g. a shaft axis")
+        case .support: return L("Fix the selected faces, fully or in some directions")
+        case .coordinateSystem: return L("Fit a local system to the faces, e.g. a shaft axis")
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .force: return "arrow.down.square"
+        case .pressure: return "arrow.down.right.and.arrow.up.left"
+        case .moment: return "arrow.clockwise.circle"
+        case .support: return "pin"
+        case .coordinateSystem: return "move.3d"
+        }
+    }
+}
+
 private enum LoadEditorState: Identifiable {
     case create(FEMFaceRegion)
+    case createPressure(FEMFaceRegion)
     case createPoint(FEMFaceRegion)
     case edit(FEMSurfaceLoad)
 
     var id: String {
         switch self {
         case .create(let region): return "create-\(region.id.uuidString)"
+        case .createPressure(let region): return "pressure-\(region.id.uuidString)"
         case .createPoint(let region): return "point-\(region.id.uuidString)"
         case .edit(let load): return load.id.uuidString
         }
@@ -1729,6 +1918,9 @@ private enum LoadEditorState: Identifiable {
         switch self {
         case .create(let region):
             return FEMSurfaceLoad(region: region)
+        case .createPressure(let region):
+            return FEMSurfaceLoad(name: L("Pressure"), region: region, direction: .normalInward,
+                                  magnitudeKind: .pressurePascals, magnitude: 100_000)
         case .createPoint(let region):
             return FEMSurfaceLoad(name: L("Point load"), region: region, magnitudeKind: .forceNewtons,
                                   applicationRadiusMillimetres: 2)

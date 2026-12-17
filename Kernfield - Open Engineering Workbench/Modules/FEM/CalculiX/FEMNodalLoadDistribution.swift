@@ -56,6 +56,68 @@ enum FEMNodalLoadDistribution {
         return areas
     }
 
+    /// Outward area vectors of the picked node set [m²]: Σ A·n̂ of the exterior
+    /// element faces it covers, shared like `tributaryAreas`. n̂ points away
+    /// from the element that owns the face, so it follows a curved surface.
+    static func areaVectors(mesh: CalculiXMeshData, nodeIDs: [Int]) -> [Int: SIMD3<Double>] {
+        let selected = Set(nodeIDs)
+        guard !selected.isEmpty else { return [:] }
+        let positions = Dictionary(uniqueKeysWithValues: mesh.nodes.map { ($0.id, SIMD3($0.x, $0.y, $0.z)) })
+        struct Key: Hashable {
+            var nodes: [Int]
+            init(_ corners: [Int]) { nodes = corners.sorted() }
+        }
+        var faces: [Key: (corners: [Int], mids: [Int], owner: SIMD3<Double>, count: Int)] = [:]
+        for element in mesh.elements {
+            let n = element.nodeIDs
+            guard n.contains(where: selected.contains) else { continue }
+            let cornerCount = n.count == 10 ? 4 : n.count
+            let owner = centroid(of: Array(n.prefix(cornerCount)), positions: positions)
+            for face in elementFaces(n) where face.corners.allSatisfy(selected.contains) {
+                let key = Key(face.corners)
+                if let existing = faces[key] {
+                    faces[key] = (existing.corners, existing.mids, existing.owner, existing.count + 1)
+                } else {
+                    faces[key] = (face.corners, face.mids, owner, 1)
+                }
+            }
+        }
+        var vectors: [Int: SIMD3<Double>] = [:]
+        for face in faces.values where face.count == 1 {
+            let p = face.corners.compactMap { positions[$0] }
+            guard p.count == face.corners.count, p.count >= 3 else { continue }
+            var areaVector = simd_cross(p[1] - p[0], p[2] - p[0]) / 2
+            if p.count == 4 { areaVector += simd_cross(p[2] - p[0], p[3] - p[0]) / 2 }
+            let faceCentre = p.reduce(.zero, +) / Double(p.count)
+            if simd_dot(areaVector, faceCentre - face.owner) < 0 { areaVector = -areaVector }
+            let receivers = p.count == 3 && face.mids.count == 3 ? face.mids : face.corners
+            for id in receivers { vectors[id, default: .zero] += areaVector / Double(receivers.count) }
+        }
+        return vectors
+    }
+
+    /// Normal load on a curved or multi-face selection: each node pushes along
+    /// its own surface normal. Pressure gives F_i = ∓p·a_i (exact resultant for
+    /// any shape); a total force F is split by |a_i| so Σ|F_i| = F, as on a
+    /// flat face. Nil when the nodes cover no exterior element face.
+    static func normalForces(load: FEMSurfaceLoad, mesh: CalculiXMeshData, nodeIDs: [Int]) -> [Int: SIMD3<Double>]? {
+        guard load.direction == .normalInward || load.direction == .normalOutward else { return nil }
+        let vectors = areaVectors(mesh: mesh, nodeIDs: nodeIDs)
+        let totalArea = vectors.values.reduce(0) { $0 + simd_length($1) }
+        guard totalArea > 0 else { return nil }
+        let sign: Double = load.direction == .normalOutward ? 1 : -1
+        let scale: Double
+        switch load.magnitudeKind {
+        case .pressurePascals:
+            scale = load.applicationRadiusMillimetres == nil
+                ? load.magnitude
+                : load.totalForceNewtons / totalArea
+        case .forceNewtons:
+            scale = load.magnitude / totalArea
+        }
+        return vectors.mapValues { $0 * (sign * scale) }
+    }
+
     /// Faces of C3D4, C3D10 (CalculiX node order) and C3D8 elements.
     static func elementFaces(_ n: [Int]) -> [(corners: [Int], mids: [Int])] {
         switch n.count {

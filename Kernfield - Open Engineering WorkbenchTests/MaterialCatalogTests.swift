@@ -119,6 +119,8 @@ final class MaterialCatalogTests: XCTestCase {
             "metal.steel.s355",
             "metal.steel.docol-r8",
             "metal.steel.42crmo4",
+            "metal.steel.1.4301",
+            "metal.steel.1.4401",
             "metal.magnesium.az31b",
             "metal.magnesium.az91",
             "plastic.abs",

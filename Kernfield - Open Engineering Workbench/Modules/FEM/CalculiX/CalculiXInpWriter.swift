@@ -246,6 +246,14 @@ struct CalculiXInpWriter {
                 notes += Self.loadNote(load: load, system: system, forces: forces, mesh: mesh)
                 continue
             }
+            // A curved face or several faces have no single normal: push each
+            // node along its own surface normal instead of the averaged one.
+            if load.region.isCurved || load.region.cadFaceCount > 1,
+               let forces = FEMNodalLoadDistribution.normalForces(load: load, mesh: mesh, nodeIDs: ids) {
+                distributedForces.merge(forces, uniquingKeysWith: +)
+                notes += Self.normalLoadNote(load: load, forces: forces, mesh: mesh)
+                continue
+            }
             let total = load.forceVectorNewtons()
             let count = Double(ids.count)
             loadSets.append((
@@ -517,6 +525,14 @@ struct CalculiXInpWriter {
                    names[0], c.x, names[1], c.y, names[2], c.z, load.totalForceNewtons, forces.count,
                    result.force.x, result.force.y, result.force.z, simd_dot(result.moment, z))
         ]
+    }
+
+    static func normalLoadNote(load: FEMSurfaceLoad, forces: [Int: SIMD3<Double>], mesh: CalculiXMeshData) -> [String] {
+        let result = FEMNodalLoadDistribution.resultant(forces, mesh: mesh, about: .zero)
+        let sum = forces.values.reduce(0) { $0 + simd_length($1) }
+        return [String(format: "** Load “%@”: %@ along the local surface normal of each node (%d nodes), Σ|F| = %.6g N, resultant F = (%.6g, %.6g, %.6g) N",
+                       load.name, load.magnitudeKind == .pressurePascals ? "pressure" : "force", forces.count, sum,
+                       result.force.x, result.force.y, result.force.z)]
     }
 
     static func momentNote(moment: FEMSurfaceMoment, axis: SIMD3<Double>, originMetres: SIMD3<Double>?,
