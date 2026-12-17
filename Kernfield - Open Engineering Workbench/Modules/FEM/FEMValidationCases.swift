@@ -39,6 +39,12 @@ struct FEMReferenceProblem: Sendable {
         case sectionStressAtMidspan
         /// Eigenfrequency of the n-th elastic mode (1-based) [Hz].
         case frequency(mode: Int)
+        /// Rate of twist between 30 % and 70 % of the length [°/m]
+        /// (Saint-Venant: away from the clamp and the loaded face).
+        case twistRate
+        /// Shear stress at mid-span scaled to r = R/2: mean of τ·(R/2)/r over
+        /// nodes with 0.35 R ≤ r ≤ 0.65 R, τ = σ_vM/√3 in pure shear [MPa].
+        case torsionShearAtMidspan
     }
 
     let id: String
@@ -53,6 +59,12 @@ struct FEMReferenceProblem: Sendable {
     var gravity: Double = 0
     /// False for a free-free (unsupported) bar.
     var clampRoot = true
+    /// Round bar of this diameter instead of the rectangular box.
+    var diameterMillimetres: Double?
+    /// Torque about +x on the free end face [N·m], about the axis of a
+    /// cylindrical coordinate system fitted to the bar's lateral face.
+    var tipTorque: Double?
+    var momentApplication: FEMMomentApplication = .distributed
     let measure: Measure
     let expected: Double
     let tolerance: Double
@@ -81,6 +93,16 @@ struct FEMReferenceProblem: Sendable {
             FEMReferenceProblem(id: id, title: title, reference: reference, lengthMillimetres: 400, widthMillimetres: 20,
                                 heightMillimetres: 10, clampRoot: clamped, measure: .frequency(mode: mode),
                                 expected: frequency(betaL), tolerance: tolerance, unit: "Hz")
+        }
+        // Round bar Ø 20 × 100 mm in torsion: τ = M·r/I_p, φ' = M/(G·I_p).
+        let torque = 100.0, diameter = 0.02
+        let polar = Double.pi * pow(diameter, 4) / 32
+        func torsion(_ id: String, _ title: String, _ reference: String, measure: Measure, expected: Double, unit: String,
+                     application: FEMMomentApplication = .distributed) -> FEMReferenceProblem {
+            FEMReferenceProblem(id: id, title: title, reference: reference, lengthMillimetres: 100,
+                                widthMillimetres: 20, heightMillimetres: 20, elementSizeMillimetres: 1.25,
+                                diameterMillimetres: diameter * 1000, tipTorque: torque, momentApplication: application,
+                                measure: measure, expected: expected, tolerance: 0.05, unit: unit)
         }
         return [
             FEMReferenceProblem(
@@ -124,14 +146,41 @@ struct FEMReferenceProblem: Sendable {
                   L("Euler–Bernoulli, βL = 4.6941"), mode: 3, betaL: 4.6941, clamped: true, tolerance: 0.05),
             modal("fem.modal.freefree1", L("Free-free bar 400 × 20 × 10 mm: 1st elastic frequency"),
                   L("Euler–Bernoulli, free-free, βL = 4.7300 (rigid-body modes excluded)"), mode: 1, betaL: 4.7300, clamped: false, tolerance: 0.05),
+            torsion("fem.torsion.twist", L("Round bar Ø 20 × 100 mm, 100 N·m torque: rate of twist"),
+                    L("Saint-Venant torsion: φ' = M/(G·I_p), I_p = πd⁴/32"), measure: .twistRate,
+                    expected: torque / (shear * polar) * 180 / .pi, unit: "°/m"),
+            torsion("fem.torsion.stress", L("Round bar Ø 20 × 100 mm, 100 N·m torque: shear stress at r = d/4"),
+                    L("τ = M·r/I_p, from σ_vM = √3·τ"), measure: .torsionShearAtMidspan,
+                    expected: torque * diameter / 4 / polar / 1e6, unit: "MPa"),
         ]
     }
 
     // MARK: Geometry and set-up
 
-    /// Closed box, outward normals, millimetres.
+    /// Closed box or round bar, outward normals, millimetres.
     func triangles() -> [STLIntegrity.Triangle] {
-        Self.box(length: lengthMillimetres, width: widthMillimetres, height: heightMillimetres)
+        if let diameterMillimetres {
+            return Self.roundBar(length: lengthMillimetres, diameter: diameterMillimetres, segments: 96)
+        }
+        return Self.box(length: lengthMillimetres, width: widthMillimetres, height: heightMillimetres)
+    }
+
+    /// Cylinder along +x (0…length) on the x axis: two fan caps and the
+    /// lateral face, outward normals, millimetres.
+    static func roundBar(length: Double, diameter: Double, segments: Int) -> [STLIntegrity.Triangle] {
+        let r = diameter / 2
+        func rim(_ x: Double, _ k: Int) -> SIMD3<Double> {
+            let angle = 2 * Double.pi * Double(k % segments) / Double(segments)
+            return SIMD3(x, r * cos(angle), r * sin(angle))
+        }
+        var triangles: [STLIntegrity.Triangle] = []
+        for k in 0..<segments {
+            triangles.append((SIMD3(0, 0, 0), rim(0, k + 1), rim(0, k)))
+            triangles.append((SIMD3(length, 0, 0), rim(length, k), rim(length, k + 1)))
+            triangles.append((rim(0, k), rim(0, k + 1), rim(length, k + 1)))
+            triangles.append((rim(0, k), rim(length, k + 1), rim(length, k)))
+        }
+        return triangles
     }
 
     /// Box x ∈ [0, length], centred in y and z, outward normals, millimetres.
@@ -184,6 +233,21 @@ struct FEMReferenceProblem: Sendable {
             settings.analysisKind = .modal
             settings.modalModeCount = mode + 2
             settings.modalExcludeRigidBodyModes = true
+        }
+        if let tipTorque {
+            // The lateral face gives the axis, as "Axis of the picked face" does in the editor.
+            let lateral = (0..<mesh.triangleCount).filter { abs(STLFaceClusterer.triangleNormal(mesh: mesh, triangle: $0).0) < 0.5 }
+            guard let shaft = STLFaceClusterer.region(from: mesh, triangleIndices: lateral) else { throw SetupError.facePick(L("lateral")) }
+            var system = FEMCoordinateSystem.fitted(to: shaft, mesh: mesh, name: "Shaft axis")
+            // Fitted axes carry an arbitrary sign; torque is about +x.
+            if system.basis.z.x < 0 { system.axisX *= -1; system.axisY *= -1; system.axisZ *= -1 }
+            settings.coordinateSystems = [system]
+            var moment = FEMSurfaceMoment(name: "Torque", region: try face(atX: lengthMillimetres, name: L("loaded end")),
+                                          magnitudeNewtonMetres: tipTorque)
+            moment.coordinateSystemID = system.id
+            moment.localAxisIndex = 2
+            moment.application = momentApplication
+            settings.surfaceMoments = [moment]
         }
         if let tipLoad {
             settings.surfaceLoads = [FEMSurfaceLoad(
@@ -238,7 +302,37 @@ struct FEMReferenceProblem: Sendable {
             return try mean(stresses, place: L("mid-span section")) / 1e6
         case .frequency:
             throw FEMModalResults.Failure.noModes
+        case .twistRate:
+            // φ = u_θ / r with e_θ = x̂ × r̂ for the bar axis along x.
+            func twist(at x: Double) throws -> Double {
+                let radius = (diameterMillimetres ?? widthMillimetres) / 2000
+                let values = results.nodes.compactMap { node -> Double? in
+                    let p = node.position
+                    let r = (p.y * p.y + p.z * p.z).squareRoot()
+                    guard abs(p.x - x) < band, r > radius / 3 else { return nil }
+                    return (-p.z * node.displacement.y + p.y * node.displacement.z) / (r * r)
+                }
+                return try mean(values, place: L("section"))
+            }
+            let x1 = length * 0.3, x2 = length * 0.7
+            let s1 = nearestLayer(results, to: x1), s2 = nearestLayer(results, to: x2)
+            return (try twist(at: s2) - twist(at: s1)) / (s2 - s1) * 180 / .pi
+        case .torsionShearAtMidspan:
+            let radius = (diameterMillimetres ?? widthMillimetres) / 2000
+            let x = nearestLayer(results, to: length / 2)
+            let values = results.nodes.compactMap { node -> Double? in
+                let p = node.position
+                let r = (p.y * p.y + p.z * p.z).squareRoot()
+                guard abs(p.x - x) < band, r >= 0.35 * radius, r <= 0.65 * radius, let mises = node.vonMises else { return nil }
+                return mises / 3.0.squareRoot() * (radius / 2) / r
+            }
+            return try mean(values, place: L("mid-span section")) / 1e6
         }
+    }
+
+    /// x of the node layer closest to `x` (voxel layers need not hit it exactly).
+    private func nearestLayer(_ results: FEMNodalResults, to x: Double) -> Double {
+        results.nodes.map(\.position.x).min { abs($0 - x) < abs($1 - x) } ?? x
     }
 
     // MARK: End-to-end run

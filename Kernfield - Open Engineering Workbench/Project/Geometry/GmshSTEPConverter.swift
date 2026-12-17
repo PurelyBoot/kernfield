@@ -38,8 +38,7 @@ enum GmshSTEPConverter {
 
         let process = Process()
         process.executableURL = executable
-        // Run the .geo (Merge + MeshSize* + Save). -2 forces surface mesh.
-        process.arguments = [geoURL.path, "-2", "-o", outputSTL.path, "-v", "3"]
+        process.arguments = tessellationArguments(geoPath: geoURL.path)
         let logURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("kernfield-gmsh-\(UUID().uuidString).log")
         FileManager.default.createFile(atPath: logURL.path, contents: nil)
@@ -156,7 +155,7 @@ enum GmshSTEPConverter {
         try script.write(to: geo, atomically: true, encoding: .utf8)
 
         _ = run(executable: multipass, arguments: ["start", settings.vmName])
-        let command = "gmsh \(ShellQuoting.quote(remoteGeo)) -2 -o \(ShellQuoting.quote(remoteOutput)) -v 3"
+        let command = (["gmsh"] + tessellationArguments(geoPath: remoteGeo)).map(ShellQuoting.quote).joined(separator: " ")
         let result = run(executable: multipass, arguments: ["exec", settings.vmName, "--", "bash", "-lc", command])
         guard result.status == 0, FileManager.default.fileExists(atPath: output.path) else {
             throw GmshSTEPConverterError.failed(result.output.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -168,6 +167,14 @@ enum GmshSTEPConverter {
         if let topologyMeshURL, FileManager.default.fileExists(atPath: topology.path) {
             try FileManager.default.copyItem(at: topology, to: topologyMeshURL)
         }
+    }
+
+    /// The .geo meshes once (`Mesh 2`) and saves both the topology .msh and the
+    /// STL itself. `-2 -o` here would mesh a second time after the script and
+    /// overwrite the STL with a different triangulation, so the face catalog
+    /// built from the .msh would no longer match the work mesh.
+    static func tessellationArguments(geoPath: String) -> [String] {
+        [geoPath, "-parse_and_exit", "-v", "3"]
     }
 
     static func tessellatePreferringLocal(

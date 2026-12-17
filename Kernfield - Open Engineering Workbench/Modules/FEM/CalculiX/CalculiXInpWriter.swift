@@ -202,6 +202,11 @@ struct CalculiXInpWriter {
         onProgress(L("Supports mapped; mapping loads…"), 0.53)
 
         var loadSets: [(name: String, nodeIDs: [Int], forcePerNode: (Double, Double, Double))] = []
+        // Per-node forces of local-system loads and distributed moments.
+        var distributedForces: [Int: SIMD3<Double>] = [:]
+        var notes: [String] = []
+        var rigidBodies: [RigidBodyCoupling] = []
+        var nextFreeNodeID = (mesh.nodes.map(\.id).max() ?? 0) + 1
         for (index, load) in settings.surfaceLoads.enumerated() where !isModal {
             let ids: [Int]
             if let radius = load.applicationRadiusMillimetres {
@@ -232,6 +237,15 @@ struct CalculiXInpWriter {
                     L("Load “\(load.name)” matched no mesh nodes — remesh or pick again.")
                 )
             }
+            if load.direction == .localSystem {
+                guard let system = settings.coordinateSystems.first(where: { $0.id == load.coordinateSystemID }) else {
+                    throw CalculiXInpWriterError.writeFailed(L("Load “\(load.name)” refers to a coordinate system that no longer exists."))
+                }
+                let forces = FEMNodalLoadDistribution.localSystemForces(load: load, system: system, mesh: mesh, nodeIDs: ids)
+                distributedForces.merge(forces, uniquingKeysWith: +)
+                notes += Self.loadNote(load: load, system: system, forces: forces, mesh: mesh)
+                continue
+            }
             let total = load.forceVectorNewtons()
             let count = Double(ids.count)
             loadSets.append((
@@ -260,6 +274,39 @@ struct CalculiXInpWriter {
                 throw CalculiXInpWriterError.writeFailed(
                     L("Moment “\(moment.name)” needs ≥2 mesh nodes — remesh or pick a larger face.")
                 )
+            }
+            if let application = moment.application {
+                guard let resolved = moment.resolvedAxis(in: settings.coordinateSystems) else {
+                    throw CalculiXInpWriterError.writeFailed(L("Moment “\(moment.name)” has no valid axis or its coordinate system no longer exists."))
+                }
+                let originMetres = resolved.origin.map { $0 * FEMRegionNodeMapper.stlToMetres }
+                switch application {
+                case .distributed:
+                    let forces = FEMNodalLoadDistribution.distributedMomentForces(
+                        mesh: mesh, nodeIDs: ids, axis: resolved.axis,
+                        originMetres: originMetres, magnitudeNewtonMetres: moment.magnitudeNewtonMetres)
+                    guard !forces.isEmpty else {
+                        throw CalculiXInpWriterError.writeFailed(L("Moment “\(moment.name)”: all picked nodes lie on its axis."))
+                    }
+                    distributedForces.merge(forces, uniquingKeysWith: +)
+                    notes += Self.momentNote(moment: moment, axis: resolved.axis, originMetres: originMetres, forces: forces, mesh: mesh)
+                case .rigidCoupling:
+                    let positions = Dictionary(uniqueKeysWithValues: mesh.nodes.map { ($0.id, SIMD3($0.x, $0.y, $0.z)) })
+                    let centre = FEMNodalLoadDistribution.centroid(of: ids, positions: positions)
+                    // Reference node on the axis, level with the face.
+                    let reference = originMetres.map { $0 + simd_dot(centre - $0, resolved.axis) * resolved.axis } ?? centre
+                    let coupling = RigidBodyCoupling(name: "Nrigid\(index + 1)", nodeIDs: ids,
+                                                     referenceNode: .init(id: nextFreeNodeID, x: reference.x, y: reference.y, z: reference.z),
+                                                     rotationNode: .init(id: nextFreeNodeID + 1, x: reference.x, y: reference.y, z: reference.z),
+                                                     moment: resolved.axis * moment.magnitudeNewtonMetres)
+                    nextFreeNodeID += 2
+                    rigidBodies.append(coupling)
+                    let m = coupling.moment
+                    notes.append(String(format: "** Moment “%@”: *RIGID BODY on %d nodes, REF NODE %d at (%.6g, %.6g, %.6g) m, ROT NODE %d, M = (%.6g, %.6g, %.6g) N·m",
+                                        moment.name, ids.count, coupling.referenceNode.id, reference.x, reference.y, reference.z,
+                                        coupling.rotationNode.id, m.x, m.y, m.z))
+                }
+                continue
             }
             let couples = Self.forceCouplePerNode(
                 mesh: mesh,
@@ -297,6 +344,15 @@ struct CalculiXInpWriter {
                                   mapped.mappedFaces, mapped.skippedFaces, mapped.totalForce.x, mapped.totalForce.y, mapped.totalForce.z)
         }
 
+        nodalForces.merge(distributedForces, uniquingKeysWith: +)
+        // A node cannot be both clamped and a dependent node of a rigid body.
+        let clamped = Set(fixedSets.flatMap(\.nodeIDs))
+        for index in rigidBodies.indices {
+            rigidBodies[index].nodeIDs.removeAll(where: clamped.contains)
+            guard !rigidBodies[index].nodeIDs.isEmpty else {
+                throw CalculiXInpWriterError.writeFailed(L("A rigidly coupled moment face lies entirely on a support."))
+            }
+        }
         onProgress(L("Writing CalculiX nodes and elements…"), 0.76)
 
         let step: Step = isModal
@@ -310,6 +366,7 @@ struct CalculiXInpWriter {
             fixedSets: fixedSets,
             loadSets: loadSets,
             nodalForces: nodalForces,
+            rigidBodies: rigidBodies,
             step: step,
             memoryGiB: solverMemoryGiB,
             incompatibleModes: usesIncompatibleModes,
@@ -317,7 +374,8 @@ struct CalculiXInpWriter {
                 onProgress(L("Writing CalculiX nodes and elements…"), 0.76 + fraction * 0.17)
             }
         )
-        if let couplingNote { text = couplingNote + "\n" + text }
+        if let couplingNote { notes.insert(couplingNote, at: 0) }
+        if !notes.isEmpty { text = notes.joined(separator: "\n") + "\n" + text }
         let url = URL(fileURLWithPath: casePath).appendingPathComponent(jobFileName)
         do {
             onProgress(L("Saving job.inp…"), 0.94)
@@ -432,6 +490,46 @@ struct CalculiXInpWriter {
         }
     }
 
+    /// `*RIGID BODY` for a moment: the face nodes follow the reference node;
+    /// the rotation node's DOFs 1–3 carry the moment.
+    struct RigidBodyCoupling: Equatable, Sendable {
+        var name: String
+        var nodeIDs: [Int]
+        var referenceNode: CalculiXMeshData.Node
+        var rotationNode: CalculiXMeshData.Node
+        /// Moment vector [N·m], global axes.
+        var moment: SIMD3<Double>
+    }
+
+    /// Comment lines that state what a local-system load became, checked
+    /// against the nodal forces actually written.
+    static func loadNote(load: FEMSurfaceLoad, system: FEMCoordinateSystem, forces: [Int: SIMD3<Double>],
+                         mesh: CalculiXMeshData) -> [String] {
+        let o = system.origin * FEMRegionNodeMapper.stlToMetres
+        let z = system.basis.z
+        let result = FEMNodalLoadDistribution.resultant(forces, mesh: mesh, about: o)
+        let c = load.localDirection
+        let names = system.kind.axisNames
+        return [
+            String(format: "** Load “%@”: %@ system “%@”, origin (%.6g, %.6g, %.6g) m, axis (%.6f, %.6f, %.6f)",
+                   load.name, system.kind.rawValue, system.name, o.x, o.y, o.z, z.x, z.y, z.z),
+            String(format: "**   direction %@=%.4g %@=%.4g %@=%.4g, |F| = %.6g N on %d nodes; resultant F = (%.6g, %.6g, %.6g) N, moment about the system axis = %.6g N·m",
+                   names[0], c.x, names[1], c.y, names[2], c.z, load.totalForceNewtons, forces.count,
+                   result.force.x, result.force.y, result.force.z, simd_dot(result.moment, z))
+        ]
+    }
+
+    static func momentNote(moment: FEMSurfaceMoment, axis: SIMD3<Double>, originMetres: SIMD3<Double>?,
+                           forces: [Int: SIMD3<Double>], mesh: CalculiXMeshData) -> [String] {
+        let positions = Dictionary(uniqueKeysWithValues: mesh.nodes.map { ($0.id, SIMD3($0.x, $0.y, $0.z)) })
+        let o = originMetres ?? FEMNodalLoadDistribution.centroid(of: Array(forces.keys), positions: positions)
+        let result = FEMNodalLoadDistribution.resultant(forces, mesh: mesh, about: o)
+        return [String(format: "** Moment “%@”: distributed traction on %d nodes about axis (%.6f, %.6f, %.6f) through (%.6g, %.6g, %.6g) m; M_axis = %.6g N·m (requested %.6g), resultant F = (%.3g, %.3g, %.3g) N",
+                       moment.name, forces.count, axis.x, axis.y, axis.z, o.x, o.y, o.z,
+                       simd_dot(result.moment, axis), moment.magnitudeNewtonMetres,
+                       result.force.x, result.force.y, result.force.z)]
+    }
+
     enum Step: Equatable, Sendable {
         case staticLinear
         /// Eigenfrequencies; `lowerHz` > 0 shifts the solve so rigid-body modes of
@@ -449,6 +547,7 @@ struct CalculiXInpWriter {
         fixedSets: [(name: String, nodeIDs: [Int], restraint: FEMSupportRestraint)],
         loadSets: [(name: String, nodeIDs: [Int], forcePerNode: (Double, Double, Double))] = [],
         nodalForces: [Int: SIMD3<Double>] = [:],
+        rigidBodies: [RigidBodyCoupling] = [],
         step: Step = .staticLinear,
         memoryGiB: Double? = nil,
         incompatibleModes: Bool = true,
@@ -468,6 +567,12 @@ struct CalculiXInpWriter {
             lines.append(String(format: "%d, %.8g, %.8g, %.8g", node.id, node.x, node.y, node.z))
             if index.isMultiple(of: 8192) {
                 onProgress(Double(index) / Double(max(mesh.nodes.count, 1)) * 0.5)
+            }
+        }
+        // Reference and rotation nodes of rigid couplings belong to no element.
+        for body in rigidBodies {
+            for node in [body.referenceNode, body.rotationNode] {
+                lines.append(String(format: "%d, %.8g, %.8g, %.8g", node.id, node.x, node.y, node.z))
             }
         }
         let solveElementType = Self.solveElementType(for: mesh, memoryGiB: memoryGiB, incompatibleModes: incompatibleModes)
@@ -491,6 +596,10 @@ struct CalculiXInpWriter {
             lines.append("*NSET, NSET=\(set.name)")
             lines.append(contentsOf: chunkedCSV(set.nodeIDs, perLine: 16))
         }
+        for body in rigidBodies {
+            lines.append("*NSET, NSET=\(body.name)")
+            lines.append(contentsOf: chunkedCSV(body.nodeIDs.sorted(), perLine: 16))
+        }
 
         lines.append("*MATERIAL, NAME=Mat1")
         lines.append("*ELASTIC")
@@ -498,6 +607,9 @@ struct CalculiXInpWriter {
         lines.append("*DENSITY")
         lines.append(String(format: "%.8g", material.densityKgM3))
         lines.append("*SOLID SECTION, ELSET=Eall, MATERIAL=Mat1")
+        for body in rigidBodies {
+            lines.append("*RIGID BODY, NSET=\(body.name), REF NODE=\(body.referenceNode.id), ROT NODE=\(body.rotationNode.id)")
+        }
 
         if !fixedSets.isEmpty { lines.append("*BOUNDARY") }
         for set in fixedSets {
@@ -529,8 +641,19 @@ struct CalculiXInpWriter {
             lines.append("*DLOAD")
             lines.append(String(format: "Eall, GRAV, %.8g, 0., 0., -1.", abs(gravityMagnitude)))
         }
+        if !rigidBodies.isEmpty {
+            // DOFs 1–3 of a rotation node are the rigid body's rotations: a
+            // force there is a moment [N·m] about the global x, y, z axes.
+            lines.append("*CLOAD")
+            for body in rigidBodies {
+                for (dof, value) in [(1, body.moment.x), (2, body.moment.y), (3, body.moment.z)] where abs(value) > 1e-18 {
+                    lines.append(String(format: "%d, %d, %.8g", body.rotationNode.id, dof, value))
+                }
+            }
+        }
         if !nodalForces.isEmpty {
-            // Mapped CFD wall pressure, node by node.
+            // Node by node: mapped CFD wall pressure, loads in local
+            // coordinate systems and distributed moments.
             lines.append("*CLOAD")
             for (node, force) in nodalForces.sorted(by: { $0.key < $1.key }) {
                 for (dof, value) in [(1, force.x), (2, force.y), (3, force.z)] where abs(value) > 1e-18 {
@@ -652,7 +775,12 @@ struct CalculiXInpWriter {
                             throw CalculiXInpWriterError.writeFailed(L("Tet10 missing nodes: \(row)"))
                         }
                         elementTypeName = "C3D10"
-                        elements.append(.init(id: id, nodeIDs: Array(nodeIDs.prefix(10))))
+                        // Gmsh orders the last two mid-side nodes (3-4, 2-4)
+                        // the other way round than CalculiX (2-4, 3-4); Gmsh's
+                        // own INP export swaps them the same way.
+                        var ordered = Array(nodeIDs.prefix(10))
+                        ordered.swapAt(8, 9)
+                        elements.append(.init(id: id, nodeIDs: ordered))
                     }
                     advance()
                 }

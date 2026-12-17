@@ -319,6 +319,7 @@ private struct GeometryPreviewRepresentable: NSViewRepresentable {
             let direction = dest - origin
             let callback = onTrianglePicked
             let hitCallback = onTriangleHit
+            let modifiers = PreviewSCNView.lastPickModifiers
 
             // Always ray-pick off the MainActor — SceneKit hitTest freezes on aircraft-scale STLs.
             Task.detached(priority: .userInitiated) {
@@ -338,6 +339,8 @@ private struct GeometryPreviewRepresentable: NSViewRepresentable {
                     ? origin + direction * (simd_dot(af - origin, normal) / denom)
                     : (af + bf + cf) / 3
                 await MainActor.run {
+                    // Restore this click's modifiers in case another click came in meanwhile.
+                    PreviewSCNView.lastPickModifiers = modifiers
                     if let hitCallback { hitCallback(face, hit) }
                     else { callback?(face) }
                 }
@@ -791,6 +794,9 @@ final class PreviewSCNView: SCNView {
     var onValidLayout: ((PreviewSCNView) -> Void)?
     var onPick: ((PreviewSCNView, CGPoint) -> Void)?
     var pickEnabled = false
+    /// Modifier keys of the click that started the latest pick (Shift extends
+    /// a face selection). Read by the pick handler after the off-main ray test.
+    nonisolated(unsafe) static var lastPickModifiers: NSEvent.ModifierFlags = []
     /// CAD-style picking: a click (no drag) picks, a drag still orbits the camera.
     var picksOnClickOnly = false
     private var clickStart: CGPoint?
@@ -862,6 +868,7 @@ final class PreviewSCNView: SCNView {
         if pickEnabled {
             window?.makeFirstResponder(self)
             let point = convert(event.locationInWindow, from: nil)
+            Self.lastPickModifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
             onPick?(self, point)
             return
         }
@@ -873,7 +880,10 @@ final class PreviewSCNView: SCNView {
         guard pickEnabled, picksOnClickOnly, let start = clickStart else { return }
         clickStart = nil
         let point = convert(event.locationInWindow, from: nil)
-        if hypot(point.x - start.x, point.y - start.y) < 4 { onPick?(self, point) }
+        if hypot(point.x - start.x, point.y - start.y) < 4 {
+            Self.lastPickModifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            onPick?(self, point)
+        }
     }
 }
 

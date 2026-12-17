@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import simd
 
 enum FEMSolverBackend: String, CaseIterable, Identifiable, Codable, Sendable {
     case calculix = "CalculiX"
@@ -40,6 +41,27 @@ enum FEMAnalysisKind: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 }
 
+/// How a moment reaches a solid face (continuum elements have no rotational DOFs).
+enum FEMMomentApplication: String, CaseIterable, Identifiable, Codable, Sendable {
+    /// Area-weighted tangential nodal forces F_i ∝ A_i (â × r_i) about the axis:
+    /// the traction grows linearly with the radius as in elastic torsion of a
+    /// circular section; the face stays free to deform.
+    case distributed
+    /// `*RIGID BODY` with a reference node on the axis and a rotation node whose
+    /// DOFs 1–3 carry the moment (`*CLOAD`). The face moves as a rigid disc,
+    /// like a shrink-fitted hub; nearby stresses are stiffer than in reality.
+    case rigidCoupling
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .distributed: return L("Distributed traction (face deforms)")
+        case .rigidCoupling: return L("Rigid coupling (*RIGID BODY)")
+        }
+    }
+}
+
 struct FEMSurfaceMoment: Codable, Equatable, Identifiable, Sendable {
     var id: UUID
     var name: String
@@ -50,6 +72,26 @@ struct FEMSurfaceMoment: Codable, Equatable, Identifiable, Sendable {
     var axisZ: Double
     /// Torque magnitude [N·m].
     var magnitudeNewtonMetres: Double
+    /// Axis from a coordinate system instead of the vector above; its origin
+    /// fixes the axis line. Cylindrical systems only offer their z axis.
+    var coordinateSystemID: UUID? = nil
+    /// 0 = x′, 1 = y′, 2 = z′ of that system.
+    var localAxisIndex: Int? = nil
+    /// Nil keeps the legacy force couple about the node centroid.
+    var application: FEMMomentApplication? = nil
+
+    /// Unit axis and, when known, a point on it [mm, model coordinates].
+    func resolvedAxis(in systems: [FEMCoordinateSystem]) -> (axis: SIMD3<Double>, origin: SIMD3<Double>?)? {
+        if let coordinateSystemID {
+            guard let system = systems.first(where: { $0.id == coordinateSystemID }) else { return nil }
+            let basis = system.basis
+            let index = system.kind == .cylindrical ? 2 : min(max(localAxisIndex ?? 2, 0), 2)
+            return ([basis.x, basis.y, basis.z][index], system.origin)
+        }
+        let axis = SIMD3(axisX, axisY, axisZ)
+        guard simd_length(axis) > 1e-12 else { return nil }
+        return (simd_normalize(axis), nil)
+    }
 
     init(
         id: UUID = UUID(),
@@ -134,6 +176,8 @@ struct FEMAnalysisSettings: Equatable, Codable, Sendable {
     var parameterStudies: [FEMParameterStudy]
     /// Wall pressure of a CFD case applied as a load (one-way coupling).
     var cfdPressureLoad: FEMCFDPressureLoad? = nil
+    /// Local coordinate systems referenced by loads and moments of every load case.
+    var coordinateSystems: [FEMCoordinateSystem] = []
 
     static let standard = FEMAnalysisSettings(
         backend: .calculix,
@@ -189,7 +233,7 @@ struct FEMAnalysisSettings: Equatable, Codable, Sendable {
         case backend, materialID, elementSizeMillimetres, elementOrder, solverThreads
         case analysisKind, modalModeCount, dynamicDurationSeconds
         case gravityMagnitude, autoFixMinZ, surfaceLoads, surfaceMoments, surfaceSupports, loadCases, activeLoadCaseID, loadCombinations, parameterStudies, cfdPressureLoad
-        case modalExcludeRigidBodyModes, fatigue
+        case modalExcludeRigidBodyModes, fatigue, coordinateSystems
         // legacy keys from before material picker / BC work
         case youngsModulusPa, poissonsRatio, densityKgM3
     }
@@ -254,6 +298,7 @@ struct FEMAnalysisSettings: Equatable, Codable, Sendable {
         cfdPressureLoad = try container.decodeIfPresent(FEMCFDPressureLoad.self, forKey: .cfdPressureLoad)
         modalExcludeRigidBodyModes = try container.decodeIfPresent(Bool.self, forKey: .modalExcludeRigidBodyModes) ?? true
         fatigue = try container.decodeIfPresent(FEMFatigueSettings.self, forKey: .fatigue) ?? .standard
+        coordinateSystems = try container.decodeIfPresent([FEMCoordinateSystem].self, forKey: .coordinateSystems) ?? []
     }
 
     func encode(to encoder: Encoder) throws {
@@ -278,6 +323,7 @@ struct FEMAnalysisSettings: Equatable, Codable, Sendable {
         try container.encodeIfPresent(cfdPressureLoad, forKey: .cfdPressureLoad)
         try container.encode(modalExcludeRigidBodyModes, forKey: .modalExcludeRigidBodyModes)
         try container.encode(fatigue, forKey: .fatigue)
+        try container.encode(coordinateSystems, forKey: .coordinateSystems)
     }
 
     func currentLoadCase(named name: String) -> FEMLoadCase {

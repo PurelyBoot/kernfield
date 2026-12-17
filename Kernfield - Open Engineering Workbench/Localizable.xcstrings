@@ -1,6 +1,546 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    " · r = %.3g mm" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " · r = %.3g mm"
+          }
+        }
+      }
+    },
+    "%@ selected · Shift-click to add or remove faces, then Continue." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ausgewählt · Shift-Klick fügt Flächen hinzu oder entfernt sie, dann Weiter."
+          }
+        }
+      }
+    },
+    "%@ · origin (%.3g, %.3g, %.3g) mm · axis (%.3f, %.3f, %.3f)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · Ursprung (%.3g, %.3g, %.3g) mm · Achse (%.3f, %.3f, %.3f)"
+          }
+        }
+      }
+    },
+    "%d CAD faces" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d CAD-Flächen"
+          }
+        }
+      }
+    },
+    "%d triangles" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d Dreiecke"
+          }
+        }
+      }
+    },
+    "1 CAD face" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 CAD-Fläche"
+          }
+        }
+      }
+    },
+    "A load or moment uses this coordinate system." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Last oder ein Moment verwendet dieses Koordinatensystem."
+          }
+        }
+      }
+    },
+    "A rigidly coupled moment face lies entirely on a support." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine starr gekoppelte Momentenfläche liegt vollständig auf einem Lager."
+          }
+        }
+      }
+    },
+    "A triangle pick grows across neighbouring triangles until the angle between them exceeds this value. Lower values stop at chamfers and grooves; Shift-click adds more faces." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Dreiecksauswahl wächst über benachbarte Dreiecke, bis der Winkel zwischen ihnen diesen Wert übersteigt. Kleinere Werte stoppen an Fasen und Nuten; Shift-Klick fügt weitere Flächen hinzu."
+          }
+        }
+      }
+    },
+    "About" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um"
+          }
+        }
+      }
+    },
+    "Add coordinate system…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Koordinatensystem hinzufügen …"
+          }
+        }
+      }
+    },
+    "Application" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufbringung"
+          }
+        }
+      }
+    },
+    "Axis direction (z)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Achsrichtung (z)"
+          }
+        }
+      }
+    },
+    "Axis of the picked face (new)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Achse der gewählten Fläche (neu)"
+          }
+        }
+      }
+    },
+    "CAD face" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CAD-Fläche"
+          }
+        }
+      }
+    },
+    "CAD face selected · %lld triangles." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CAD-Fläche ausgewählt · %lld Dreiecke."
+          }
+        }
+      }
+    },
+    "CS %d" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KOS %d"
+          }
+        }
+      }
+    },
+    "Cartesian" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kartesisch"
+          }
+        }
+      }
+    },
+    "Continue with %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weiter mit %@"
+          }
+        }
+      }
+    },
+    "Coordinate system" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Koordinatensystem"
+          }
+        }
+      }
+    },
+    "Curved (follows tangent)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gekrümmt (folgt der Tangente)"
+          }
+        }
+      }
+    },
+    "Cylindrical" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zylindrisch"
+          }
+        }
+      }
+    },
+    "Cylindrical directions turn with each node: θ = (0, 1, 0) is tangential around the axis everywhere on the face, r = (1, 0, 0) radial." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zylindrische Richtungen drehen sich mit jedem Knoten: θ = (0, 1, 0) ist überall auf der Fläche tangential um die Achse, r = (1, 0, 0) radial."
+          }
+        }
+      }
+    },
+    "Distributed traction (face deforms)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verteilte Flächenlast (Fläche verformt sich)"
+          }
+        }
+      }
+    },
+    "Edge angle" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kantenwinkel"
+          }
+        }
+      }
+    },
+    "Fitted to a cylinder face, r ≈ %.4g mm." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An eine Zylinderfläche angepasst, r ≈ %.4g mm."
+          }
+        }
+      }
+    },
+    "In local coordinate system" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im lokalen Koordinatensystem"
+          }
+        }
+      }
+    },
+    "Load “%@” refers to a coordinate system that no longer exists." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last „%@“ verweist auf ein Koordinatensystem, das nicht mehr existiert."
+          }
+        }
+      }
+    },
+    "M = %.3g N·m about %@ of %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "M = %.3g N·m um %@ von %@"
+          }
+        }
+      }
+    },
+    "Moment “%@” has no valid axis or its coordinate system no longer exists." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moment „%@“ hat keine gültige Achse, oder sein Koordinatensystem existiert nicht mehr."
+          }
+        }
+      }
+    },
+    "Moment “%@”: all picked nodes lie on its axis." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moment „%@“: Alle gewählten Knoten liegen auf seiner Achse."
+          }
+        }
+      }
+    },
+    "Pick a face, then enter torque [N·m] and axis, e.g. the axis of a shaft seat. Applied as distributed tangential forces or through a rigid coupling (solids have no rotational DOFs)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fläche wählen, dann Moment [N·m] und Achse eingeben, z. B. die Achse eines Wellensitzes. Aufgebracht als verteilte Tangentialkräfte oder über eine starre Kopplung (Volumenelemente haben keine Rotationsfreiheitsgrade)."
+          }
+        }
+      }
+    },
+    "Pick a face: a cylinder face gives a cylindrical system on its axis (r, θ, z), any other face a Cartesian one with z′ along its normal. Loads and moments can then be entered in it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fläche wählen: Eine Zylinderfläche ergibt ein zylindrisches System auf ihrer Achse (r, θ, z), jede andere Fläche ein kartesisches mit z′ entlang ihrer Normalen. Lasten und Momente lassen sich dann darin angeben."
+          }
+        }
+      }
+    },
+    "Pick mode: click a face to place a coordinate system. Orbit is paused." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auswahlmodus: Fläche anklicken, um ein Koordinatensystem zu setzen. Drehen ist pausiert."
+          }
+        }
+      }
+    },
+    "Picks select exact STEP faces (%d faces). Shift-click adds or removes faces." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Auswahl trifft exakte STEP-Flächen (%d Flächen). Shift-Klick fügt Flächen hinzu oder entfernt sie."
+          }
+        }
+      }
+    },
+    "Planar" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eben"
+          }
+        }
+      }
+    },
+    "Reference direction (θ = 0)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bezugsrichtung (θ = 0)"
+          }
+        }
+      }
+    },
+    "Rigid coupling (*RIGID BODY)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starre Kopplung (*RIGID BODY)"
+          }
+        }
+      }
+    },
+    "Round bar Ø 20 × 100 mm, 100 N·m torque: rate of twist" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rundstab Ø 20 × 100 mm, Torsionsmoment 100 N·m: Verdrillrate"
+          }
+        }
+      }
+    },
+    "Round bar Ø 20 × 100 mm, 100 N·m torque: shear stress at r = d/4" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rundstab Ø 20 × 100 mm, Torsionsmoment 100 N·m: Schubspannung bei r = d/4"
+          }
+        }
+      }
+    },
+    "Saint-Venant torsion: φ' = M/(G·I_p), I_p = πd⁴/32" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saint-Venant-Torsion: φ' = M/(G·I_p), I_p = πd⁴/32"
+          }
+        }
+      }
+    },
+    "Selecting CAD face…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CAD-Fläche wird ausgewählt …"
+          }
+        }
+      }
+    },
+    "Selection is empty." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Auswahl ist leer."
+          }
+        }
+      }
+    },
+    "Tangential nodal forces proportional to area × distance from the axis; their moment about the axis equals the torque exactly." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tangentiale Knotenkräfte proportional zu Fläche × Achsabstand; ihr Moment um die Achse entspricht genau dem eingegebenen Moment."
+          }
+        }
+      }
+    },
+    "The face is tied to a reference node on the axis (*RIGID BODY); the torque acts on its rotation node. The face cannot deform, like a press-fitted hub." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Fläche ist an einen Referenzknoten auf der Achse gekoppelt (*RIGID BODY); das Moment wirkt auf dessen Rotationsknoten. Die Fläche kann sich nicht verformen, wie eine aufgepresste Nabe."
+          }
+        }
+      }
+    },
+    "This STEP work mesh has no face map, so picks group triangles. Re-tessellate the STEP in Geometry to pick exact CAD faces." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses STEP-Arbeitsnetz hat keine Flächenzuordnung, daher gruppiert die Auswahl Dreiecke. STEP unter „Geometrie“ neu tessellieren, um exakte CAD-Flächen zu wählen."
+          }
+        }
+      }
+    },
+    "Total |F| = %.4g N, distributed by area over the face; each node's force follows its local direction." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gesamt |F| = %.4g N, flächenanteilig über die Fläche verteilt; die Kraft jedes Knotens folgt seiner lokalen Richtung."
+          }
+        }
+      }
+    },
+    "Vector (world)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vektor (global)"
+          }
+        }
+      }
+    },
+    "lateral" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantel"
+          }
+        }
+      }
+    },
+    "missing coordinate system" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Koordinatensystem fehlt"
+          }
+        }
+      }
+    },
+    "section" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Querschnitt"
+          }
+        }
+      }
+    },
+    "x′ direction (projected ⊥ z′)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "x′-Richtung (⊥ z′ projiziert)"
+          }
+        }
+      }
+    },
+    "z′ direction" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "z′-Richtung"
+          }
+        }
+      }
+    },
+    "τ = M·r/I_p, from σ_vM = √3·τ" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "τ = M·r/I_p, aus σ_vM = √3·τ"
+          }
+        }
+      }
+    },
     "20 × 1 × 10 mm · moving wall · 80 Pa pressure drop · simpleFoam" : {
       "localizations" : {
         "de" : {

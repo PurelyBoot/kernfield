@@ -55,6 +55,8 @@ load distribution but not CalculiX itself.
 | Cantilever under its own weight: tip deflection 2.20 µm | w = qL⁴/8EI, q = ρgA | 5 % (−0.5 %) | `…testCantileverSelfWeightDeflection` · `fem.cantilever.gravity` |
 | Tension rod, 10 kN: elongation 23.8 µm | Hooke, ΔL = FL/EA | 3 % (+0.03 %) | `…testTensionRodElongationMatchesHooke` · `fem.rod.elongation` |
 | Tension rod, 10 kN: axial stress 25 MPa | σ = F/A | 3 % (0.0 %) | `…testTensionRodStressIsForceOverArea` · `fem.rod.stress` |
+| Round bar Ø 20 × 100 mm, 100 N·m torque about the axis of a cylindrical system fitted to the lateral face, distributed tangential traction: rate of twist 4.52 °/m | Saint-Venant, θ′ = M/(G·I_p) | 5 % (−3.9 %) | `…testTorsionRateOfTwistMatchesSaintVenant` · `fem.torsion.twist` |
+| Same bar: shear stress at r = R/2, mid-span, 31.8 MPa | τ = M·r/I_p | 5 % (−3.9 %) | `…testTorsionShearStressMatchesMrOverIp` · `fem.torsion.stress` |
 
 ### Modal analysis
 

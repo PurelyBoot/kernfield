@@ -3244,10 +3244,11 @@ final class WorkbenchModel {
                 + femSettings.surfaceMoments.map(\.region)
                 + settings.preserveRegions
             let loads = femSettings.surfaceLoads
-            let firstForce = loads.first?.forceVectorNewtons()
+            let systems = femSettings.coordinateSystems
+            let firstForce = loads.first?.forceVectorNewtons(coordinateSystems: systems)
             let equalLoads = firstForce.map { reference in
                 loads.allSatisfy { load in
-                    let force = load.forceVectorNewtons()
+                    let force = load.forceVectorNewtons(coordinateSystems: systems)
                     return abs(force.0 - reference.0) < 1e-6
                         && abs(force.1 - reference.1) < 1e-6
                         && abs(force.2 - reference.2) < 1e-6

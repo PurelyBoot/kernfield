@@ -83,11 +83,14 @@ struct GenerativeDesignInput: Sendable {
         self.init(designSpace: designSpace, stlMesh: stlMesh, youngsModulusPa: material.youngsModulusPa,
                   poissonsRatio: material.poissonsRatio, densityKgM3: material.densityKgM3, yieldStrengthPa: material.yieldStrengthPa)
         loads = fem.surfaceLoads.map { load in
-            let f = load.forceVectorNewtons()
+            let f = load.forceVectorNewtons(coordinateSystems: fem.coordinateSystems)
             return Load(name: load.name, region: load.region, force: SIMD3(f.0, f.1, f.2), radiusMillimetres: load.applicationRadiusMillimetres)
         }
         supports = fem.surfaceSupports.map { Support(name: $0.name, region: $0.region, normalOnly: $0.restraint == .fixedNormal) }
-        moments = fem.surfaceMoments.map { Moment(name: $0.name, region: $0.region, axis: SIMD3($0.axisX, $0.axisY, $0.axisZ), newtonMetres: $0.magnitudeNewtonMetres) }
+        moments = fem.surfaceMoments.map { moment in
+            let axis = moment.resolvedAxis(in: fem.coordinateSystems)?.axis ?? SIMD3(moment.axisX, moment.axisY, moment.axisZ)
+            return Moment(name: moment.name, region: moment.region, axis: axis, newtonMetres: moment.magnitudeNewtonMetres)
+        }
         self.preserveRegions = preserveRegions
         fixMinZ = fem.autoFixMinZ
     }

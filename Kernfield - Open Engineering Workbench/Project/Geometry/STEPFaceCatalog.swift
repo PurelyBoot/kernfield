@@ -32,40 +32,93 @@ struct STEPFaceCatalog: Codable, Sendable {
         faces.first { $0.triangleIndices.contains(triangle) }
     }
 
+    /// Faces whose triangles were not all found in the work mesh. They stay
+    /// unselectable as CAD faces; picks there use the triangle fallback.
+    var unmappedSurfaceTags: [Int]? = nil
+
     /// Both files are written by one Gmsh mesh operation. Match by triangle
     /// vertices because STL does not retain Gmsh's surface tags or ordering.
+    /// Exact (quantised) corner keys first; a corner-wise tolerance search
+    /// catches rounding at a quantum boundary. A face that still cannot be
+    /// matched completely is left out instead of discarding the whole catalog.
     static func build(mshText: String, stlMesh: STLMesh, meshSHA256: String) throws -> STEPFaceCatalog {
         let preview = try CADBRepPreviewReader.read(mshText: mshText, bodyMap: "")
-        let span = max(stlMesh.boundingBox.length, stlMesh.boundingBox.width, stlMesh.boundingBox.height, 1)
+        let box = stlMesh.boundingBox
+        let span = max(box.length, box.width, box.height, 1)
+        let magnitude = max(abs(box.minX), abs(box.maxX), abs(box.minY), abs(box.maxY), abs(box.minZ), abs(box.maxZ), 1)
         let quantum = max(span * 1e-7, 1e-4)
+        // Float32 work-mesh coordinates carry ~6e-8 relative error.
+        let tolerance = max(quantum, magnitude * 4e-7)
         var available: [TriangleKey: [Int]] = [:]
+        var corners: [[SIMD3<Double>]] = []
+        corners.reserveCapacity(stlMesh.triangleCount)
         for index in 0..<stlMesh.triangleCount {
             let base = index * 3
-            let corners = (0..<3).map { offset -> SIMD3<Double> in
+            let points = (0..<3).map { offset -> SIMD3<Double> in
                 let vertex = Int(stlMesh.indices[base + offset]) * 3
                 return SIMD3(Double(stlMesh.vertices[vertex]), Double(stlMesh.vertices[vertex + 1]), Double(stlMesh.vertices[vertex + 2]))
             }
-            available[TriangleKey(corners, quantum: quantum), default: []].append(index)
+            corners.append(points)
+            available[TriangleKey(points, quantum: quantum), default: []].append(index)
+        }
+        var used = [Bool](repeating: false, count: stlMesh.triangleCount)
+        // Centroid buckets for the tolerance search.
+        let cell = max(tolerance * 4, span / 4096)
+        func cellOf(_ p: SIMD3<Double>) -> SIMD3<Int> {
+            SIMD3(Int(floor(p.x / cell)), Int(floor(p.y / cell)), Int(floor(p.z / cell)))
+        }
+        var centroidBuckets: [SIMD3<Int>: [Int]] = [:]
+        for (index, points) in corners.enumerated() {
+            centroidBuckets[cellOf((points[0] + points[1] + points[2]) / 3), default: []].append(index)
+        }
+        func toleranceMatch(_ points: [SIMD3<Double>]) -> Int? {
+            let centre = cellOf((points[0] + points[1] + points[2]) / 3)
+            for dx in -1...1 { for dy in -1...1 { for dz in -1...1 {
+                for candidate in centroidBuckets[centre &+ SIMD3(dx, dy, dz)] ?? [] where !used[candidate] {
+                    let other = corners[candidate]
+                    let matchesAll = points.allSatisfy { p in other.contains { simd_distance($0, p) <= tolerance } }
+                    if matchesAll { return candidate }
+                }
+            } } }
+            return nil
         }
 
         var mapped: [Face] = []
+        var unmapped: [Int] = []
         for face in preview.faces {
             let positions = preview.bodies[face.bodyIndex].positions
             var indices: [Int] = []
+            var complete = true
             for triangle in face.triangles {
-                let corners = (0..<3).map { SIMD3<Double>(positions[triangle * 3 + $0]) }
-                let key = TriangleKey(corners, quantum: quantum)
-                guard var matches = available[key], let index = matches.popLast() else {
-                    throw MappingError.unmatchedTriangle(surface: face.surfaceTag)
+                let points = (0..<3).map { SIMD3<Double>(positions[triangle * 3 + $0]) }
+                let key = TriangleKey(points, quantum: quantum)
+                var match: Int?
+                if var matches = available[key] {
+                    while match == nil, let candidate = matches.popLast() {
+                        if !used[candidate] { match = candidate }
+                    }
+                    available[key] = matches
                 }
-                available[key] = matches
+                if match == nil { match = toleranceMatch(points) }
+                guard let index = match else { complete = false; break }
+                used[index] = true
                 indices.append(index)
+            }
+            guard complete else {
+                for index in indices { used[index] = false }
+                unmapped.append(face.surfaceTag)
+                continue
             }
             guard !indices.isEmpty else { continue }
             mapped.append(Face(surfaceTag: face.surfaceTag, reference: face.reference, triangleIndices: indices.sorted()))
         }
-        guard !mapped.isEmpty else { throw MappingError.noFaces }
-        return STEPFaceCatalog(meshSHA256: meshSHA256, faces: mapped)
+        guard !mapped.isEmpty else {
+            if let first = unmapped.first { throw MappingError.unmatchedTriangle(surface: first) }
+            throw MappingError.noFaces
+        }
+        var catalog = STEPFaceCatalog(meshSHA256: meshSHA256, faces: mapped)
+        catalog.unmappedSurfaceTags = unmapped.isEmpty ? nil : unmapped
+        return catalog
     }
 
     enum MappingError: LocalizedError {

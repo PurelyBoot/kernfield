@@ -24,6 +24,19 @@ struct FEMFaceRegion: Codable, Equatable, Identifiable, Sendable {
     var centroidZ: Double
     /// Approximate surface area in STL units² (mm²).
     var area: Double
+    /// All CAD faces of a multi-face (Shift) selection; nil for a single face.
+    var cadFaceReferences: [CADFaceReference]? = nil
+    /// |Σ n·A| / Σ A of the picked triangles: 1 for a plane, near 0 for a
+    /// closed cylinder. Nil on regions stored before this was recorded.
+    var normalCoherence: Double? = nil
+
+    /// Curved faces (cylinders, fillets) must keep all their nodes; the
+    /// "outer skin along the normal" filter of planar voxel picks would cut
+    /// them in half because their mean normal is meaningless.
+    var isCurved: Bool { (normalCoherence ?? 1) < 0.95 }
+
+    /// Number of CAD faces this region stands for (0 for a triangle cluster).
+    var cadFaceCount: Int { cadFaceReferences?.count ?? (cadFaceReference == nil ? 0 : 1) }
 
     init(
         id: UUID = UUID(),
@@ -53,12 +66,17 @@ struct FEMFaceRegion: Codable, Equatable, Identifiable, Sendable {
     var centroid: (Double, Double, Double) { (centroidX, centroidY, centroidZ) }
 
     var summaryLine: String {
-        String(
+        let base = String(
             format: L("%d tris · n=(%.2f, %.2f, %.2f) · A≈%.1f mm²"),
             triangleIndices.count,
             normalX, normalY, normalZ,
             area
         )
+        switch cadFaceCount {
+        case 0: return base
+        case 1: return L("CAD face") + " · " + base
+        default: return String(format: L("%d CAD faces"), cadFaceCount) + " · " + base
+        }
     }
 }
 
@@ -71,6 +89,8 @@ enum FEMLoadDirection: String, CaseIterable, Identifiable, Codable, Sendable {
     case minusY
     case plusZ
     case minusZ
+    /// Components in a local coordinate system (`FEMSurfaceLoad.localComponents`).
+    case localSystem
 
     var id: String { rawValue }
 
@@ -84,6 +104,7 @@ enum FEMLoadDirection: String, CaseIterable, Identifiable, Codable, Sendable {
         case .minusY: return L("−Y (world)")
         case .plusZ: return L("+Z (world)")
         case .minusZ: return L("−Z (world)")
+        case .localSystem: return L("In local coordinate system")
         }
     }
 
@@ -99,6 +120,9 @@ enum FEMLoadDirection: String, CaseIterable, Identifiable, Codable, Sendable {
         case .minusY: return (0, -1, 0)
         case .plusZ: return (0, 0, 1)
         case .minusZ: return (0, 0, -1)
+        // Depends on the coordinate system and, for a cylindrical one, on the
+        // node position; see `FEMSurfaceLoad.localDirection`.
+        case .localSystem: return (0, 0, 0)
         }
     }
 
@@ -132,6 +156,40 @@ struct FEMSurfaceLoad: Codable, Equatable, Identifiable, Sendable {
     var magnitude: Double
     /// Nil applies to the whole selected face; otherwise force acts near its picked point.
     var applicationRadiusMillimetres: Double?
+    /// Coordinate system of a `.localSystem` direction.
+    var coordinateSystemID: UUID? = nil
+    /// Direction in that system: (x′, y′, z′) or (r, θ, z). Normalised when used;
+    /// the magnitude stays the total force. A cylindrical direction turns with
+    /// each node, e.g. (0, 1, 0) is tangential everywhere on a shaft seat.
+    var localComponents: [Double]? = nil
+
+    var localDirection: SIMD3<Double> {
+        guard let c = localComponents, c.count == 3 else { return SIMD3(0, 1, 0) }
+        let v = SIMD3(c[0], c[1], c[2])
+        return simd_length(v) > 1e-12 ? simd_normalize(v) : SIMD3(0, 1, 0)
+    }
+
+    /// Total force magnitude [N]: the force itself, or pressure × area.
+    var totalForceNewtons: Double {
+        switch magnitudeKind {
+        case .forceNewtons:
+            return magnitude
+        case .pressurePascals:
+            let areaM2 = applicationRadiusMillimetres.map { .pi * pow(max($0, 0) * 0.001, 2) }
+                ?? max(region.area, 0) * 1e-6
+            return magnitude * areaM2
+        }
+    }
+
+    /// Force vector [N] at the region centroid when the direction is local:
+    /// the resultant of a Cartesian local load, the direction at the picked
+    /// centroid for a cylindrical one (its true resultant is computed per node).
+    func forceVectorNewtons(coordinateSystems: [FEMCoordinateSystem]) -> (Double, Double, Double) {
+        guard direction == .localSystem else { return forceVectorNewtons() }
+        guard let system = coordinateSystems.first(where: { $0.id == coordinateSystemID }) else { return (0, 0, 0) }
+        let v = system.globalVector(localDirection, at: SIMD3(region.centroidX, region.centroidY, region.centroidZ)) * totalForceNewtons
+        return (v.x, v.y, v.z)
+    }
 
     init(
         id: UUID = UUID(),
@@ -210,6 +268,25 @@ enum STLFaceClusterer {
         region.cadFaceReference = cadFaceReference
         return region
     }
+
+    /// Shift-click: toggles `addition` in `base`. A face that is already part
+    /// of the selection is removed again; nil when nothing is left.
+    static func toggled(_ addition: FEMFaceRegion, in base: FEMFaceRegion?, mesh: STLMesh) -> FEMFaceRegion? {
+        guard let base else { return addition }
+        let current = Set(base.triangleIndices)
+        let added = Set(addition.triangleIndices)
+        let removing = !added.isEmpty && added.isSubset(of: current)
+        let triangles = removing ? current.subtracting(added) : current.union(added)
+        guard !triangles.isEmpty, var region = makeRegion(mesh: mesh, indices: triangles.sorted()) else { return nil }
+        var references = base.cadFaceReferences ?? base.cadFaceReference.map { [$0] } ?? []
+        if let reference = addition.cadFaceReference {
+            if removing { references.removeAll { $0 == reference } } else if !references.contains(reference) { references.append(reference) }
+        }
+        region.id = base.id
+        region.cadFaceReference = references.first
+        region.cadFaceReferences = references.count > 1 ? references : nil
+        return region
+    }
     /// A planar selection keeps a bound to the seed normal. A tangent selection
     /// follows a smooth triangulated CAD surface until a feature edge is met.
     enum SurfaceSelection: Sendable {
@@ -220,6 +297,11 @@ enum STLFaceClusterer {
     static let defaultAngleDegrees: Double = 35
     /// Hard stop across a shared edge when the dihedral (neighbor-to-current) exceeds this (SimScale-like feature edge).
     static let defaultFeatureAngleDegrees: Double = 28
+    /// Edge angle of the STL fallback pick in the FEM module. Lower than the
+    /// general default: a fine STEP/STL tessellation has 4–8° between the
+    /// triangles of a shaft seat, while chamfers and grooves meet at ≥ 15°.
+    static let fallbackFeatureAngleDegrees: Double = 12
+    static let fallbackFeatureAngleRange: ClosedRange<Double> = 2...45
     /// Cap so wing/fuselage picks on large aircraft STLs cannot flood the whole surface (or freeze the UI).
     static let defaultMaxTriangles: Int = 12_000
     /// Higher cap when the user explicitly wants a “full face” (still stops at feature edges).
@@ -433,12 +515,14 @@ enum STLFaceClusterer {
         let nLen = max(sqrt(nx * nx + ny * ny + nz * nz), 1e-12)
         nx /= nLen; ny /= nLen; nz /= nLen
 
-        return FEMFaceRegion(
+        var region = FEMFaceRegion(
             triangleIndices: indices,
             normalX: nx, normalY: ny, normalZ: nz,
             centroidX: cx, centroidY: cy, centroidZ: cz,
             area: area
         )
+        region.normalCoherence = area > 1e-18 ? min(1, nLen / area) : 1
+        return region
     }
 
     private static func floatTriangle(mesh: STLMesh, triangle: Int) -> (SIMD3<Float>, SIMD3<Float>, SIMD3<Float>) {
@@ -637,6 +721,12 @@ enum FEMRegionNodeMapper {
         )
         let raw: [Int]
         if !fromTriangles.isEmpty {
+            if region.isCurved {
+                // A shaft seat or fillet: every matched node belongs to the face.
+                let exterior = exteriorNodes ?? exteriorNodeIDs(in: mesh)
+                let filtered = exterior.isEmpty ? fromTriangles : fromTriangles.filter { exterior.contains($0) }
+                return filtered.isEmpty ? fromTriangles : filtered
+            }
             raw = fromTriangles
         } else {
             // Voxel / remeshed geometry: triangle indices from the pick STL no longer

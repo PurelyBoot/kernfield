@@ -290,6 +290,7 @@ struct GeometryImportService {
                 let catalogData = try JSONEncoder().encode(catalog)
                 try catalogData.write(to: STEPFaceCatalog.sidecarURL(forSTL: meshURL), options: .atomic)
                 faceDetail = " · \(catalog.faces.count) CAD faces"
+                    + (catalog.unmappedSurfaceTags.map { " (\($0.count) unmapped)" } ?? "")
             } catch {
                 faceDetail = " · CAD face mapping unavailable: \(error.localizedDescription)"
             }

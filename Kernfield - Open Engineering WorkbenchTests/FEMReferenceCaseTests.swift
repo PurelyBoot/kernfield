@@ -44,6 +44,8 @@ final class FEMReferenceCaseTests: XCTestCase {
         let problem = try XCTUnwrap(FEMReferenceProblem.all.first { $0.id == id })
         let value = try solve(problem).value
         let deviation = abs(value - problem.expected) / problem.expected
+        // Signed deviation for the table in docs/VALIDATION.md.
+        print(String(format: "[reference] %@: %.6g %@ (expected %.6g, %+.2f %%)", id, value, problem.unit, problem.expected, (value - problem.expected) / problem.expected * 100))
         XCTAssertLessThanOrEqual(deviation, problem.tolerance,
                                  "\(id): \(value) \(problem.unit), expected \(problem.expected) ±\(problem.tolerance * 100) %",
                                  file: file, line: line)
@@ -53,6 +55,10 @@ final class FEMReferenceCaseTests: XCTestCase {
     func testCantileverFirstEigenfrequency() throws { try check("fem.modal.cantilever1") }
     func testCantileverSecondFlatwiseEigenfrequency() throws { try check("fem.modal.cantilever2") }
     func testFreeFreeBarFirstElasticEigenfrequency() throws { try check("fem.modal.freefree1") }
+    /// Round bar, torque about the axis of a cylindrical system fitted to its
+    /// lateral face, applied as distributed tangential traction.
+    func testTorsionRateOfTwistMatchesSaintVenant() throws { try check("fem.torsion.twist") }
+    func testTorsionShearStressMatchesMrOverIp() throws { try check("fem.torsion.stress") }
 
     /// A free bar gets a *FREQUENCY step with a lower bound above the rigid-body modes.
     func testModalDeckOfAFreeBarSkipsRigidBodyModes() throws {
