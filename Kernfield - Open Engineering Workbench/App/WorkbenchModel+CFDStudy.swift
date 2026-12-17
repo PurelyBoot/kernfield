@@ -186,6 +186,12 @@ extension WorkbenchModel {
         encoder.dateEncodingStrategy = .iso8601
         try? encoder.encode(study).write(to: folder.appendingPathComponent("study.json"), options: .atomic)
         try? study.csv().write(to: folder.appendingPathComponent("study.csv"), atomically: true, encoding: .utf8)
+        // Mesh study: Richardson extrapolation of Cd/Cl next to the raw runs.
+        for source in CFDRefinementRatioSource.allCases {
+            guard let evaluation = CFDMeshStudyEvaluation(study: study, ratioSource: source) else { continue }
+            try? evaluation.csv.write(
+                to: folder.appendingPathComponent("richardson-\(source.rawValue).csv"), atomically: true, encoding: .utf8)
+        }
     }
 
     nonisolated static func studySlug(_ text: String) -> String {

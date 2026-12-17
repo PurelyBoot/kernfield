@@ -12,6 +12,9 @@ struct STEPFaceCatalog: Codable, Sendable {
 
     var meshSHA256: String
     var faces: [Face]
+    /// Scale chosen at import. A solver case can regenerate its surface from
+    /// the STEP master without guessing units from a display tessellation.
+    var unitScale: Double? = nil
 
     static func sidecarURL(forSTL url: URL) -> URL {
         url.deletingPathExtension().appendingPathExtension("faces.json")

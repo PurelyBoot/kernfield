@@ -55,6 +55,10 @@ struct SimulationSettings {
     var flowStartMode: CFDFlowStartMode = .settled
     var animationFrameCount: Int = 0
     var meshTopology: CFDMeshTopology = .cartesian
+    /// Domain face written as `symmetryPlane` (half model), nil for the full domain.
+    var symmetryPatch: String?
+    /// Rotating body / body parts (external flow only).
+    var rotatingParts: [CFDRotatingPart] = []
 
     var kinematicViscosity: Double {
         guard fluidDensity > 0 else { return 0 }
@@ -166,7 +170,9 @@ extension CFDAnalysisSettings {
             referenceAreaMode: referenceAreaMode,
             flowStartMode: flowStartMode,
             animationFrameCount: animationFrameCount,
-            meshTopology: meshTopology
+            meshTopology: meshTopology,
+            symmetryPatch: appliesSymmetryPlane ? CFDSymmetryPlane.patchName(flowDirection: flowDirection) : nil,
+            rotatingParts: caseKind == .externalFlow ? rotatingParts : []
         )
     }
 }

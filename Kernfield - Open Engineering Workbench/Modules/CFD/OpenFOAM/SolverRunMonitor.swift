@@ -524,7 +524,13 @@ struct SolverRunSnapshot: Equatable, Sendable {
         snapshot.forceFileFound = !segments.isEmpty
         snapshot.forces = ForceCoefficientSeriesParser.joined(segments.map(ForceCoefficientSeriesParser.parse))
         if let last = forceURLs.last {
-            snapshot.forceSourcePath = last.path.replacingOccurrences(of: caseURL.path + "/", with: "")
+            // The directory enumerator may report /private/var/… for a case
+            // under /var/… (or the reverse); compare symlink-resolved paths.
+            let root = caseURL.resolvingSymlinksInPath().path + "/"
+            let file = last.resolvingSymlinksInPath().path
+            snapshot.forceSourcePath = file.hasPrefix(root)
+                ? String(file.dropFirst(root.count))
+                : last.path.replacingOccurrences(of: caseURL.path + "/", with: "")
         }
         return snapshot
     }

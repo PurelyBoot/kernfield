@@ -18,6 +18,7 @@ struct CalculiXMeshPipeline {
 
     func run(
         casePath: String,
+        elementSizeMillimetres: Double? = nil,
         onProgress: @escaping @MainActor (String, Double) -> Void
     ) async throws -> StepResult {
         let logFileName = "log.gmsh"
@@ -37,6 +38,15 @@ struct CalculiXMeshPipeline {
                 output: "meshSource=voxel path=\(mshURL.lastPathComponent)",
                 logPath: localLogURL.path
             )
+        }
+
+        if Self.isPendingVoxelMesh(casePath: casePath) {
+            await onProgress(L("Building local voxel mesh…"), 0.1)
+            let result = try await Task.detached(priority: .userInitiated) {
+                try Self.buildPendingVoxelMesh(casePath: casePath, requestedCellSizeMillimetres: elementSizeMillimetres)
+            }.value
+            await onProgress(L("Voxel mesh ready."), 1)
+            return StepResult(label: "voxel", output: "meshSource=voxel cells=\(result)", logPath: localLogURL.path)
         }
 
         guard let mapping = compute.pathMapping ?? settings.pathMapping else {
@@ -119,6 +129,57 @@ struct CalculiXMeshPipeline {
             return false
         }
         return manifest.meshSource == "voxel"
+    }
+
+    static func isPendingVoxelMesh(casePath: String) -> Bool {
+        let url = URL(fileURLWithPath: casePath).appendingPathComponent(CalculiXCaseBuilder.manifestFileName)
+        guard let data = try? Data(contentsOf: url),
+              let manifest = try? decodeManifest(data) else { return false }
+        return manifest.meshSource == "pendingVoxel"
+    }
+
+    /// The project STL is the selection projection; the volume mesh is only
+    /// produced after boundary conditions and element size have been chosen.
+    static func buildPendingVoxelMesh(casePath: String, requestedCellSizeMillimetres: Double? = nil) throws -> Int {
+        let caseURL = URL(fileURLWithPath: casePath)
+        let manifestURL = caseURL.appendingPathComponent(CalculiXCaseBuilder.manifestFileName)
+        var manifest = try decodeManifest(Data(contentsOf: manifestURL))
+        guard manifest.meshSource == "pendingVoxel" else {
+            throw ComputeBackendError.executionFailed("FEM case is not awaiting a voxel mesh.")
+        }
+        let stlURL = caseURL.appendingPathComponent(CalculiXCaseBuilder.geometryFileName)
+        let target = max(requestedCellSizeMillimetres ?? manifest.elementSizeMillimetres, STLMeshPrep.minCellMillimetres)
+        guard target.isFinite else {
+            throw ComputeBackendError.executionFailed("FEM mesh size must be finite.")
+        }
+        let solid: VoxelSolid
+        if let stored = VoxelSolidStore.loadIfPresent(nextToSTL: stlURL),
+           stored.solidCellCount > 0, stored.effectiveCellMillimetres <= target * 1.05 {
+            solid = stored
+        } else {
+            let mesh = try STLAnalyzer().parseSTL(at: stlURL.path)
+            let healed = STLMeshPrep.stripDegenerateTriangles(mesh)
+            guard healed.triangleCount > 0 else { throw STLMeshPrepError.emptyAfterHeal }
+            solid = try STLMeshPrep.voxelize(mesh: healed, cellSizeMillimetres: target,
+                                             maxCellsPerAxis: STLMeshPrep.maxCellsPerAxisDefault)
+            _ = try? VoxelSolidStore.write(solid, nextToSTL: stlURL)
+        }
+        let meshURL = caseURL.appendingPathComponent(CalculiXVoxelMesher.meshFileName)
+        try CalculiXVoxelMesher.writeMSH2(solid: solid, to: meshURL)
+        manifest.meshSource = "voxel"
+        manifest.elementSizeMillimetres = target
+        manifest.effectiveVoxelCellMillimetres = solid.effectiveCellMillimetres
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        try encoder.encode(manifest).write(to: manifestURL, options: .atomic)
+        return solid.solidCellCount
+    }
+
+    private static func decodeManifest(_ data: Data) throws -> CalculiXCaseManifest {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode(CalculiXCaseManifest.self, from: data)
     }
 
     /// Prefer the small status file (line-buffered on the mount); fall back to full log.

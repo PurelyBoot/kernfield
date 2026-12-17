@@ -44,4 +44,42 @@ final class STEPFaceCatalogTests: XCTestCase {
         try Data("changed".utf8).write(to: stl)
         XCTAssertNil(try STEPFaceCatalog.load(forSTL: stl))
     }
+
+    func testCFDCaseKeepsSTEPForMeshStage() throws {
+        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/STEPFaceCatalog")
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("kernfield-step-case-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let stl = directory.appendingPathComponent("box.stl")
+        try FileManager.default.copyItem(at: fixture.appendingPathComponent("box.stl"), to: stl)
+        let mesh = try STLAnalyzer().parseSTL(at: stl.path)
+        var catalog = try STEPFaceCatalog.build(
+            mshText: String(contentsOf: fixture.appendingPathComponent("box.msh"), encoding: .utf8),
+            stlMesh: mesh, meshSHA256: GeometryFingerprint.sha256(at: stl)
+        )
+        catalog.unitScale = 1
+        try JSONEncoder().encode(catalog).write(to: STEPFaceCatalog.sidecarURL(forSTL: stl))
+        let master = directory.appendingPathComponent("box.step")
+        try FileManager.default.copyItem(at: fixture.appendingPathComponent("box.step"), to: master)
+        let builder = CaseBuilder()
+        let caseURL = try builder.createCase(
+            caseName: "step-case", macOpenFOAMPath: directory.path, stlPath: stl.path,
+            settings: CFDAnalysisSettings.standard.asSimulationSettings(),
+            domain: ComputationalDomain(minX: -50, maxX: 80, minY: -50, maxY: 50, minZ: -50, maxZ: 50),
+            boundingBox: mesh.boundingBox, masterSTEPPath: master.path
+        )
+        XCTAssertTrue(FileManager.default.fileExists(atPath: caseURL.appendingPathComponent(CaseBuilder.stepMasterFileName).path))
+        let descriptor = try JSONDecoder().decode(
+            CFDSTEPSource.self,
+            from: Data(contentsOf: caseURL.appendingPathComponent(CaseBuilder.stepSourceFileName))
+        )
+        XCTAssertEqual(descriptor.unitScale, 1)
+        XCTAssertEqual(descriptor.workSTLName, "box.stl")
+        XCTAssertTrue(descriptor.targetSurfaceSizeMillimetres > 0)
+        XCTAssertTrue(try builder.prepareSTEPGeometryForMesh(casePath: caseURL.path))
+        let solverSTL = caseURL.appendingPathComponent("constant/triSurface/\(descriptor.solverSTLName)")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: solverSTL.path))
+        XCTAssertGreaterThan(try STLAnalyzer().parseSTL(at: solverSTL.path).triangleCount, 0)
+    }
 }

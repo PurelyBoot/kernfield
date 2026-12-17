@@ -16,7 +16,8 @@ struct CalculiXCaseManifest: Codable, Equatable, Sendable {
     var materialPoissonsRatio: Double
     var materialDensityKgM3: Double
     var boundingBox: [String: Double]?
-    /// `"voxel"` = mesh.msh written locally from voxel tets; `"gmsh"` = generate via VM.
+    /// `"pendingVoxel"` = generate at the Mesh step; `"voxel"` = local hex mesh;
+    /// `"gmsh"` = generate via VM.
     var meshSource: String?
     /// Actual voxel cell size after axis capping (mm); nil for gmsh path.
     var effectiveVoxelCellMillimetres: Double?
@@ -61,7 +62,8 @@ struct CalculiXCaseBuilder {
         settings: FEMAnalysisSettings,
         material: EngineeringMaterial,
         boundingBox: STLBoundingBox?,
-        prebuiltSolid: VoxelSolid? = nil
+        prebuiltSolid: VoxelSolid? = nil,
+        deferVoxelMesh: Bool = false
     ) throws -> URL {
         guard !macRoot.isEmpty else { throw CalculiXCaseBuilderError.macPathMissing }
 
@@ -79,7 +81,13 @@ struct CalculiXCaseBuilder {
         let meshSource: String
         var effectiveVoxelCellMillimetres: Double?
 
-        if let solid = prebuiltSolid, solid.solidCellCount > 0,
+        if deferVoxelMesh {
+            try fileManager.copyItem(at: sourceSTL, to: destinationSTL)
+            if let prebuiltSolid {
+                _ = try? VoxelSolidStore.write(prebuiltSolid, nextToSTL: destinationSTL)
+            }
+            meshSource = "pendingVoxel"
+        } else if let solid = prebuiltSolid, solid.solidCellCount > 0,
            solid.effectiveCellMillimetres <= max(settings.elementSizeMillimetres, STLMeshPrep.minCellMillimetres) * 1.05 {
             // Reuse the import-time solid only when it is already fine enough.
             // Otherwise voxelize the source STL at the requested resolution.

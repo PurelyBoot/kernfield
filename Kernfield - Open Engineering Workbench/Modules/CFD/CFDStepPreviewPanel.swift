@@ -120,6 +120,7 @@ struct CFDStepPreviewPanel: View {
                 domain: model.cfdStep == .caseType ? nil : model.currentComputationalDomain,
                 flowDirection: model.cfdSettings.flowDirection,
                 inletVelocity: model.cfdSettings.inletVelocity,
+                symmetryPatches: model.cfdSettings.symmetryPatchNames,
                 minimumViewportSize: CGSize(width: 240, height: 150)
             )
             .frame(height: viewportHeight)
@@ -186,6 +187,7 @@ struct CFDStepPreviewPanel: View {
                     domain: model.currentComputationalDomain,
                     flowDirection: model.cfdSettings.flowDirection,
                     inletVelocity: model.cfdSettings.inletVelocity,
+                    symmetryPatches: model.cfdSettings.symmetryPatchNames,
                     minimumViewportSize: CGSize(width: 240, height: 150)
                 )
                 .frame(height: viewportHeight)

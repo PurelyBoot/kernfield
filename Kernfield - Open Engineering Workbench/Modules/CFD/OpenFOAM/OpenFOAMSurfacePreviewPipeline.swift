@@ -122,11 +122,30 @@ struct OpenFOAMSurfacePreviewPipeline {
         guard let vtkURL = findPreferredSurfaceVTK(in: casePath) else {
             throw OpenFOAMSurfacePreviewError.noSurfaceVTK
         }
-        let poly = try VTKLegacyPolyDataReader().read(from: vtkURL)
+        let poly = VTKPolyData.merged([try VTKLegacyPolyDataReader().read(from: vtkURL)]
+            + rotatingPartSurfaceVTKs(besides: vtkURL).compactMap { try? VTKLegacyPolyDataReader().read(from: $0) })
         return poly.meshData(
             preferredScalar: quantity,
             inletVelocityForCp: inletVelocity
         )
+    }
+
+    /// Rotating parts are wall patches of their own (`vehicle_rotorN`,
+    /// written by foamToVTK as `VTK/vehicle_rotorN/vehicle_rotorN_<time>.vtk`);
+    /// the surface view shows them with the body. Matched by the time suffix
+    /// of the body file.
+    static func rotatingPartSurfaceVTKs(besides body: URL) -> [URL] {
+        let bodyPatch = body.deletingLastPathComponent().lastPathComponent
+        let bodyName = body.deletingPathExtension().lastPathComponent
+        guard bodyPatch == "vehicle", bodyName.hasPrefix(bodyPatch) else { return [] }
+        let suffix = bodyName.dropFirst(bodyPatch.count)
+        let root = body.deletingLastPathComponent().deletingLastPathComponent()
+        guard let folders = try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) else { return [] }
+        return folders
+            .filter { $0.lastPathComponent.hasPrefix("vehicle_rotor") }
+            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+            .map { $0.appendingPathComponent("\($0.lastPathComponent)\(suffix).vtk") }
+            .filter { FileManager.default.fileExists(atPath: $0.path) }
     }
 
     static func remoteSurfaceFoamToVTKCommand(bootstrap: String, remoteCase: String) -> String {

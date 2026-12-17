@@ -25,6 +25,11 @@ struct CFDStudyView: View {
     @State private var mode: Mode = .parameter
     @State private var parameter: CFDStudyParameter = .angleOfAttack
     @State private var valuesText = "0, 4, 8, 12"
+    @State private var meshRatio = CFDStudy.meshRefinementRatio
+
+    private var isExpert: Bool { model.experienceSettings.level == .expert }
+    /// Basic and advanced always use √2; only expert mode picks the ratio.
+    private var effectiveMeshRatio: Double { isExpert ? meshRatio : CFDStudy.meshRefinementRatio }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -75,14 +80,26 @@ struct CFDStudyView: View {
                     .foregroundStyle(.secondary)
             }
         case .mesh:
+            let base = model.cfdSettings.cellSizeMillimetres
+            let r = effectiveMeshRatio
             HStack {
-                Text(L("Coarse \(CFDStudy.format(model.cfdSettings.cellSizeMillimetres * 2)) mm · medium \(CFDStudy.format(model.cfdSettings.cellSizeMillimetres * CFDStudy.meshRefinementRatio)) mm · fine \(CFDStudy.format(model.cfdSettings.cellSizeMillimetres)) mm"))
+                if isExpert {
+                    Picker("Refinement ratio r", selection: $meshRatio) {
+                        ForEach(CFDStudy.expertRefinementRatios, id: \.self) { ratio in
+                            Text(abs(ratio - CFDStudy.meshRefinementRatio) < 1e-9 ? "√2" : CFDStudy.format(ratio)).tag(ratio)
+                        }
+                    }
+                    .frame(maxWidth: 220)
+                    .help(L("Cell size grows by r from fine to medium and from medium to coarse. Roache recommends r ≥ 1.3; a larger r separates the meshes more clearly but makes the coarse mesh very coarse."))
+                }
+                Text(L("Coarse \(CFDStudy.format(base * r * r)) mm · medium \(CFDStudy.format(base * r)) mm · fine \(CFDStudy.format(base)) mm"))
                     .font(.caption.monospaced())
                 Spacer()
                 Button("Create mesh study", systemImage: "plus.rectangle.on.rectangle") {
                     model.setCFDStudy(.meshIndependence(
-                        baseCellSizeMillimetres: model.cfdSettings.cellSizeMillimetres,
-                        name: L("Mesh study \(CFDStudy.format(model.cfdSettings.cellSizeMillimetres)) mm")
+                        baseCellSizeMillimetres: base,
+                        name: L("Mesh study \(CFDStudy.format(base)) mm"),
+                        ratio: r
                     ))
                 }
             }
@@ -179,6 +196,9 @@ struct CFDStudyView: View {
                     Label(independence.verdict, systemImage: independence.isIndependent ? "checkmark.seal" : "exclamationmark.triangle")
                         .font(.caption)
                         .foregroundStyle(independence.isIndependent ? Color.green : Color.orange)
+                }
+                if isExpert {
+                    CFDRichardsonPanel(study: study)
                 }
             case .queue:
                 EmptyView()

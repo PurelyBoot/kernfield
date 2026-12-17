@@ -208,6 +208,18 @@ enum ProjectReportBuilder {
         if study.kind == .meshIndependence {
             if let gci = CFDMeshIndependence(study: study) {
                 blocks.append(.verdict(gci.verdict, passed: gci.isIndependent))
+                if let evaluation = CFDMeshStudyEvaluation(study: study, ratioSource: .cellSize) {
+                    let rows = [("Cd", evaluation.cd)] + (evaluation.cl.map { [("Cl", $0)] } ?? [])
+                    blocks.append(.table(ReportTable(
+                        header: [L("Quantity"), L("Fine"), L("Convergence"), L("Observed order"), "h → 0", "GCI"],
+                        rows: rows.map { name, estimate in
+                            [name, number(estimate.fine), estimate.convergence.title, number(estimate.observedOrder, "%.2f"),
+                             number(estimate.extrapolated), estimate.gciFine.map { String(format: "%.2f %%", $0 * 100) } ?? "—"]
+                        },
+                        widths: [0.14, 0.16, 0.2, 0.18, 0.16, 0.16],
+                        rowStates: []
+                    )))
+                }
             } else {
                 blocks.append(.verdict(L("The mesh study needs three finished meshes (coarse, medium, fine) for a GCI verdict."), passed: nil))
             }

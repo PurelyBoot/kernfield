@@ -52,7 +52,9 @@ extension WorkbenchModel {
                 (L("Cells X × Y × Z"), "\(b.cellsX) × \(b.cellsY) × \(b.cellsZ) (\(b.totalCells))"),
                 (L("Boundaries"), faces),
                 (L("Fluid"), String(format: "ρ = %.4f kg/m³ · μ = %.4g Pa·s", b.density, b.dynamicViscosity)),
-                (L("Solver"), String(format: "icoFoam (laminar, transient) · Δt = %.3g s · end %.4g s", b.timeStep, b.endTime)),
+                (L("Solver"), b.solver == .simpleFoam
+                    ? "simpleFoam (laminar, steady) · \(b.iterations) iterations · \(b.convectionScheme.title)"
+                    : String(format: "icoFoam (laminar, transient) · Δt = %.3g s · end %.4g s", b.timeStep, b.endTime)),
                 ("Re", String(format: "%.0f", b.reynoldsNumber))
             ]
         case .externalFlow, .internalFlow:
@@ -132,6 +134,7 @@ extension WorkbenchModel {
             if s.turbulenceModel == CFDTurbulenceModel.laminar.rawValue, s.reynoldsNumber > 2300 {
                 warning(L("Laminar selected at Re > 2300."))
             }
+            cfdSymmetryPlanarity.filter { !$0.isPlanar }.map(\.message).forEach(error)
             if let check = cfdMeshTopologyCheck {
                 check.errors.forEach(error)
                 check.warnings.forEach(warning)
@@ -154,6 +157,13 @@ extension WorkbenchModel {
     var cfdMeshTopologyCheck: CFDMeshTopologyCheck? {
         guard cfdSettings.meshTopology != .cartesian, let input = cfdMeshTopologyInput else { return nil }
         return CFDMeshTopologyBuilder.check(input)
+    }
+
+    /// Planarity of the chosen symmetry faces in the background mesh.
+    var cfdSymmetryPlanarity: [CFDPatchPlanarity] {
+        guard cfdSettings.caseKind == .externalFlow, !cfdSettings.symmetryPatchNames.isEmpty,
+              let domain = currentComputationalDomain, let box = geometryBoundingBox else { return [] }
+        return CaseBuilder().symmetryPlanarity(settings: cfdSettings.asSimulationSettings(), domain: domain, body: box)
     }
 
     /// Block layout of the selected topology for the mesh summary.
@@ -252,8 +262,8 @@ extension WorkbenchModel {
         }
     }
 
-    /// icoFoam for the bound box-channel case (no Couette profile).
-    func runBoxChannelCase() async {
+    /// Runs the selected solver for the bound box-channel case.
+    func runBoxChannelCase(continuing: Bool = false) async {
         guard !cfdChannelCasePath.isEmpty, !isComputeBusy, !isSimulationRunning else { return }
         let path = cfdChannelCasePath
         let box = CFDBoxChannelCase.storedSettings(at: URL(fileURLWithPath: path)) ?? cfdSettings.boxChannel
@@ -266,9 +276,22 @@ extension WorkbenchModel {
                 cfdChannelStatus = L("blockMesh + checkMesh…")
                 try await adapter.mesh(casePath: path) { _, _ in }
             }
-            cfdChannelStatus = L("icoFoam running…")
+            let latest = continuing ? OpenFOAMSolverPipeline.latestResultTime(casePath: path) : nil
+            if continuing {
+                guard box.solver == .simpleFoam, let latest else {
+                    throw ComputeBackendError.notReady(L("A completed simpleFoam time directory is needed to continue."))
+                }
+                try ControlDictPatcher.updateTiming(
+                    casePath: path, endTime: latest + Double(box.iterations),
+                    writeInterval: Double(max(1, box.iterations / box.writeCount)))
+            }
+            try ControlDictPatcher.setStartFrom(casePath: path, continuing: continuing)
+            cfdChannelStatus = "\(box.solver.rawValue) running…"
             try await adapter.runSolver(
-                casePath: path, solver: "icoFoam", endTime: box.endTime, timeStepSeconds: box.timeStep
+                casePath: path, solver: box.solver.rawValue,
+                endTime: box.solver == .simpleFoam ? (latest ?? 0) + Double(box.iterations) : box.endTime,
+                timeStepSeconds: box.solver == .simpleFoam ? nil : box.timeStep,
+                continuingFrom: latest
             ) { [weak self] message, progress in
                 self?.cfdChannelStatus = message
                 self?.computeProgress = progress

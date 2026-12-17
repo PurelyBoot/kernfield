@@ -28,6 +28,20 @@ which geometry and settings produced them.
 
 The interface is available in **English and German** (Settings → Language).
 
+For the steady Couette-Poiseuille exercise, choose **CFD → Box channel →
+Couette-Poiseuille · Übung 5**. The box editor exposes channel dimensions, wall
+and pressure conditions, fluid properties, `simpleFoam`, four `div(phi,U)`
+schemes, SIMPLE/SIMPLEC, residuals and relaxation. Create a separate case for
+each scheme, or apply only solver-control changes to an existing case and
+continue it from `latestTime`. The results page compares `u(y)` with the
+analytical profile.
+
+**CFD → Case type → OpenFOAM tutorials** lists runnable `Allrun` examples from
+the active OpenFOAM installation. Copy a case before running it; its dictionaries
+can be edited in Kernfield, and an existing STL can be replaced while keeping
+the filename referenced by the tutorial. The copied case and solver logs remain
+on the shared mount.
+
 ## Getting started
 
 On the first launch Kernfield sets up the compute environment and then shows a
@@ -94,6 +108,33 @@ in a small panel:
   time step. Choose between flow from rest and an instant start, plus the
   reference area (frontal, planform or custom). The domain height is
   independent of its width.
+- **Faster, steadier runs:**
+  - Steady cases start from a potential-flow field (potentialFoam) and use
+    SIMPLEC (`consistent yes`, U 0.8, turbulence 0.7, no non-orthogonal
+    corrector with `limited corrected 0.33`) with second-order
+    `linearUpwind` for U on limited gradients.
+  - A steady run stops on its own once Cd and Cl stay within ±0.25 % over 100
+    iterations (after at least 200); the solver then writes that iteration.
+    Benchy test 19 (195k cells, 9 ranks): stopped at iteration 301 after 22 s;
+    the old settings ran all 1000 iterations in 65 s. Cd changed by only
+    0.01 % when the stopped run was continued to 1000.
+  - Second-order U changes the forces of coarse meshes noticeably (Benchy 19:
+    Cd 0.372 instead of 0.489 with first-order upwind, which adds numerical
+    diffusion). Compare studies only within one Kernfield version.
+  - If a run diverges, it restarts once by itself with robust settings
+    (`system/fvSolution.kernfield-robust`, `fvSchemes.kernfield-robust`):
+    steady runs go back to plain SIMPLE p 0.2 / U 0.3 with upwind, transient
+    runs get more correctors and half the Courant limit. The diverged log
+    stays as `log.<solver>.diverged`.
+  - Linear solvers are capped (p 200, others 50 iterations), so a blown-up
+    solve is caught in seconds instead of 1000 GAMG iterations per step.
+  - After snappyHexMesh, cells that touch the flow region only at points are
+    removed (Benchy test 8: 4 stray cells in 5 regions made the run NaN in
+    iteration 1; now 1000 stable iterations) and the cells are renumbered for
+    faster linear solvers (bandwidth 193,360 → 2,630). Log: `log.meshCleanup`.
+  - Small meshes run on fewer MPI ranks (at least 20,000 cells per rank). A
+    continued parallel run reuses a matching decomposition when the working
+    copy is off.
 - **Continue:** resumes a finished or stopped run from its last written time
   step; force history and averages carry on across both parts.
 - **Divergence:** a diverging run is stopped automatically. The message names
@@ -120,14 +161,33 @@ in a small panel:
   prism layers are visible, together with the meshed body surface.
 - **Refine where the flow needs it:** after a solve, cells where the velocity
   changes by more than 5/10/20 % of U∞ across one cell (|∇U|·∛V/U∞) are split
-  with refineHexMesh. The boundary layer is kept, the solution is mapped onto
-  the finer mesh, and an estimate with a cell limit comes first. Continue the
-  run afterwards.
+  2×2×2 with OpenFOAM 13's refineMesh (hexRef8, keeps snappy's refinement
+  levels, so you can refine again). The boundary layer is kept, the solution
+  is mapped onto the finer mesh with mapFields, and an estimate with a cell
+  limit comes first. If a step fails, the previous mesh and solution are
+  restored. Continue the run afterwards.
 - **Studies & queue (Run page):**
   - Parameter studies over angle of attack, inlet velocity or cell size: Cd/Cl
     chart and best L/D.
   - Mesh-independence study (coarse/medium/fine, refinement ratio √2) with
-    Richardson extrapolation and grid convergence index.
+    Richardson extrapolation and grid convergence index. Expert mode picks the
+    ratio (1.3, √2, 2) and shows the full Richardson evaluation for Cd and Cl:
+    convergence type, observed order, value for h → 0, GCI and the
+    asymptotic-range check, with ratios from cell size or cell count.
+- **Symmetry plane (half model):** for mirror-symmetric bodies in straight
+  flow the wind tunnel can be cut at the body's mid-plane (Computational
+  domain, advanced/expert, Cartesian mesh). Only one half is meshed and
+  solved; Cd, Cl and forces are reported for the whole body. A quick check
+  warns when the geometry is not symmetric.
+- **Symmetry faces:** any side face of the wind tunnel (and every face of the
+  box channel) can be a symmetry plane. Kernfield checks that it is flat,
+  writes `symmetryPlane` into the mesh and all fields, checks both again
+  after meshing and marks the faces in indigo in the 3D view.
+- **Rotating body or parts:** in the still wind tunnel the whole body or parts
+  of it (selected by a cylinder: axis, origin, radius, length — e.g. wheels or
+  a rotor shaft) turn at a set speed (rpm) as rotating walls. Results show
+  torque and drive power per part. Exact for surfaces of revolution; a check
+  warns about blades or spokes, which would need a rotating zone (MRF).
   - A queue for unattended runs. Every variant stays an ordinary case;
     `study.json`/`study.csv` go to `exports/CFD/study-…`.
 
@@ -193,6 +253,16 @@ The original parameters and geometry are restored at the end.
 - CFD wall pressures (kinematic p × ρ, with a load factor) are mapped by
   nearest neighbour onto the outer faces of the FEM mesh and written as nodal
   forces. The resultant force is noted in `job.inp`.
+- CalculiX gets the chosen thread count for every phase (stiffness assembly,
+  equation solver, result recovery: `NUMBER_OF_CPUS`, `CCX_NPROCS_*`), not
+  only through `OMP_NUM_THREADS`.
+- Voxel bricks are written as C3D8I (incompatible modes) while the system
+  (3 per node + 9 per element equations) fits the direct solver; beyond that
+  C3D8. A cantilever two bricks thick deflects within 0.6 % of beam theory
+  with C3D8I and 12 % too little with C3D8. The direct-solver limit scales
+  with the compute environment's memory (750,000 equations at 24 GB); larger
+  systems use the iterative solver. If the environment's ccx links PaStiX or
+  Intel MKL, direct steps use PASTIX/PARDISO instead of SPOOLES.
 - Topo-Opt results are strongly smoothed. **Open in CAD** takes them over as an
   editable (faceted) body, and **Check in FEM** re-analyses it.
 
@@ -364,8 +434,9 @@ The shared scheme runs tests in English (`KERNFIELD_LANGUAGE=english`).
 - Since this version, FEM meshes are no longer about one voxel too large and
   supports and loads grab only the intended face. Earlier FEM results were by estimate up
   to about 40–50 % too stiff; re-run important cases.
-- Optimization and mesh refinement have not yet run end-to-end with the real
-  solvers. FEM faces are re-found only for planar faces; a design fails with a
+- Optimization has not yet run end-to-end with the real solvers. Mesh
+  refinement was run on OpenFOAM 13 in the Kernfield VM, not yet from the app
+  buttons. FEM faces are re-found only for planar faces; a design fails with a
   message when a picked face disappears.
 - Angle-of-attack studies pitch the body in the case. The freestream, drag and
   lift directions stay fixed.

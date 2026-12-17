@@ -29,7 +29,8 @@ final class CalculiXSolverAdapter: SolverAdapter {
         settings: FEMAnalysisSettings,
         material: EngineeringMaterial,
         boundingBox: STLBoundingBox?,
-        prebuiltSolid: VoxelSolid? = nil
+        prebuiltSolid: VoxelSolid? = nil,
+        deferVoxelMesh: Bool = false
     ) throws -> URL {
         let url = try caseBuilder.createCase(
             caseName: caseName,
@@ -38,7 +39,8 @@ final class CalculiXSolverAdapter: SolverAdapter {
             settings: settings,
             material: material,
             boundingBox: boundingBox,
-            prebuiltSolid: prebuiltSolid
+            prebuiltSolid: prebuiltSolid,
+            deferVoxelMesh: deferVoxelMesh
         )
         lastCaseURL = url
         return url
@@ -62,7 +64,7 @@ final class CalculiXSolverAdapter: SolverAdapter {
         let pipeline = CalculiXMeshPipeline(compute: compute, settings: computeSettings)
         let meshStartedAt = Date()
         do {
-            let result = try await pipeline.run(casePath: casePath) { message, progress in
+            let result = try await pipeline.run(casePath: casePath, elementSizeMillimetres: settings.elementSizeMillimetres) { message, progress in
                 // Keep early mesh phase in the first third of the bar.
                 onProgress(message, min(0.32, progress * 0.32))
             }
@@ -76,7 +78,8 @@ final class CalculiXSolverAdapter: SolverAdapter {
         // Face picks refer to the project STL triangle indices — not the voxelized case geometry.
         let mappingSTL = sourceSTLPath
             ?? URL(fileURLWithPath: casePath).appendingPathComponent(CalculiXCaseBuilder.geometryFileName).path
-        let writer = inpWriter
+        var writer = inpWriter
+        writer.solverMemoryGiB = Double(computeSettings.effectiveResources().memoryGiB)
         let (progressStream, progressContinuation) = AsyncStream<(String, Double)>.makeStream()
         let progressTask = Task {
             for await (message, fraction) in progressStream {

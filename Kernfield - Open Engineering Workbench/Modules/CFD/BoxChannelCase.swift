@@ -4,7 +4,7 @@
 //
 //  User-defined rectangular (box) channel: dimensions in mm, cells per axis and
 //  one boundary condition per face (inlet, outlet, fixed/moving wall, slip,
-//  empty). Exported as a blockMesh + icoFoam case. The standard wind tunnel and
+//  empty). Exported as a blockMesh + icoFoam/simpleFoam case. The standard wind tunnel and
 //  the 2D Couette-Poiseuille channel are unaffected.
 //
 
@@ -106,7 +106,7 @@ struct CFDVector3: Equatable, Codable, Sendable {
 // MARK: - Boundary conditions
 
 enum CFDBoxBoundaryKind: String, CaseIterable, Identifiable, Codable, Sendable {
-    case inlet, outlet, fixedWall, movingWall, slip, empty
+    case inlet, outlet, fixedWall, movingWall, slip, symmetry, empty
 
     var id: String { rawValue }
 
@@ -117,6 +117,7 @@ enum CFDBoxBoundaryKind: String, CaseIterable, Identifiable, Codable, Sendable {
         case .fixedWall: return L("Fixed wall")
         case .movingWall: return L("Moving wall")
         case .slip: return L("Slip wall")
+        case .symmetry: return L("Symmetry plane")
         case .empty: return L("Empty (2D)")
         }
     }
@@ -132,7 +133,7 @@ enum CFDBoxBoundaryKind: String, CaseIterable, Identifiable, Codable, Sendable {
         switch self {
         case .inlet, .outlet: return CFDBoxPressureCondition.allCases
         case .fixedWall, .movingWall: return [.zeroGradient, .fixedGradient]
-        case .slip, .empty: return []
+        case .slip, .symmetry, .empty: return []
         }
     }
 }
@@ -285,6 +286,7 @@ enum CFDBoxChannelPreset: String, CaseIterable, Identifiable, Codable, Sendable 
     case pressureDrivenChannel
     /// Closed 2D cavity driven by a moving top wall.
     case lidDrivenCavity
+    case couettePoiseuille
 
     var id: String { rawValue }
 
@@ -293,6 +295,28 @@ enum CFDBoxChannelPreset: String, CaseIterable, Identifiable, Codable, Sendable 
         case .duct: return L("Rectangular duct")
         case .pressureDrivenChannel: return L("Pressure-driven 2D channel")
         case .lidDrivenCavity: return L("Lid-driven cavity")
+        case .couettePoiseuille: return "Couette-Poiseuille · Übung 5"
+        }
+    }
+}
+
+enum CFDBoxConvectionScheme: String, CaseIterable, Identifiable, Codable, Sendable {
+    case boundedUpwind, boundedLinearUpwind, linearUpwind, boundedQUICK
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .boundedUpwind: return "bounded Gauss upwind · 1. Ordnung"
+        case .boundedLinearUpwind: return "bounded Gauss linearUpwind · 2. Ordnung"
+        case .linearUpwind: return "Gauss linearUpwind · 2. Ordnung"
+        case .boundedQUICK: return "bounded Gauss QUICK · 2. Ordnung"
+        }
+    }
+    var foamValue: String {
+        switch self {
+        case .boundedUpwind: return "bounded Gauss upwind"
+        case .boundedLinearUpwind: return "bounded Gauss linearUpwind grad(U)"
+        case .linearUpwind: return "Gauss linearUpwind grad(U)"
+        case .boundedQUICK: return "bounded Gauss QUICK"
         }
     }
 }
@@ -315,6 +339,14 @@ struct CFDBoxChannelSettings: Equatable, Codable, Sendable {
     var maximumCourant: Double = 0.5
     /// Number of written time directories.
     var writeCount: Int = 10
+    var solver: CFDSolverType = .icoFoam
+    var convectionScheme: CFDBoxConvectionScheme = .boundedUpwind
+    var simpleConsistent = true
+    var pressureResidual: Double = 1e-3
+    var velocityResidual: Double = 1e-3
+    var pressureRelaxation: Double = 0.3
+    var velocityRelaxation: Double = 0.7
+    var iterations: Int = 2000
 
     init() {}
 
@@ -360,6 +392,21 @@ struct CFDBoxChannelSettings: Equatable, Codable, Sendable {
                 .zMax: CFDBoxFaceBoundary(kind: .empty)
             ]
             endTime = 20
+        case .couettePoiseuille:
+            sizeMillimetres = CFDVector3(x: 20, y: 1, z: 10)
+            (cellsX, cellsY, cellsZ) = (200, 20, 1)
+            boundaries = [
+                .xMin: .pressureOpening(.inlet, pascal: 80),
+                .xMax: .pressureOpening(.outlet, pascal: 0),
+                .yMin: CFDBoxFaceBoundary(kind: .fixedWall),
+                .yMax: .movingWall(CFDVector3(x: 30)),
+                .zMin: CFDBoxFaceBoundary(kind: .empty),
+                .zMax: CFDBoxFaceBoundary(kind: .empty)
+            ]
+            density = 100_080 / (287.058 * (20 + 273.15))
+            dynamicViscosity = 18.27e-6
+            solver = .simpleFoam
+            iterations = 2000
         }
     }
 
@@ -437,6 +484,13 @@ struct CFDBoxChannelSettings: Equatable, Codable, Sendable {
     /// No face prescribes pressure: OpenFOAM needs a reference cell.
     var needsPressureReference: Bool { !CFDBoxFace.allCases.contains { boundary($0).hasFixedPressure } }
 
+    var supportsAnalyticalCouetteProfile: Bool {
+        solver == .simpleFoam && emptyAxes == [2]
+            && boundary(.xMin).kind == .inlet && boundary(.xMin).hasFixedPressure
+            && boundary(.xMax).kind == .outlet && boundary(.xMax).hasFixedPressure
+            && boundary(.yMin).kind == .fixedWall && boundary(.yMax).kind == .movingWall
+    }
+
     // MARK: Validation
 
     /// All blocking problems; empty means the case can be exported.
@@ -456,11 +510,23 @@ struct CFDBoxChannelSettings: Equatable, Codable, Sendable {
              && kinematicViscosity.isNormal) {
             errors.append(L("Density and viscosity must be finite positive numbers."))
         }
-        if !(endTime.isFinite && endTime > 0) { errors.append(L("End time must be greater than zero.")) }
-        if !(maximumCourant.isFinite && maximumCourant > 0 && maximumCourant <= 5) {
-            errors.append(L("Courant number must be between 0 and 5."))
+        if solver == .icoFoam {
+            if !(endTime.isFinite && endTime > 0) { errors.append(L("End time must be greater than zero.")) }
+            if !(maximumCourant.isFinite && maximumCourant > 0 && maximumCourant <= 5) {
+                errors.append(L("Courant number must be between 0 and 5."))
+            }
         }
         if !(1...1000).contains(writeCount) { errors.append(L("Write between 1 and 1000 time directories.")) }
+        if solver == .pimpleFoam { errors.append(L("The box channel supports icoFoam and simpleFoam.")) }
+        if solver == .simpleFoam {
+            if !(1...1_000_000).contains(iterations) { errors.append(L("Iterations must be between 1 and 1 000 000.")) }
+            if ![pressureResidual, velocityResidual].allSatisfy({ $0.isFinite && $0 > 0 && $0 < 1 }) {
+                errors.append(L("Residual targets must be between 0 and 1."))
+            }
+            if ![pressureRelaxation, velocityRelaxation].allSatisfy({ $0.isFinite && $0 > 0 && $0 <= 1 }) {
+                errors.append(L("Relaxation factors must be between 0 and 1."))
+            }
+        }
 
         for face in CFDBoxFace.allCases {
             errors.append(contentsOf: faceErrors(face))
@@ -495,7 +561,7 @@ struct CFDBoxChannelSettings: Equatable, Codable, Sendable {
                 errors.append(L("Prescribed velocities do not conserve mass: set a fixed pressure on an outlet."))
             }
         }
-        if errors.isEmpty, !(timeStep.isFinite && timeStep > 0) {
+        if errors.isEmpty, solver == .icoFoam, !(timeStep.isFinite && timeStep > 0) {
             errors.append(L("The derived time step is not a finite positive number."))
         }
         return errors
@@ -563,7 +629,7 @@ struct CFDBoxChannelSettings: Equatable, Codable, Sendable {
             if abs(normalSpeed) > 1e-9 * max(speed, 1) {
                 errors.append(String(format: L("%@: wall velocity must be tangential to the wall."), name))
             }
-        case .fixedWall, .slip, .empty:
+        case .fixedWall, .slip, .symmetry, .empty:
             break
         }
         return errors
@@ -597,7 +663,7 @@ struct CFDBoxChannelSettings: Equatable, Codable, Sendable {
             result.append(String(format: L("Fewer than 4 cells along %@ resolve the flow only coarsely."), ["X", "Y", "Z"][axis]))
         }
         if reynoldsNumber > 2000 {
-            result.append(String(format: L("Re ≈ %.0f: icoFoam is laminar, the real flow may be turbulent."), reynoldsNumber))
+            result.append(String(format: L("Re ≈ %.0f: the selected laminar model may not describe the real flow."), reynoldsNumber))
         }
         if needsPressureReference {
             result.append(L("No face fixes the pressure; a reference cell sets p = 0."))
@@ -609,7 +675,8 @@ struct CFDBoxChannelSettings: Equatable, Codable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case sizeMillimetres, cellsX, cellsY, cellsZ, boundaries, density, dynamicViscosity
-        case endTime, maximumCourant, writeCount
+        case endTime, maximumCourant, writeCount, solver, convectionScheme, simpleConsistent
+        case pressureResidual, velocityResidual, pressureRelaxation, velocityRelaxation, iterations
     }
 
     init(from decoder: Decoder) throws {
@@ -629,6 +696,14 @@ struct CFDBoxChannelSettings: Equatable, Codable, Sendable {
         endTime = (try? c.decodeIfPresent(Double.self, forKey: .endTime)) ?? d.endTime
         maximumCourant = (try? c.decodeIfPresent(Double.self, forKey: .maximumCourant)) ?? d.maximumCourant
         writeCount = (try? c.decodeIfPresent(Int.self, forKey: .writeCount)) ?? d.writeCount
+        solver = (try? c.decodeIfPresent(CFDSolverType.self, forKey: .solver)) ?? d.solver
+        convectionScheme = (try? c.decodeIfPresent(CFDBoxConvectionScheme.self, forKey: .convectionScheme)) ?? d.convectionScheme
+        simpleConsistent = (try? c.decodeIfPresent(Bool.self, forKey: .simpleConsistent)) ?? d.simpleConsistent
+        pressureResidual = (try? c.decodeIfPresent(Double.self, forKey: .pressureResidual)) ?? d.pressureResidual
+        velocityResidual = (try? c.decodeIfPresent(Double.self, forKey: .velocityResidual)) ?? d.velocityResidual
+        pressureRelaxation = (try? c.decodeIfPresent(Double.self, forKey: .pressureRelaxation)) ?? d.pressureRelaxation
+        velocityRelaxation = (try? c.decodeIfPresent(Double.self, forKey: .velocityRelaxation)) ?? d.velocityRelaxation
+        iterations = (try? c.decodeIfPresent(Int.self, forKey: .iterations)) ?? d.iterations
     }
 
     func encode(to encoder: Encoder) throws {
@@ -643,6 +718,14 @@ struct CFDBoxChannelSettings: Equatable, Codable, Sendable {
         try c.encode(endTime, forKey: .endTime)
         try c.encode(maximumCourant, forKey: .maximumCourant)
         try c.encode(writeCount, forKey: .writeCount)
+        try c.encode(solver, forKey: .solver)
+        try c.encode(convectionScheme, forKey: .convectionScheme)
+        try c.encode(simpleConsistent, forKey: .simpleConsistent)
+        try c.encode(pressureResidual, forKey: .pressureResidual)
+        try c.encode(velocityResidual, forKey: .velocityResidual)
+        try c.encode(pressureRelaxation, forKey: .pressureRelaxation)
+        try c.encode(velocityRelaxation, forKey: .velocityRelaxation)
+        try c.encode(iterations, forKey: .iterations)
     }
 }
 
@@ -650,6 +733,31 @@ struct CFDBoxChannelSettings: Equatable, Codable, Sendable {
 
 enum CFDBoxChannelCase {
     static let settingsFileName = "kernfield-box-channel.json"
+
+    /// Apply only numerical solver controls to an existing meshed case.
+    /// Geometry, fields and time directories are left intact for continuation.
+    static func updateSolverSettings(at caseURL: URL, settings: CFDBoxChannelSettings) throws {
+        guard let old = storedSettings(at: caseURL),
+              old.sizeMillimetres == settings.sizeMillimetres,
+              old.cellsX == settings.cellsX, old.cellsY == settings.cellsY, old.cellsZ == settings.cellsZ,
+              old.boundaries == settings.boundaries,
+              old.density == settings.density, old.dynamicViscosity == settings.dynamicViscosity,
+              old.solver == settings.solver, settings.validationMessage == nil else {
+            throw ComputeBackendError.notReady(L("Only solver controls can be updated on an existing mesh. Create a new case after geometry, fluid or boundary changes."))
+        }
+        let temporaryRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("kernfield-box-solver-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: temporaryRoot, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: temporaryRoot) }
+        let generated = try create(in: temporaryRoot, name: "updated", settings: settings)
+        for path in ["system/fvSchemes", "system/fvSolution"] {
+            let contents = try Data(contentsOf: generated.appendingPathComponent(path))
+            try contents.write(to: caseURL.appendingPathComponent(path), options: .atomic)
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(settings).write(to: caseURL.appendingPathComponent(settingsFileName), options: .atomic)
+    }
 
     static func storedSettings(at caseURL: URL) -> CFDBoxChannelSettings? {
         guard let data = try? Data(contentsOf: caseURL.appendingPathComponent(settingsFileName)) else { return nil }
@@ -675,6 +783,7 @@ enum CFDBoxChannelCase {
             switch s.boundary(face).kind {
             case .fixedWall, .movingWall: type = "wall"
             case .empty: type = "empty"
+            case .symmetry: type = "symmetryPlane"
             case .inlet, .outlet, .slip: type = "patch"
             }
             return "    \(face.patchName) { type \(type); faces (\(face.blockMeshFace)); }"
@@ -702,6 +811,7 @@ enum CFDBoxChannelCase {
         case .fixedWall: return "type noSlip;"
         case .movingWall: return "type fixedValue; value uniform \(vector(b.velocity));"
         case .slip: return "type slip;"
+        case .symmetry: return "type symmetryPlane;"
         case .empty: return "type empty;"
         case .inlet, .outlet:
             switch b.velocityCondition {
@@ -717,6 +827,7 @@ enum CFDBoxChannelCase {
     static func pressureEntry(_ b: CFDBoxFaceBoundary, density: Double) -> String {
         switch b.kind {
         case .empty: return "type empty;"
+        case .symmetry: return "type symmetryPlane;"
         case .slip: return "type zeroGradient;"
         default:
             switch b.pressureCondition {
@@ -767,15 +878,18 @@ enum CFDBoxChannelCase {
         nu [0 2 -1 0 0 0 0] \(n(s.kinematicViscosity));
 
         """)
+        let steady = s.solver == .simpleFoam
+        try write("constant/momentumTransport", "\(header("momentumTransport"))simulationType laminar;\n")
+        try write("constant/turbulenceProperties", "\(header("turbulenceProperties"))simulationType laminar;\n")
         try write("system/controlDict", """
-        \(header("controlDict"))application icoFoam;
+        \(header("controlDict"))application \(s.solver.rawValue);
         startFrom startTime;
         startTime 0;
         stopAt endTime;
-        endTime \(n(s.endTime));
-        deltaT \(n(s.timeStep));
-        writeControl runTime;
-        writeInterval \(n(s.endTime / Double(s.writeCount)));
+        endTime \(steady ? String(s.iterations) : n(s.endTime));
+        deltaT \(steady ? "1" : n(s.timeStep));
+        writeControl \(steady ? "timeStep" : "runTime");
+        writeInterval \(steady ? String(max(1, s.iterations / s.writeCount)) : n(s.endTime / Double(s.writeCount)));
         purgeWrite 0;
         writeFormat ascii;
         writePrecision 8;
@@ -783,12 +897,17 @@ enum CFDBoxChannelCase {
 
         """)
         try write("system/fvSchemes", """
-        \(header("fvSchemes"))ddtSchemes { default Euler; }
+        \(header("fvSchemes"))ddtSchemes { default \(steady ? "steadyState" : "Euler"); }
         gradSchemes { default Gauss linear; }
-        divSchemes { default none; div(phi,U) Gauss linear; }
-        laplacianSchemes { default Gauss linear corrected; }
+        divSchemes
+        {
+            default none;
+            div(phi,U) \(steady ? s.convectionScheme.foamValue : "Gauss linear");
+            \(steady ? "div((nuEff*dev2(T(grad(U))))) Gauss linear;" : "")
+        }
+        laplacianSchemes { default Gauss linear \(steady ? "orthogonal" : "corrected"); }
         interpolationSchemes { default linear; }
-        snGradSchemes { default corrected; }
+        snGradSchemes { default \(steady ? "orthogonal" : "corrected"); }
 
         """)
         let reference = s.needsPressureReference ? " pRefCell 0; pRefValue 0;" : ""
@@ -800,16 +919,18 @@ enum CFDBoxChannelCase {
             U { solver smoothSolver; smoother symGaussSeidel; tolerance 1e-8; relTol 0.01; }
             UFinal { $U; relTol 0; }
         }
-        PISO { nCorrectors 2; nNonOrthogonalCorrectors 0;\(reference) }
+        \(steady ? "SIMPLE { nNonOrthogonalCorrectors 0; consistent \(s.simpleConsistent ? "yes" : "no"); residualControl { p \(n(s.pressureResidual)); U \(n(s.velocityResidual)); }\(reference) }" : "PISO { nCorrectors 2; nNonOrthogonalCorrectors 0;\(reference) }")
+        \(steady ? "relaxationFactors { fields { p \(n(s.pressureRelaxation)); } equations { U \(n(s.velocityRelaxation)); } }" : "")
 
         """)
-        try write("Allrun", "#!/bin/sh\nset -eu\ncd \"$(dirname \"$0\")\"\nblockMesh > log.blockMesh 2>&1\ncheckMesh > log.checkMesh 2>&1\nicoFoam > log.icoFoam 2>&1\n")
+        try write("Allrun", "#!/bin/sh\nset -eu\ncd \"$(dirname \"$0\")\"\nblockMesh > log.blockMesh 2>&1\ncheckMesh > log.checkMesh 2>&1\n\(s.solver.rawValue) > log.\(s.solver.rawValue) 2>&1\n")
         let faceLines = CFDBoxFace.allCases.map { "  \($0.patchName): \(s.boundary($0).kind.rawValue)" }.joined(separator: "\n")
         try write("README.txt", """
         User-defined box channel (Kernfield). Size \(n(s.sizeMillimetres.x)) x \(n(s.sizeMillimetres.y)) x \(n(s.sizeMillimetres.z)) mm,
         cells \(s.cellsX) x \(s.cellsY) x \(s.cellsZ). Run in an OpenFOAM environment: sh Allrun
         Pressure is kinematic p/rho (rho = \(n(s.density)) kg/m3); gradients are along the outward face normal.
-        nu = \(n(s.kinematicViscosity)) m2/s; deltaT = \(n(s.timeStep)) s (Courant \(n(s.maximumCourant))).
+        nu = \(n(s.kinematicViscosity)) m2/s; solver = \(s.solver.rawValue).
+        \(steady ? "Steady iterations = \(s.iterations); div(phi,U) = \(s.convectionScheme.foamValue)." : "deltaT = \(n(s.timeStep)) s (Courant \(n(s.maximumCourant))).")
         Faces:
         \(faceLines)
 

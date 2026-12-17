@@ -12,6 +12,13 @@ import XCTest
 @testable import Kernfield___Open_Engineering_Workbench
 
 final class FEMReferenceCaseTests: XCTestCase {
+    /// The reference solver integrates plain C3D8; keep the deck on that element.
+    static var fullIntegrationWriter: CalculiXInpWriter {
+        var writer = CalculiXInpWriter()
+        writer.usesIncompatibleModes = false
+        return writer
+    }
+
     private func solve(_ problem: FEMReferenceProblem) throws -> (value: Double, mesh: CalculiXMeshData) {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("FEMReference-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -21,7 +28,7 @@ final class FEMReferenceCaseTests: XCTestCase {
             caseName: "reference", macRoot: folder.path, stlPath: stl.path, settings: settings,
             material: FEMReferenceProblem.material, boundingBox: try STLAnalyzer().analyzeSTL(at: stl.path)
         )
-        let job = try CalculiXInpWriter().writeJob(casePath: caseURL.path, material: FEMReferenceProblem.material,
+        let job = try Self.fullIntegrationWriter.writeJob(casePath: caseURL.path, material: FEMReferenceProblem.material,
                                                    settings: settings, stlPath: stl.path)
         let mesh = try CalculiXInpWriter.parseMSH2(at: caseURL.appendingPathComponent(CalculiXVoxelMesher.meshFileName))
         let deck = try FEMReferenceDeck(inp: try String(contentsOf: job, encoding: .utf8))
@@ -58,7 +65,7 @@ final class FEMReferenceCaseTests: XCTestCase {
             caseName: "reference", macRoot: folder.path, stlPath: stl.path, settings: settings,
             material: FEMReferenceProblem.material, boundingBox: try STLAnalyzer().analyzeSTL(at: stl.path)
         )
-        let job = try CalculiXInpWriter().writeJob(casePath: caseURL.path, material: FEMReferenceProblem.material,
+        let job = try Self.fullIntegrationWriter.writeJob(casePath: caseURL.path, material: FEMReferenceProblem.material,
                                                    settings: settings, stlPath: stl.path)
         let text = try String(contentsOf: job, encoding: .utf8)
         XCTAssertTrue(text.contains("*FREQUENCY\n3, , 1"), text.suffix(200).description)
@@ -139,7 +146,7 @@ final class FEMReferenceCaseTests: XCTestCase {
             caseName: "reference", macRoot: folder.path, stlPath: stl.path, settings: settings,
             material: FEMReferenceProblem.material, boundingBox: try STLAnalyzer().analyzeSTL(at: stl.path)
         )
-        XCTAssertThrowsError(try CalculiXInpWriter().writeJob(casePath: caseURL.path, material: FEMReferenceProblem.material,
+        XCTAssertThrowsError(try Self.fullIntegrationWriter.writeJob(casePath: caseURL.path, material: FEMReferenceProblem.material,
                                                               settings: settings, stlPath: stl.path)) { error in
             XCTAssertTrue(error.localizedDescription.contains("End load"), error.localizedDescription)
         }
@@ -169,7 +176,7 @@ final class FEMReferenceCaseTests: XCTestCase {
             caseName: "reference", macRoot: folder.path, stlPath: stl.path, settings: settings,
             material: FEMReferenceProblem.material, boundingBox: try STLAnalyzer().analyzeSTL(at: stl.path)
         )
-        let job = try CalculiXInpWriter().writeJob(casePath: caseURL.path, material: FEMReferenceProblem.material,
+        let job = try Self.fullIntegrationWriter.writeJob(casePath: caseURL.path, material: FEMReferenceProblem.material,
                                                    settings: settings, stlPath: stl.path)
         let deck = try FEMReferenceDeck(inp: try String(contentsOf: job, encoding: .utf8))
         let fixedX = deck.fixedNodes.compactMap { deck.nodes[$0]?.x }

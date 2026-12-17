@@ -207,10 +207,12 @@ final class ForceCoeffsReader {
 
             // OpenFOAM normalised the file by the Aref the case was built with.
             // Re-normalise to the currently chosen area so switching between
-            // frontal and planform area needs no new solve.
+            // frontal and planform area needs no new solve. A half model
+            // (symmetry plane) was written with half the area on purpose.
             let referenceArea = max(settings.referenceArea(using: boundingBox), 1e-12)
             let caseArea = Self.headerScalar(named: "Aref", in: content).flatMap { $0 > 0 ? $0 : nil }
-            let areaScale = caseArea.map { $0 / referenceArea } ?? 1
+            let halfModelFactor = CFDSymmetryPlane.referenceAreaFactor(ofCaseAt: caseURL)
+            let areaScale = caseArea.map { $0 / (referenceArea * halfModelFactor) } ?? 1
             let history = parsed.history.map {
                 ForceCoefficientSample(time: $0.time, cd: $0.cd * areaScale, cl: $0.cl * areaScale)
             }

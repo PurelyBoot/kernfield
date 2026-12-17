@@ -22,6 +22,14 @@ struct OpenFOAMMeshPipeline {
         casePath: String,
         onProgress: @escaping @Sendable (String, Double) -> Void
     ) async throws -> [StepResult] {
+        if FileManager.default.fileExists(
+            atPath: URL(fileURLWithPath: casePath).appendingPathComponent(CaseBuilder.stepSourceFileName).path
+        ) {
+            onProgress(L("Tessellating STEP master for CFD mesh…"), 0.01)
+            _ = try await Task.detached(priority: .userInitiated) {
+                try CaseBuilder().prepareSTEPGeometryForMesh(casePath: casePath)
+            }.value
+        }
         // Live backend mapping wins over possibly stale Settings (case-sensitive Linux paths).
         guard let mapping = compute.pathMapping ?? settings.pathMapping else {
             throw ComputeBackendError.notReady(L("Mac/remote mount paths are not configured."))
@@ -46,7 +54,8 @@ struct OpenFOAMMeshPipeline {
         ] : [
             ("blockMesh", "blockMesh", 0.06),
             ("surfaceFeatures", "surfaceFeatures", 0.06),
-            ("snappyHexMesh", "snappyHexMesh -overwrite", 0.82),
+            ("snappyHexMesh", "snappyHexMesh -overwrite", 0.78),
+            (Self.cleanupStepLabel, Self.meshCleanupCommand, 0.04),
             ("checkMesh", "checkMesh", 0.06)
         ]
         let weightSum = steps.reduce(0.0) { $0 + $1.weight }
@@ -178,6 +187,18 @@ struct OpenFOAMMeshPipeline {
         logFileName: String,
         usesWorkingCopy: Bool = false
     ) -> String {
+        if tool == cleanupStepLabel {
+            return """
+            \(bootstrap); \
+            cd \(ShellQuoting.quote(remoteCase)) || exit 1; \
+            { \(command) } >\(ShellQuoting.quote(logFileName)) 2>&1; \
+            ec=$?; \
+            echo "__KERNFIELD_EXIT__${ec}"; \
+            echo "__KERNFIELD_LOG__\(logFileName)"; \
+            tail -n 30 \(ShellQuoting.quote(logFileName)) 2>/dev/null || true; \
+            exit $ec
+            """
+        }
         if tool == "snappyHexMesh" {
             return remoteParallelSnappyCommand(
                 bootstrap: bootstrap,
@@ -241,6 +262,35 @@ struct OpenFOAMMeshPipeline {
         """
     }
 
+    static let cleanupStepLabel = "meshCleanup"
+
+    /// After snappyHexMesh, before checkMesh:
+    /// 1. Keep only the cells connected to `locationInMesh`. snappy can leave
+    ///    a few cells that touch the fluid only at points (Benchy test 8: five
+    ///    regions, four stray cells); their pressure has no reference, GAMG
+    ///    returns NaN at the very first iteration and the run is lost.
+    ///    topoSet `regionToCell` + `subsetMesh` (fields, cellLevel and
+    ///    pointLevel are subset too; no faces are exposed).
+    /// 2. renumberMesh: bandwidth-reducing cell order, so the linear solvers
+    ///    run faster (Benchy 8: band 126,063 → 1,888).
+    /// Both are best effort: a failure is logged and meshing continues.
+    static let meshCleanupCommand = [
+        #"kf_loc=$(sed -n 's/^[[:space:]]*locationInMesh[[:space:]]*(\(.*\));.*/\1/p' system/snappyHexMeshDict | head -n 1);"#,
+        #"kf_total=$(grep -a -o 'nCells:[0-9]*' constant/polyMesh/owner | head -n 1 | cut -d: -f2);"#,
+        #"if [ -n "$kf_loc" ] && [ -n "$kf_total" ] && command -v topoSet >/dev/null 2>&1 && command -v subsetMesh >/dev/null 2>&1; then"#,
+        #"printf 'FoamFile { version 2.0; format ascii; class dictionary; object topoSetDict; }\nactions ( { name kernfieldFluid; type cellSet; action new; source regionToCell; insidePoints ((%s)); } );\n' "$kf_loc" >system/topoSetDict.kernfieldFluid;"#,
+        #"topoSet -constant -noFunctionObjects -dict system/topoSetDict.kernfieldFluid >log.topoSet.fluid 2>&1 || echo 'Kernfield: topoSet failed; keeping the mesh as is.';"#,
+        #"kf_kept=$(sed -n 's/.*cellSet kernfieldFluid now size \([0-9]*\).*/\1/p' log.topoSet.fluid | tail -n 1);"#,
+        #"if [ -n "$kf_kept" ] && [ "$kf_kept" -gt 0 ] && [ "$kf_kept" -lt "$kf_total" ]; then"#,
+        #"echo "Kernfield: removing $((kf_total - kf_kept)) cells not connected to the flow region ($kf_total -> $kf_kept).";"#,
+        #"subsetMesh -cellSet kernfieldFluid -noFunctionObjects || echo 'Kernfield: subsetMesh failed; keeping the mesh as is.';"#,
+        #"else echo "Kernfield: one connected flow region ($kf_total cells)."; fi;"#,
+        #"rm -f constant/polyMesh/sets/kernfieldFluid;"#,
+        #"fi;"#,
+        #"if command -v renumberMesh >/dev/null 2>&1; then renumberMesh -noFunctionObjects || echo 'Kernfield: renumberMesh failed; keeping the cell order.'; fi;"#,
+        #"true;"#,
+    ].joined(separator: " ")
+
     nonisolated static func logHeartbeatHint(at url: URL, tick: Int) -> String {
         let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
         let size = attrs?[.size] as? NSNumber
@@ -293,7 +343,8 @@ struct OpenFOAMMeshPipeline {
 
     static func compactFailureOutput(_ text: String, maxChars: Int = 4_000) -> String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.count > maxChars else { return trimmed }
-        return "…\n" + String(trimmed.suffix(maxChars))
+        let hint = CFDSymmetryBoundarySync.nonPlanarHint(in: trimmed).map { $0 + "\n" } ?? ""
+        guard trimmed.count > maxChars else { return hint + trimmed }
+        return hint + "…\n" + String(trimmed.suffix(maxChars))
     }
 }

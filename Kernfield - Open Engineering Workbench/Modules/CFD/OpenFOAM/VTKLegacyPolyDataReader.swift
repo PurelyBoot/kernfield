@@ -35,6 +35,35 @@ struct VTKPolyData: Equatable, Sendable {
     /// to keep them (`keepsPolygons`), e.g. to draw mesh cells with their edges.
     var polygons: [[UInt32]] = []
 
+    /// Several patch surfaces as one: points appended, connectivity
+    /// offset; only fields present on every part with matching sizes survive.
+    static func merged(_ parts: [VTKPolyData]) -> VTKPolyData {
+        guard var result = parts.first else {
+            return VTKPolyData(points: [], indices: [], pointScalars: [:], cellScalars: [:])
+        }
+        for part in parts.dropFirst() {
+            let offset = UInt32(result.points.count)
+            let cellOffset = result.indices.count / 3
+            result.points += part.points
+            result.indices += part.indices.map { $0 + offset }
+            result.polylines += part.polylines.map { $0.map { $0 + offset } }
+            result.polygons += part.polygons.map { $0.map { $0 + offset } }
+            result.pointScalars = result.pointScalars.reduce(into: [:]) { merged, field in
+                if let more = part.pointScalars[field.key], more.count == part.points.count,
+                   field.value.count == Int(offset) {
+                    merged[field.key] = field.value + more
+                }
+            }
+            result.cellScalars = result.cellScalars.reduce(into: [:]) { merged, field in
+                if let more = part.cellScalars[field.key], more.count == part.indices.count / 3,
+                   field.value.count == cellOffset {
+                    merged[field.key] = field.value + more
+                }
+            }
+        }
+        return result
+    }
+
     func meshData(
         preferredScalar: ResultsColorQuantity,
         inletVelocityForCp: Double? = nil

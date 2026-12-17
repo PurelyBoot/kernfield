@@ -114,6 +114,11 @@ A project is a directory `Name.kernfield` containing `project.json`,
   The current FEM solve still uses the STL projection of the selected face.
   External CFD still has one body wall patch; CAD-face-specific OpenFOAM
   patches and native proprietary CAD readers are not implemented yet.
+  New FEM cases defer voxelization until the Mesh step (`pendingVoxel` in the
+  case manifest). STEP-based external CFD cases retain a copy of the exact
+  master and chosen unit scale; the Mesh step re-tessellates that master at
+  a resolution derived from the background cell size before surfaceFeatures
+  and snappyHexMesh. The import-time STL remains the display/picking surface.
 - CFD, FEM and Topo-Opt drafts are stored per geometry.
 - An analysis records its module, case folder, geometry ID, SHA-256 source
   fingerprint, prepared inputs and solved inputs.
@@ -178,6 +183,66 @@ count half, disk is 30 % of free space within 20–100 GB. Settings can switch t
 manual values (clamped to the host). Solvers use all cores of the environment
 (`nproc`), so the environment size is the parallelism control.
 
+**Solver numerics and run control.** `CaseBuilder` writes a fast and a robust
+profile per case: `fvSolutionText(solver:robust:)` / `fvSchemesText(transient:robust:)`
+go to `system/fvSolution` / `fvSchemes`, the robust ones to
+`*.kernfield-robust`. Steady fast: SIMPLEC, U 0.8 / turbulence 0.7, no
+non-orthogonal corrector, `limited corrected 0.33`, `linearUpwind grad(U)`,
+`potentialFlow` + `Phi` solver; steady robust: plain SIMPLE p 0.2 / U 0.3,
+upwind. Transient robust: PIMPLE 3 outer / PISO 3 correctors, 2 non-orthogonal
+correctors. All profiles use `cellLimited` gradients and `maxIter` (p 200,
+others 50). Steady cases also get `system/kernfield-convergence` (window,
+minIterations, tolerance).
+
+`OpenFOAMSolverPipeline.remoteSolverCommand`: caps MPI ranks at one per 20,000
+cells (`log.checkMesh`); runs potentialFoam on fresh runs when fvSolution has
+`potentialFlow` (serial runs restore the shared `0/U` and drop `0/phi`);
+starts `forceConvergenceWatcher` on fresh runs of cases with
+`kernfield-convergence` — a VM-side loop in the folder the solver runs in
+(working copy included) that applies `forceConvergenceAwk` to
+`postProcessing/forceCoeffs1/*/forceCoeffs.dat`, sets `stopAt writeNow`,
+writes `log.kernfieldConvergence` and restores `stopAt endTime` afterwards;
+continued runs use `reuseDecompositionFragment` (`decomposePar -fields
+-latestTime` when `processor*` match the rank count and are newer than the
+mesh, else a full decomposition). `run` restarts a fresh run once after a NaN
+divergence via `prepareRobustRestart`: swaps in the robust files (consumed, so
+at most one retry), halves `maxCo`, removes time folders > 0, `processor*`,
+force and vortex-frame output, keeps `log.<solver>.diverged`.
+`OpenFOAMMeshPipeline` adds the `meshCleanup` step between snappyHexMesh and
+checkMesh (`meshCleanupCommand`: topoSet `regionToCell` at `locationInMesh` +
+`subsetMesh` when cells are not connected, then `renumberMesh`; best effort).
+Box-channel and Couette cases write their own fvSolution without these markers
+and are unaffected.
+
+Solution-adaptive refinement (`OpenFOAMMeshAdaptation`, OpenFOAM 13): the
+analyse step writes `mag(grad(U))` and the cell volumes (OF 13 names them `Vc`;
+renamed to `V`), the Mac computes the indicator |∇U|·∛V/U∞ into
+`kfRefineIndicator`. `remoteRefineCommand` then runs topoSet (`fieldToCell`
+minus the `patchDistanceToCell` wall band via `action delete`; OF 13 has no
+`subtract`), copies `system`, `constant/polyMesh` and the latest time to
+`kernfieldRefineSource/`, splits the set with `refineMesh -dict
+system/refineMeshDict.kernfieldRefine` (`hexRef8 true; set kfRefine;`: 2×2×2,
+2:1 balance, cellLevel/pointLevel written so snappy-style refinement can repeat;
+OF 13 has no `refineHexMesh`), empties the latest time and fills it with
+`mapFields kernfieldRefineSource -consistent -sourceTime latestTime` (maps into
+the controlDict start time, so `startFrom latestTime` is set for that call and
+the controlDict restored; `phi` is rebuilt by the solver), then checkMesh. On
+success older times, `processor*`, the source copy and files sized for the old
+mesh (`surfaceIndex`, `cellProc`, the set) go; on a failure after the copy the
+old mesh and time are put back. Checked in the Kernfield VM on an app case
+(559k cells with layers: two rounds, then 20 `foamRun` iterations) and on a
+forced mapFields failure (rollback byte-identical).
+
+CalculiX: `CalculiXInpWriter.solveElementType` writes C3D8I for voxel bricks
+while 3N + 9E equations stay below `directSolverEquationLimit(memoryGiB:)`
+(750,000 at 24 GiB, linear in VM memory, from
+`ComputeSettings.effectiveResources()`), and `staticStepKeyword` switches to
+`ITERATIVE SCALING` above it. `usesIncompatibleModes = false` keeps C3D8
+(reference-solver tests). The solve command exports
+`NUMBER_OF_CPUS` / `CCX_NPROCS_*` and, when `ldd ccx` shows PaStiX or MKL,
+rewrites plain `*STATIC` / `*FREQUENCY` to `SOLVER=PASTIX|PARDISO`. Tests:
+`SolverStabilityAndSpeedTests` (incl. a real C3D8I cantilever `.frd` fixture).
+
 `MockComputeBackend` supports tests and previews.
 
 ## Localization
@@ -218,7 +283,72 @@ toward Swift 6 concurrency checking.
 Completed means the run is traceable. It does not claim numerical convergence
 or engineering safety. Reference problems with stated tolerances are listed per module in
 [docs/VALIDATION.md](docs/VALIDATION.md); CFD and FEM cases also run end-to-end
-from Settings → Validation. Mesh-convergence studies are still open.
+from Settings → Validation.
+
+**Discretisation error (CFD mesh study).** `CFDRichardsonExtrapolation`
+(`CFDStudy.swift`) evaluates three meshes after Celik et al. (2008) / Roache:
+convergence type from ε21/ε32 (monotone, oscillatory, divergent), observed
+order p (fixed-point iteration for unequal ratios r21 ≠ r32), p limited to the
+formal order 2, extrapolated value f(h → 0), GCI of the fine and medium mesh
+and the asymptotic-range ratio GCI32 / (r21^p · GCI21). `CFDMeshStudyEvaluation`
+applies it to Cd and Cl with ratios from the nominal cell sizes or from the
+cell counts, h = (1/N)^(1/3). `CFDMeshIndependence` (the verdict in every
+mode and in the report) is built on the same numbers. Expert mode adds the
+refinement-ratio choice (1.3, √2, 2) and `CFDRichardsonPanel`; a finished mesh
+study also writes `richardson-cellSize.csv` / `richardson-cellCount.csv`.
+
+**Half model (external flow).** `CFDAnalysisSettings.usesSymmetryPlane`
+(advanced/expert, Cartesian background mesh only) keeps the +span half of the
+wind tunnel, cut at the body's mid-plane (`CFDSymmetryPlane.halfDomain`, applied
+in `WorkbenchModel.currentComputationalDomain`). `SimulationSettings.symmetryPatch`
+makes `CaseBuilder` write that face as `symmetryPlane` in blockMeshDict and every
+field (it overrides a stored side boundary) and write half the reference area,
+so forceCoeffs reports full-body Cd/Cl. The case files decide afterwards:
+`CFDSymmetryPlane.patch(ofCaseAt:)` reads blockMeshDict, `ForceCoeffsReader`
+rescales with it and absolute forces use the full area; the midplane cut is
+moved just inside the fluid. snappyHexMesh trims the body at the plane
+(`multiRegionFeatureSnap` keeps the cut edge). `CFDSymmetryAssessment` warns when
+the imported surface is not mirror-symmetric (area, mean distance and
+centroids of both halves, triangles split at the plane; tolerance 2 %).
+Surface, streamline and vortex views then show the solved half.
+
+**Symmetry faces (external flow and box channel).** Besides the half-model
+mid-plane, every side face of the wind tunnel (not inlet, outlet or a ground
+wall) can be set to `CFDSideBoundaryKind.symmetry` under "Side boundaries and
+symmetry planes"; the box channel has `CFDBoxBoundaryKind.symmetry`.
+`CFDAnalysisSettings.symmetryPatchNames` lists them; `CaseBuilder.isSymmetry`
+writes `symmetryPlane` into the blockMeshDict (Cartesian, and `symmetry:`
+patches of graded layouts) and into every field in `0/`. Only the half model
+halves Aref; it is marked by a `// Kernfield half model: symmetry plane …`
+comment in the blockMeshDict, so far-field symmetry faces do not change the
+force normalisation. Before a case is written, `CFDPatchPlanarity` (Newell
+normal, largest point distance, arc points included) rejects a curved face
+(code 12); the GUI shows the result per face. After meshing,
+`CFDSymmetryBoundarySync` checks `constant/polyMesh/boundary` and the ASCII
+fields in `0/` and sets wrong entries back to `symmetryPlane` (binary fields
+are skipped); OpenFOAM's "is not planar" error gets a hint in the failure
+output. The 3D preview draws symmetry faces as indigo planes.
+
+**Rotating body or parts (external flow).** `CFDAnalysisSettings.rotatingParts`
+(`CFDRotatingParts.swift`, editor `CFDRotatingPartsEditor` under Boundary
+conditions, advanced/expert): the tunnel stays still, the body (`wholeBody`,
+patch `vehicle`) or parts of it (`cylinder`: body triangles whose centroid lies
+in a cylinder around the axis) turn with ω × r (`rotatingWallVelocity`, origin
+in metres, ω ramped with a from-rest start). `CaseBuilder` stores the resolved
+parts as `kernfield-rotation.json` and, for cylinder parts, splits the body STL
+into solids `vehicle` / `rotorN` (`CFDRotationCaseRecord.splitBodySTL`, redone
+after every STEP re-tessellation); snappyHexMesh names the regions `vehicle` and
+`vehicle_rotorN`. Every boundaryField, forceCoeffs and the layer spec then use
+the key `"vehicle.*"`; U adds exact `rotatingWallVelocity` entries, which win
+over the regex. One `forces` object per part (`shaftTorque_<patch>`, CofR on
+its axis) gives the torque about the axis and the drive power P = −M·ω
+(`CFDShaftTorqueResult`, steady: last value, transient: second-half mean),
+shown with the forces. The surface view merges the rotor patches into the
+body (`VTKPolyData.merged`). Exact for surfaces of revolution;
+`CFDRotationAssessment` warns when a part's normals have a component along
+ω × r (blades, spokes, wrong axis). Not combined with the symmetry plane or
+angle-of-attack studies; bladed rotors would need MRF or a moving mesh. Near-wall
+masks of mesh adaptation and vortex frames still use `vehicle` only.
 
 ## AI assistant access (read-only)
 

@@ -61,7 +61,7 @@ extension WorkbenchModel {
         guard await stageCaseForCompute(moduleID: "cfd.openfoam") else { return }
         isComputeBusy = true
         computeProgress = 0.2
-        computeDetail = L("Refining \(plan.markedCells) cells (refineHexMesh)…")
+        computeDetail = L("Refining \(plan.markedCells) cells (refineMesh)…")
         defer { isComputeBusy = false; computeProgress = 0 }
         let wall = OpenFOAMMeshAdaptation.wallDistance(cellSizeMillimetres: cfdSettings.cellSizeMillimetres)
         do {

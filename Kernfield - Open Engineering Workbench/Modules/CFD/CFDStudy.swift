@@ -113,9 +113,17 @@ struct CFDStudy: Codable, Equatable, Sendable {
 
     static let meshRefinementRatio = 2.0.squareRoot()
 
-    /// Fine is the current cell size; medium and coarse are √2 and 2 × larger.
-    static func meshIndependence(baseCellSizeMillimetres base: Double, name: String) -> CFDStudy {
-        let levels = [(L("Coarse"), 2.0), (L("Medium"), meshRefinementRatio), (L("Fine"), 1.0)]
+    /// Refinement ratios offered in expert mode. Roache asks for r ≥ 1.3 so
+    /// the mesh-to-mesh change stands out against iteration noise.
+    static let expertRefinementRatios: [Double] = [1.3, meshRefinementRatio, 2]
+
+    /// Fine is the current cell size; medium and coarse are r and r² × larger
+    /// (√2 and 2 by default).
+    static func meshIndependence(
+        baseCellSizeMillimetres base: Double, name: String, ratio: Double = meshRefinementRatio
+    ) -> CFDStudy {
+        let r = max(ratio, 1.1)
+        let levels = [(L("Coarse"), r * r), (L("Medium"), r), (L("Fine"), 1.0)]
         let jobs = levels.map { title, factor in
             CFDStudyJob(
                 label: "\(title) · \(format(base * factor)) mm",
@@ -155,36 +163,162 @@ struct CFDStudy: Codable, Equatable, Sendable {
     }
 }
 
-/// Grid convergence after Roache: observed order, Richardson extrapolation and
-/// the grid convergence index (GCI, safety factor 1.25) of the fine mesh.
-struct CFDMeshIndependence: Equatable, Sendable {
+/// Richardson extrapolation of one quantity from three systematically refined
+/// meshes, after Celik et al. (2008, ASME V&V procedure) and Roache's GCI.
+///
+/// Index 1 is the fine, 3 the coarse mesh; `r21 = h2/h1`, `r32 = h3/h2` are the
+/// refinement ratios of a representative cell size h. They may differ, the
+/// observed order p then follows from a fixed-point iteration. The result is
+/// the estimate of the mesh-independent value (h → 0) and the numerical
+/// uncertainty band of the fine-mesh value. It removes discretisation error
+/// only; model error (turbulence model, domain size) remains.
+struct CFDRichardsonExtrapolation: Equatable, Sendable {
+    enum Convergence: Equatable, Sendable {
+        /// 0 < ε21/ε32 < 1: the changes shrink with the same sign.
+        case monotone
+        /// ε21/ε32 < 0: the value overshoots; Richardson does not apply.
+        case oscillatory
+        /// ε21/ε32 ≥ 1: the change grows with refinement.
+        case divergent
+        /// Both changes are at round-off level: nothing left to extrapolate.
+        case converged
+
+        var title: String {
+            switch self {
+            case .monotone: return L("Monotone")
+            case .oscillatory: return L("Oscillatory")
+            case .divergent: return L("Divergent")
+            case .converged: return L("Converged")
+            }
+        }
+    }
+
     var coarse: Double
     var medium: Double
     var fine: Double
-    var ratio: Double
+    var ratio21: Double
+    var ratio32: Double
+    /// Order of the discretisation (second-order schemes in Kernfield cases).
+    var formalOrder: Double = 2
+    /// Roache's safety factor for three-grid studies.
+    static let safetyFactor = 1.25
+
+    init(coarse: Double, medium: Double, fine: Double, ratio21: Double, ratio32: Double, formalOrder: Double = 2) {
+        self.coarse = coarse
+        self.medium = medium
+        self.fine = fine
+        self.ratio21 = ratio21
+        self.ratio32 = ratio32
+        self.formalOrder = formalOrder
+    }
+
+    var epsilon21: Double { medium - fine }
+    var epsilon32: Double { coarse - medium }
+
+    private var scale: Double { max(abs(fine), abs(medium), abs(coarse), 1e-12) }
+
+    var convergence: Convergence {
+        if abs(epsilon21) <= 1e-12 * scale && abs(epsilon32) <= 1e-12 * scale { return .converged }
+        guard epsilon32 != 0 else { return .divergent }
+        let ratio = epsilon21 / epsilon32
+        if ratio < 0 { return .oscillatory }
+        return ratio < 1 ? .monotone : .divergent
+    }
+
+    var ratiosAreValid: Bool {
+        ratio21.isFinite && ratio32.isFinite && ratio21 > 1.0001 && ratio32 > 1.0001
+    }
+
+    /// Observed (apparent) order of accuracy; nil unless convergence is monotone.
+    var observedOrder: Double? {
+        guard convergence == .monotone, ratiosAreValid else { return nil }
+        let quotient = abs(epsilon32 / epsilon21)
+        let s: Double = epsilon32 / epsilon21 > 0 ? 1 : -1
+        var p = log(quotient) / log(ratio21)
+        // Unequal ratios: p = |ln|ε32/ε21| + q(p)| / ln r21 with
+        // q(p) = ln((r21^p − s) / (r32^p − s)); converges in a few steps.
+        if abs(ratio21 - ratio32) > 1e-9 {
+            for _ in 0..<100 {
+                let q = log((pow(ratio21, p) - s) / (pow(ratio32, p) - s))
+                let next = abs(log(quotient) + q) / log(ratio21)
+                guard next.isFinite else { return nil }
+                if abs(next - p) < 1e-12 { p = next; break }
+                p = next
+            }
+        }
+        return p.isFinite && p > 0 ? p : nil
+    }
+
+    /// The observed order, limited to the formal order. An apparent order
+    /// above it is an artefact of the coarse mesh; the lower order gives the
+    /// larger (conservative) correction and uncertainty.
+    var order: Double? { observedOrder.map { min($0, formalOrder) } }
+    var orderIsLimited: Bool { (observedOrder ?? 0) > formalOrder }
+
+    /// Estimate of the mesh-independent value (h → 0).
+    var extrapolated: Double? {
+        order.map { p in
+            let rp = pow(ratio21, p)
+            return (rp * fine - medium) / (rp - 1)
+        }
+    }
 
     /// |fine − medium| / |fine|.
-    var relativeChange: Double { abs(fine - medium) / max(abs(fine), 1e-12) }
+    var approximateRelativeError: Double { abs(epsilon21) / max(abs(fine), 1e-12) }
+
+    /// |extrapolated − fine| / |extrapolated|.
+    var extrapolatedRelativeError: Double? {
+        extrapolated.map { abs($0 - fine) / max(abs($0), 1e-12) }
+    }
+
+    /// The value is so close to zero (e.g. Cl of a symmetric body) that
+    /// relative errors carry no meaning.
+    var isNearZero: Bool { scale < 1e-4 }
+
+    /// Grid convergence index of the fine mesh: relative uncertainty band.
+    var gciFine: Double? {
+        guard !isNearZero, let p = order else { return nil }
+        return Self.safetyFactor * approximateRelativeError / (pow(ratio21, p) - 1)
+    }
+
+    var gciMedium: Double? {
+        guard !isNearZero, let p = order else { return nil }
+        return Self.safetyFactor * (abs(epsilon32) / max(abs(medium), 1e-12)) / (pow(ratio32, p) - 1)
+    }
+
+    /// GCI32 / (r21^p · GCI21): close to 1 when the meshes are in the
+    /// asymptotic range, where Richardson extrapolation is valid.
+    var asymptoticRatio: Double? {
+        guard let p = order, let fineGCI = gciFine, let mediumGCI = gciMedium, fineGCI > 0 else { return nil }
+        return mediumGCI / (pow(ratio21, p) * fineGCI)
+    }
+
+    var isInAsymptoticRange: Bool {
+        asymptoticRatio.map { abs($0 - 1) <= 0.15 } ?? false
+    }
+}
+
+/// Grid convergence after Roache: observed order, Richardson extrapolation and
+/// the grid convergence index (GCI, safety factor 1.25) of the fine mesh, for Cd.
+struct CFDMeshIndependence: Equatable, Sendable {
+    var richardson: CFDRichardsonExtrapolation
+
+    var coarse: Double { richardson.coarse }
+    var medium: Double { richardson.medium }
+    var fine: Double { richardson.fine }
+
+    /// |fine − medium| / |fine|.
+    var relativeChange: Double { richardson.approximateRelativeError }
 
     /// Monotone convergence: the change shrinks from coarse→medium to medium→fine.
-    var isMonotone: Bool {
-        let e32 = medium - coarse, e21 = fine - medium
-        return e32 != 0 && e21 / e32 > 0 && abs(e21) < abs(e32)
-    }
+    var isMonotone: Bool { richardson.convergence == .monotone }
 
-    var observedOrder: Double? {
-        guard isMonotone else { return nil }
-        return log(abs((coarse - medium) / (medium - fine))) / log(ratio)
-    }
+    var observedOrder: Double? { richardson.observedOrder }
 
-    var extrapolated: Double? {
-        observedOrder.map { fine + (fine - medium) / (pow(ratio, $0) - 1) }
-    }
+    var extrapolated: Double? { richardson.extrapolated }
 
     /// Relative uncertainty band of the fine-mesh value.
-    var gci: Double? {
-        observedOrder.map { 1.25 * relativeChange / (pow(ratio, $0) - 1) }
-    }
+    var gci: Double? { richardson.gciFine }
 
     var isIndependent: Bool { relativeChange < 0.02 && (gci ?? 1) < 0.05 }
 
@@ -201,18 +335,102 @@ struct CFDMeshIndependence: Equatable, Sendable {
     }
 
     init(coarse: Double, medium: Double, fine: Double, ratio: Double = CFDStudy.meshRefinementRatio) {
-        self.coarse = coarse
-        self.medium = medium
-        self.fine = fine
-        self.ratio = ratio
+        richardson = CFDRichardsonExtrapolation(coarse: coarse, medium: medium, fine: fine, ratio21: ratio, ratio32: ratio)
+    }
+
+    init(richardson: CFDRichardsonExtrapolation) {
+        self.richardson = richardson
     }
 
     /// From a finished mesh study (jobs in coarse, medium, fine order).
     init?(study: CFDStudy) {
+        guard let estimate = CFDMeshStudyEvaluation(study: study, ratioSource: .cellSize)?.cd else { return nil }
+        self.init(richardson: estimate)
+    }
+}
+
+/// Where the refinement ratios of a mesh study come from.
+enum CFDRefinementRatioSource: String, CaseIterable, Identifiable, Sendable {
+    /// Background cell sizes of the three runs (the nominal √2 steps).
+    case cellSize
+    /// Representative cell size h = (V/N)^(1/3) from the cell counts, which
+    /// also captures snappyHexMesh's surface refinement and prism layers.
+    case cellCount
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .cellSize: return L("Cell size (nominal)")
+        case .cellCount: return L("Cell count (effective)")
+        }
+    }
+}
+
+/// Richardson extrapolation of Cd and Cl from a finished mesh study.
+struct CFDMeshStudyEvaluation: Equatable, Sendable {
+    var cd: CFDRichardsonExtrapolation
+    var cl: CFDRichardsonExtrapolation?
+    var ratioSource: CFDRefinementRatioSource
+    var ratio21: Double
+    var ratio32: Double
+
+    /// nil unless the study has three finished meshes with distinct sizes.
+    init?(study: CFDStudy, ratioSource: CFDRefinementRatioSource) {
         guard study.kind == .meshIndependence else { return nil }
-        let values = study.jobs.compactMap { $0.status == .done ? $0.cd : nil }
-        guard values.count == 3 else { return nil }
-        self.init(coarse: values[0], medium: values[1], fine: values[2])
+        let done = study.jobs.filter { $0.status == .done && $0.cd != nil }
+        guard done.count == 3 else { return nil }
+        // Coarse → fine by size (largest cell first) or by count (fewest cells first).
+        let ordered: [CFDStudyJob]
+        let sizes: [Double]
+        switch ratioSource {
+        case .cellSize:
+            ordered = done.sorted { ($0.cellSizeMillimetres ?? $0.value) > ($1.cellSizeMillimetres ?? $1.value) }
+            sizes = ordered.map { $0.cellSizeMillimetres ?? $0.value }
+        case .cellCount:
+            guard done.allSatisfy({ ($0.cells ?? 0) > 0 }) else { return nil }
+            ordered = done.sorted { ($0.cells ?? 0) < ($1.cells ?? 0) }
+            // Same domain volume in all three runs, so V cancels in the ratios.
+            sizes = ordered.map { pow(1 / Double($0.cells ?? 1), 1.0 / 3.0) }
+        }
+        guard sizes.allSatisfy({ $0 > 0 && $0.isFinite }) else { return nil }
+        let r21 = sizes[1] / sizes[2], r32 = sizes[0] / sizes[1]
+        guard r21 > 1.0001, r32 > 1.0001 else { return nil }
+        func estimate(_ value: (CFDStudyJob) -> Double?) -> CFDRichardsonExtrapolation? {
+            guard let c = value(ordered[0]), let m = value(ordered[1]), let f = value(ordered[2]) else { return nil }
+            return CFDRichardsonExtrapolation(coarse: c, medium: m, fine: f, ratio21: r21, ratio32: r32)
+        }
+        guard let cd = estimate({ $0.cd }) else { return nil }
+        self.cd = cd
+        self.cl = estimate { $0.cl }
+        self.ratioSource = ratioSource
+        self.ratio21 = r21
+        self.ratio32 = r32
+    }
+
+    /// "0.3012 ± 1.2 %" or the fine value with a reason why it cannot be extrapolated.
+    static func summary(_ estimate: CFDRichardsonExtrapolation, name: String) -> String {
+        guard let value = estimate.extrapolated else {
+            return L("\(name): no extrapolation (\(estimate.convergence.title.lowercased()) convergence); fine mesh \(String(format: "%.4f", estimate.fine)).")
+        }
+        guard let gci = estimate.gciFine else {
+            return L("\(name) ≈ \(String(format: "%.4f", value)) (h → 0)")
+        }
+        return L("\(name) ≈ \(String(format: "%.4f", value)) (h → 0) · fine mesh \(String(format: "%.4f", estimate.fine)) ± \(String(format: "%.1f %%", gci * 100))")
+    }
+
+    var csv: String {
+        var lines = ["quantity,coarse,medium,fine,r21,r32,convergence,observed_order,order_used,extrapolated,gci_fine,asymptotic_ratio"]
+        func number(_ value: Double?) -> String { value.map { String(format: "%.6g", $0) } ?? "" }
+        for (name, estimate) in [("cd", cd), ("cl", cl)] {
+            guard let estimate else { continue }
+            lines.append([
+                name, number(estimate.coarse), number(estimate.medium), number(estimate.fine),
+                number(estimate.ratio21), number(estimate.ratio32), "\(estimate.convergence)",
+                number(estimate.observedOrder), number(estimate.order), number(estimate.extrapolated),
+                number(estimate.gciFine), number(estimate.asymptoticRatio),
+            ].joined(separator: ","))
+        }
+        return lines.joined(separator: "\n") + "\n"
     }
 }
 
@@ -221,6 +439,12 @@ struct CFDMeshIndependence: Equatable, Sendable {
 enum CFDStudyGeometry {
     static func rotateCaseSTL(caseURL: URL, angleOfAttackDegrees: Double, flowDirection: CFDFlowDirection) throws {
         guard angleOfAttackDegrees != 0 else { return }
+        // Pitching would move rotating parts off their axes (and drop the STL regions).
+        if CFDRotationCaseRecord.load(caseURL: caseURL)?.entries.isEmpty == false {
+            throw NSError(domain: "CFDStudy", code: 1, userInfo: [
+                NSLocalizedDescriptionKey: L("Angle-of-attack studies do not support rotating parts. Pitch the geometry in CAD or remove the rotating parts.")
+            ])
+        }
         let folder = caseURL.appendingPathComponent("constant/triSurface", isDirectory: true)
         let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension.lowercased() == "stl" }

@@ -229,10 +229,11 @@ enum CFDGroundMode: String, CaseIterable, Identifiable, Codable, Sendable {
 }
 
 enum CFDSideBoundaryKind: String, CaseIterable, Codable, Sendable {
-    case slip, open, fixedWall, movingWall
+    case slip, open, fixedWall, movingWall, symmetry
 
     var title: String {
         switch self {
+        case .symmetry: return L("Symmetry plane")
         case .slip: return L("Slip / symmetry-style")
         case .open: return L("Open / ambient")
         case .fixedWall: return L("Fixed wall")
@@ -325,6 +326,28 @@ struct CFDAnalysisSettings: Equatable, Codable, Sendable {
     /// Weighted combination of compatible force-coefficient evaluations.
     /// Display only: raw results and the case are never changed by it.
     var evaluationBlend = CFDEvaluationBlendSettings()
+    /// Half model: cut the wind tunnel at the body's mid-plane and solve the
+    /// +span half with a symmetry plane (see `CFDSymmetryPlane`).
+    var usesSymmetryPlane = false
+    /// Rotating body or body parts (rotor shaft, wheels) in the still tunnel.
+    var rotatingParts: [CFDRotatingPart] = []
+
+    /// The symmetry plane only exists for the wind-tunnel case.
+    var appliesSymmetryPlane: Bool { usesSymmetryPlane && caseKind == .externalFlow }
+
+    /// Domain faces solved as OpenFOAM `symmetryPlane`: the half-model
+    /// mid-plane plus every side face set to `.symmetry`. Inlet, outlet and a
+    /// ground wall never are, whatever is stored for them.
+    var symmetryPatchNames: [String] {
+        guard caseKind == .externalFlow else { return [] }
+        let frame = CFDFlowFrame(flowDirection: flowDirection)
+        var excluded: Set<String> = [frame.inletPatch, frame.outletPatch]
+        if groundMode != .freeFlow { excluded.insert("zmin") }
+        let half = appliesSymmetryPlane ? CFDSymmetryPlane.patchName(flowDirection: flowDirection) : nil
+        return ["xmin", "xmax", "ymin", "ymax", "zmin", "zmax"].filter { name in
+            !excluded.contains(name) && (name == half || sideBoundaries[name]?.kind == .symmetry)
+        }
+    }
 
     var reynoldsNumber: Double {
         guard dynamicViscosity > 0 else { return 0 }
@@ -401,6 +424,7 @@ struct CFDAnalysisSettings: Equatable, Codable, Sendable {
         case referenceAreaMode, customReferenceAreaSquareMetres
         case flowStartMode, animationFrameCount
         case meshTopology, evaluationBlend
+        case usesSymmetryPlane, rotatingParts
     }
 
     init(
@@ -482,6 +506,8 @@ struct CFDAnalysisSettings: Equatable, Codable, Sendable {
         animationFrameCount = try c.decodeIfPresent(Int.self, forKey: .animationFrameCount) ?? 60
         meshTopology = (try? c.decodeIfPresent(CFDMeshTopology.self, forKey: .meshTopology)) ?? .cartesian
         evaluationBlend = (try? c.decodeIfPresent(CFDEvaluationBlendSettings.self, forKey: .evaluationBlend)) ?? CFDEvaluationBlendSettings()
+        usesSymmetryPlane = try c.decodeIfPresent(Bool.self, forKey: .usesSymmetryPlane) ?? false
+        rotatingParts = (try? c.decodeIfPresent([CFDRotatingPart].self, forKey: .rotatingParts)) ?? []
     }
 
     func encode(to encoder: Encoder) throws {
@@ -515,6 +541,8 @@ struct CFDAnalysisSettings: Equatable, Codable, Sendable {
         try c.encode(animationFrameCount, forKey: .animationFrameCount)
         try c.encode(meshTopology, forKey: .meshTopology)
         try c.encode(evaluationBlend, forKey: .evaluationBlend)
+        try c.encode(usesSymmetryPlane, forKey: .usesSymmetryPlane)
+        try c.encode(rotatingParts, forKey: .rotatingParts)
     }
 
     /// Top-level setting names that differ (for messages, not for logic).

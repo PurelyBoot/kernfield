@@ -8,7 +8,16 @@
 import Foundation
 import simd
 
+struct CFDSTEPSource: Codable, Sendable {
+    var workSTLName: String
+    var solverSTLName: String
+    var unitScale: Double
+    var targetSurfaceSizeMillimetres: Double
+}
+
 final class CaseBuilder {
+    static let stepSourceFileName = "kernfield-step-source.json"
+    static let stepMasterFileName = "kernfield-master.step"
 
     func createCase(
         caseName: String,
@@ -47,6 +56,24 @@ final class CaseBuilder {
             throw NSError(domain: "CaseBuilder", code: 3, userInfo: [
                 NSLocalizedDescriptionKey: L("Moving-wall velocities must be finite numbers.")
             ])
+        }
+        if let message = CFDRotatingPart.validationMessage(for: settings.rotatingParts) {
+            throw NSError(domain: "CaseBuilder", code: 10, userInfo: [NSLocalizedDescriptionKey: message])
+        }
+        if settings.symmetryPatch != nil, !settings.rotatingParts.isEmpty {
+            throw NSError(domain: "CaseBuilder", code: 11, userInfo: [
+                NSLocalizedDescriptionKey: L("Rotating parts make the flow asymmetric. Use the full domain instead of the symmetry plane.")
+            ])
+        }
+        if settings.symmetryPatch != nil, settings.meshTopology != .cartesian {
+            throw NSError(domain: "CaseBuilder", code: 8, userInfo: [
+                NSLocalizedDescriptionKey: L("The symmetry plane needs the Cartesian background mesh. Switch the mesh topology to Cartesian or use the full domain.")
+            ])
+        }
+        if let domain, let boundingBox {
+            for message in symmetryPlanarityErrors(settings: settings, domain: domain, body: boundingBox) {
+                throw NSError(domain: "CaseBuilder", code: 12, userInfo: [NSLocalizedDescriptionKey: message])
+            }
         }
         if settings.meshTopology != .cartesian {
             guard let domain, let boundingBox else {
@@ -91,7 +118,33 @@ final class CaseBuilder {
             sourceURL: sourceSTL,
             destinationFolder: triSurfaceFolder
         )
+        if let masterSTEPPath,
+           let catalog = try? STEPFaceCatalog.load(forSTL: sourceSTL),
+           let scale = catalog.unitScale,
+           scale.isFinite, scale > 0 {
+            let master = URL(fileURLWithPath: masterSTEPPath)
+            if fileManager.fileExists(atPath: master.path) {
+                try fileManager.copyItem(at: master, to: caseURL.appendingPathComponent(Self.stepMasterFileName))
+                let source = CFDSTEPSource(workSTLName: sourceSTL.lastPathComponent,
+                                           solverSTLName: convertedSTL.lastPathComponent, unitScale: scale,
+                                           targetSurfaceSizeMillimetres: max(0.5, settings.cellSize / 4))
+                try JSONEncoder().encode(source).write(
+                    to: caseURL.appendingPathComponent(Self.stepSourceFileName), options: .atomic
+                )
+            }
+        }
         try checkAndRepairBodySTL(convertedSTL, caseURL: caseURL, masterSTEP: masterSTEPPath.map(URL.init(fileURLWithPath:)))
+
+        // Rotating parts: origins follow the body box the case is written
+        // with; the body STL is split into regions once here and again after
+        // every STEP re-tessellation (`prepareSTEPGeometryForMesh`).
+        var boundingBox = boundingBox
+        if !settings.rotatingParts.isEmpty {
+            if boundingBox == nil { boundingBox = try? STLAnalyzer().analyzeSTL(at: convertedSTL.path) }
+            let record = CFDRotationCaseRecord(parts: settings.rotatingParts, body: boundingBox)
+            try record.save(caseURL: caseURL)
+            try record.splitBodySTL(at: convertedSTL)
+        }
 
         // A body standing exactly on the ground shares its bottom face with the
         // domain floor; snappyHexMesh then builds sliver cells there and the
@@ -146,7 +199,7 @@ final class CaseBuilder {
     ///    the internal faces where bodies touch or overlap.
     /// 2. Remaining holes at open edges are closed (fan per boundary loop).
     /// 3. Zero-thickness sheets are removed.
-    private func checkAndRepairBodySTL(_ stlURL: URL, caseURL: URL, masterSTEP: URL? = nil) throws {
+    func checkAndRepairBodySTL(_ stlURL: URL, caseURL: URL, masterSTEP: URL? = nil) throws {
         var triangles = try STLIntegrity.readASCII(stlURL)
         guard !triangles.isEmpty else { return }
         let name = stlURL.deletingPathExtension().lastPathComponent
@@ -192,6 +245,37 @@ final class CaseBuilder {
             atomically: true,
             encoding: .utf8
         )
+    }
+
+    /// The imported STL is only a display and selection projection. Regenerate
+    /// the actual snappy surface from the exact STEP master at the Mesh step.
+    func prepareSTEPGeometryForMesh(casePath: String) throws -> Bool {
+        let caseURL = URL(fileURLWithPath: casePath)
+        let descriptorURL = caseURL.appendingPathComponent(Self.stepSourceFileName)
+        guard FileManager.default.fileExists(atPath: descriptorURL.path) else { return false }
+        let source = try JSONDecoder().decode(CFDSTEPSource.self, from: Data(contentsOf: descriptorURL))
+        let master = caseURL.appendingPathComponent(Self.stepMasterFileName)
+        guard FileManager.default.fileExists(atPath: master.path) else { throw CocoaError(.fileReadNoSuchFile) }
+        let staging = FileManager.default.temporaryDirectory.appendingPathComponent("kernfield-cfd-step-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: staging) }
+        let tessellated = staging.appendingPathComponent(source.workSTLName)
+        var options = STEPTessellationOptions.medium
+        options.unitScale = source.unitScale
+        options.characteristicLengthMaxMillimetres = source.targetSurfaceSizeMillimetres
+        try GmshSTEPConverter.tessellatePreferringLocal(masterURL: master, outputSTL: tessellated, options: options)
+        let converted = try STLConverter().writeOpenFOAMCompatibleASCIISTL(
+            sourceURL: tessellated,
+            destinationFolder: caseURL.appendingPathComponent("constant/triSurface")
+        )
+        guard converted.lastPathComponent == source.solverSTLName else {
+            throw NSError(domain: "Kernfield.CFDSTEPSource", code: 1, userInfo: [
+                NSLocalizedDescriptionKey: "STEP solver surface name changed during tessellation."
+            ])
+        }
+        try checkAndRepairBodySTL(converted, caseURL: caseURL, masterSTEP: master)
+        try CFDRotationCaseRecord.load(caseURL: caseURL)?.splitBodySTL(at: converted)
+        return true
     }
 
     /// Fused, re-tessellated STEP in the units of the work mesh, at a similar
@@ -394,6 +478,26 @@ final class CaseBuilder {
             encoding: .utf8
         )
 
+        // Fallback profile the solver pipeline swaps in once after a divergence.
+        let systemFolder = fvSolution.deletingLastPathComponent()
+        try Self.fvSolutionText(solver: settings.solver, robust: true).write(
+            to: systemFolder.appendingPathComponent(Self.robustFvSolutionFileName),
+            atomically: true,
+            encoding: .utf8
+        )
+        try Self.fvSchemesText(transient: settings.solver.isTransient, robust: true).write(
+            to: systemFolder.appendingPathComponent(Self.robustFvSchemesFileName),
+            atomically: true,
+            encoding: .utf8
+        )
+        if settings.solver == .simpleFoam {
+            try Self.forceConvergenceText().write(
+                to: systemFolder.appendingPathComponent(Self.forceConvergenceFileName),
+                atomically: true,
+                encoding: .utf8
+            )
+        }
+
         try surfaceFeaturesDictText(
             stlFileName: stlFileName
         ).write(
@@ -459,7 +563,9 @@ final class CaseBuilder {
         for settings: SimulationSettings,
         boundingBox: STLBoundingBox?
     ) -> String {
-        let referenceArea = settings.referenceArea(using: boundingBox)
+        // A half model carries half the surface: with half the area the
+        // coefficients are those of the full body.
+        let referenceArea = settings.referenceArea(using: boundingBox) * (settings.symmetryPatch == nil ? 1 : 0.5)
         let forceDirections = forceCoefficientDirections(
             for: settings,
             boundingBox: boundingBox
@@ -506,7 +612,7 @@ final class CaseBuilder {
                 writeControl    timeStep;
                 writeInterval   1;
 
-                patches         (vehicle);
+                patches         (\(bodyKey(settings)));
 
                 rho             rhoInf;
                 rhoInf          \(OpenFOAMNumberFormatting.formatOpenFOAMNumber(settings.fluidDensity));
@@ -520,6 +626,7 @@ final class CaseBuilder {
                 pitchAxis       \(forceDirections.pitchAxis);
                 CofR            (0 0 0);
             }
+        \(shaftTorqueFunctionsText(for: settings, boundingBox: boundingBox))
         \(vortexFrameFunctionsText(for: settings))
         }
         """
@@ -865,9 +972,18 @@ final class CaseBuilder {
         return allPatches.filter { !excluded.contains($0) }
     }
 
+    /// Domain faces written as `symmetryPlane`: the half-model mid-plane
+    /// (`SimulationSettings.symmetryPatch`, which overrides the side-boundary
+    /// setting stored for that face) and side faces set to `.symmetry`.
+    func isSymmetry(_ patch: String, settings: SimulationSettings) -> Bool {
+        (patch == settings.symmetryPatch || settings.sideBoundaries[patch]?.kind == .symmetry)
+            && sidePatchNames(for: settings).contains(patch)
+            && patch != groundPatchName(for: settings)
+    }
+
     private func isDomainWall(_ patch: String, settings: SimulationSettings) -> Bool {
         if patch == groundPatchName(for: settings) { return true }
-        guard sidePatchNames(for: settings).contains(patch) else { return false }
+        guard sidePatchNames(for: settings).contains(patch), !isSymmetry(patch, settings: settings) else { return false }
         let kind = settings.sideBoundaries[patch]?.kind
         return kind == .fixedWall || kind == .movingWall
     }
@@ -875,7 +991,76 @@ final class CaseBuilder {
     private func isOpenSide(_ patch: String, settings: SimulationSettings) -> Bool {
         sidePatchNames(for: settings).contains(patch)
             && patch != groundPatchName(for: settings)
+            && !isSymmetry(patch, settings: settings)
             && settings.sideBoundaries[patch]?.kind == .open
+    }
+
+    /// Key of the body wall in every boundaryField. With rotating parts the
+    /// body is split into `vehicle` and `vehicle_rotorN`; the regex covers
+    /// all of them, and U adds exact entries for the rotors, which win.
+    private func bodyKey(_ settings: SimulationSettings) -> String {
+        CFDRotatingPart.patchNames(for: settings.rotatingParts).contains { $0 != "vehicle" } ? "\"vehicle.*\"" : "vehicle"
+    }
+
+    /// U entries of the body: no-slip, and `rotatingWallVelocity` (ω × r,
+    /// origin in metres) for every rotating part; ω ramps up with the inlet
+    /// when a transient run starts from rest.
+    private func rotatingWallEntries(for settings: SimulationSettings, boundingBox: STLBoundingBox?, ramp: Bool) -> String {
+        func number(_ value: Double) -> String { OpenFOAMNumberFormatting.formatOpenFOAMNumber(value) }
+        let record = CFDRotationCaseRecord(parts: settings.rotatingParts, body: boundingBox)
+        var text = ""
+        if !record.entries.contains(where: { $0.patch == "vehicle" }) {
+            text += """
+
+            \(bodyKey(settings))
+            {
+                type            noSlip;
+            }
+        """
+        }
+        for entry in record.entries {
+            let origin = entry.origin / 1000
+            let axis = entry.part.axisVector
+            let omega = ramp
+                ? "table ((0 0) (\(number(settings.startRampSeconds)) \(number(entry.part.omega))))"
+                : number(entry.part.omega)
+            text += """
+
+            \(entry.patch)
+            {
+                // \(entry.part.name): \(number(entry.part.rpm)) rpm
+                type            rotatingWallVelocity;
+                origin          (\(number(origin.x)) \(number(origin.y)) \(number(origin.z)));
+                axis            (\(number(axis.x)) \(number(axis.y)) \(number(axis.z)));
+                omega           \(omega);
+                value           uniform (0 0 0);
+            }
+        """
+        }
+        return text
+    }
+
+    /// One forces function object per rotating part, with the centre of
+    /// rotation on its axis, for the shaft torque.
+    private func shaftTorqueFunctionsText(for settings: SimulationSettings, boundingBox: STLBoundingBox?) -> String {
+        func number(_ value: Double) -> String { OpenFOAMNumberFormatting.formatOpenFOAMNumber(value) }
+        return CFDRotationCaseRecord(parts: settings.rotatingParts, body: boundingBox).entries.map { entry in
+            let origin = entry.origin / 1000
+            return """
+
+            \(CFDShaftTorqueResult.functionName(patch: entry.patch))
+            {
+                type            forces;
+                libs            ("libforces.so");
+                writeControl    timeStep;
+                writeInterval   1;
+                patches         (\(entry.patch));
+                rho             rhoInf;
+                rhoInf          \(number(settings.fluidDensity));
+                CofR            (\(number(origin.x)) \(number(origin.y)) \(number(origin.z)));
+            }
+        """
+        }.joined()
     }
 
     private func uFileText(for settings: SimulationSettings, boundingBox: STLBoundingBox?) -> String {
@@ -920,7 +1105,9 @@ final class CaseBuilder {
         for patch in sidePatches {
             let boundary = settings.sideBoundaries[patch] ?? CFDSideBoundary()
             let condition: String
-            switch boundary.kind {
+            switch isSymmetry(patch, settings: settings) ? nil : boundary.kind {
+            case nil, .symmetry:
+                condition = "type            symmetryPlane;"
             case .slip:
                 condition = "type            slip;"
             case .open:
@@ -965,13 +1152,7 @@ final class CaseBuilder {
             """
         }
 
-        boundaryEntries += """
-
-            vehicle
-            {
-                type            noSlip;
-            }
-        """
+        boundaryEntries += rotatingWallEntries(for: settings, boundingBox: boundingBox, ramp: ramp)
 
         return """
         FoamFile
@@ -1011,7 +1192,9 @@ final class CaseBuilder {
         """
 
         for patch in sidePatchNames(for: settings) {
-            let condition = isOpenSide(patch, settings: settings)
+            let condition = isSymmetry(patch, settings: settings)
+                ? "type            symmetryPlane;"
+                : isOpenSide(patch, settings: settings)
                 ? "type            fixedValue;\n                value           uniform 0;"
                 : "type            zeroGradient;"
             boundaryEntries += """
@@ -1025,7 +1208,7 @@ final class CaseBuilder {
 
         boundaryEntries += """
 
-            vehicle
+            \(bodyKey(settings))
             {
                 type            zeroGradient;
             }
@@ -1082,7 +1265,9 @@ final class CaseBuilder {
         """
 
         for patch in sidePatchNames(for: settings) {
-            let condition = isDomainWall(patch, settings: settings)
+            let condition = isSymmetry(patch, settings: settings)
+                ? "type            symmetryPlane;"
+                : isDomainWall(patch, settings: settings)
                 ? "type            kqRWallFunction;\n                value           uniform \(OpenFOAMNumberFormatting.formatOpenFOAMNumber(k));"
                 : isOpenSide(patch, settings: settings)
                     ? "type            inletOutlet;\n                inletValue      uniform \(OpenFOAMNumberFormatting.formatOpenFOAMNumber(k));\n                value           uniform \(OpenFOAMNumberFormatting.formatOpenFOAMNumber(k));"
@@ -1098,7 +1283,7 @@ final class CaseBuilder {
 
         boundaryEntries += """
 
-            vehicle
+            \(bodyKey(settings))
             {
                 type            kqRWallFunction;
                 value           uniform \(OpenFOAMNumberFormatting.formatOpenFOAMNumber(k));
@@ -1144,7 +1329,9 @@ final class CaseBuilder {
         """
 
         for patch in sidePatchNames(for: settings) {
-            let condition = isDomainWall(patch, settings: settings)
+            let condition = isSymmetry(patch, settings: settings)
+                ? "type            symmetryPlane;"
+                : isDomainWall(patch, settings: settings)
                 ? "type            omegaWallFunction;\n                value           uniform \(OpenFOAMNumberFormatting.formatOpenFOAMNumber(omega));"
                 : isOpenSide(patch, settings: settings)
                     ? "type            inletOutlet;\n                inletValue      uniform \(OpenFOAMNumberFormatting.formatOpenFOAMNumber(omega));\n                value           uniform \(OpenFOAMNumberFormatting.formatOpenFOAMNumber(omega));"
@@ -1160,7 +1347,7 @@ final class CaseBuilder {
 
         boundaryEntries += """
 
-            vehicle
+            \(bodyKey(settings))
             {
                 type            omegaWallFunction;
                 value           uniform \(OpenFOAMNumberFormatting.formatOpenFOAMNumber(omega));
@@ -1208,14 +1395,16 @@ final class CaseBuilder {
             \(outletPatchName(for: settings)) { type zeroGradient; }
         """
         for patch in sidePatchNames(for: settings) {
-            let condition = isDomainWall(patch, settings: settings)
+            let condition = isSymmetry(patch, settings: settings)
+                ? "type symmetryPlane;"
+                : isDomainWall(patch, settings: settings)
                 ? wallCondition
                 : isOpenSide(patch, settings: settings)
                     ? "type inletOutlet; inletValue uniform \(v); value uniform \(v);"
                     : "type zeroGradient;"
             entries += "\n    \(patch) { \(condition) }"
         }
-        entries += "\n    vehicle { \(wallCondition) }"
+        entries += "\n    \(bodyKey(settings)) { \(wallCondition) }"
         return """
         FoamFile
         {
@@ -1255,6 +1444,7 @@ final class CaseBuilder {
         let wallFunction = settings.turbulenceModel == CFDTurbulenceModel.spalartAllmaras.rawValue
             ? "nutUSpaldingWallFunction" : "nutkWallFunction"
         let domainEntries = ["xmin", "xmax", "ymin", "ymax", "zmin", "zmax"].map { patch in
+            if isSymmetry(patch, settings: settings) { return "\(patch) { type symmetryPlane; }" }
             let kind = isDomainWall(patch, settings: settings) ? wallFunction : "calculated"
             return "\(patch) { type \(kind); value uniform 0; }"
         }.joined(separator: "\n")
@@ -1275,7 +1465,7 @@ final class CaseBuilder {
         {
             \(domainEntries)
 
-            vehicle
+            \(bodyKey(settings))
             {
                 type            \(wallFunction);
                 value           uniform 0;
@@ -1354,8 +1544,28 @@ final class CaseBuilder {
             groundMode: settings.groundMode == .freeFlow ? .freeFlow
                 : (settings.groundMode == .fixedGround ? .fixedGround : .movingGround),
             cellSize: max(settings.cellSize, 0.001),
-            wallPatches: walls
+            wallPatches: walls,
+            symmetryPatches: Set(["xmin", "xmax", "ymin", "ymax", "zmin", "zmax"].filter { isSymmetry($0, settings: settings) })
         )
+    }
+
+    /// Planarity of every symmetry face of the background mesh (arcs
+    /// included). One message per curved face; empty when all are flat.
+    func symmetryPlanarity(
+        settings: SimulationSettings, domain: ComputationalDomain, body: STLBoundingBox
+    ) -> [CFDPatchPlanarity] {
+        let names = ["xmin", "xmax", "ymin", "ymax", "zmin", "zmax"].filter { isSymmetry($0, settings: settings) }
+        guard !names.isEmpty else { return [] }
+        var input = topologyInput(settings: settings, domain: domain, body: body)
+        if settings.symmetryPatch != nil { input.topology = .cartesian }
+        guard let layout = try? CFDMeshTopologyBuilder.build(input) else { return [] }
+        return names.compactMap { layout.planarity(ofPatch: $0) }
+    }
+
+    private func symmetryPlanarityErrors(
+        settings: SimulationSettings, domain: ComputationalDomain, body: STLBoundingBox
+    ) -> [String] {
+        symmetryPlanarity(settings: settings, domain: domain, body: body).filter { !$0.isPlanar }.map(\.message)
     }
 
     func blockMeshDictText(
@@ -1385,8 +1595,13 @@ final class CaseBuilder {
         let cellsY = max(1, Int(ceil(domain.width / cellSize)))
         let cellsZ = max(1, Int(ceil(domain.height / cellSize)))
 
+        // The half model is told apart from far-field symmetry faces by this
+        // marker (its forces are normalised with half the reference area).
+        let halfModelMarker = settings.symmetryPatch.map { isSymmetry($0, settings: settings) ? CFDSymmetryPlane.halfModelMarker($0) : "" } ?? ""
+
         func patchType(_ name: String) -> String {
-            isDomainWall(name, settings: settings) ? "wall" : "patch"
+            isSymmetry(name, settings: settings) ? "symmetryPlane"
+                : isDomainWall(name, settings: settings) ? "wall" : "patch"
         }
 
         return """
@@ -1397,7 +1612,7 @@ final class CaseBuilder {
             class       dictionary;
             object      blockMeshDict;
         }
-
+        \(halfModelMarker)
         convertToMeters 0.001;
 
         vertices
@@ -1544,6 +1759,17 @@ final class CaseBuilder {
         """
     }
 
+    /// STL regions of a body with rotating parts: solid `vehicle` keeps its
+    /// patch name, solid `rotorN` becomes patch `vehicle_rotorN`.
+    private func snappyRegionsText(for settings: SimulationSettings) -> String {
+        let patches = CFDRotatingPart.patchNames(for: settings.rotatingParts).filter { $0 != "vehicle" }
+        guard !patches.isEmpty else { return "" }
+        let entries = (["vehicle"] + patches).map { patch in
+            "            \(CFDRotationCaseRecord.solidName(forPatch: patch)) { name \(patch); }"
+        }.joined(separator: "\n")
+        return "\n                regions\n                {\n\(entries)\n                }"
+    }
+
     private func snappyHexMeshDictText(
         stlFileName: String,
         settings: SimulationSettings,
@@ -1594,7 +1820,7 @@ final class CaseBuilder {
             {
                 type triSurfaceMesh;
                 file "\(stlFileName)";
-                scale 0.001;
+                scale 0.001;\(snappyRegionsText(for: settings))
             }
         }
 
@@ -1665,7 +1891,7 @@ final class CaseBuilder {
 
             layers
             {
-                vehicle
+                \(bodyKey(settings))
                 {
                     nSurfaceLayers 5;
                 }
@@ -1716,12 +1942,56 @@ final class CaseBuilder {
         """
     }
 
+    /// Steady cases also get this fallback next to `fvSolution`: classic
+    /// SIMPLE with the heavy under-relaxation earlier versions always used.
+    /// `OpenFOAMSolverPipeline` swaps it in and restarts once when the fast
+    /// SIMPLEC settings diverge; cases without it (box channel) never retry.
+    static let robustFvSolutionFileName = "fvSolution.kernfield-robust"
+    static let robustFvSchemesFileName = "fvSchemes.kernfield-robust"
+
+    /// Steady runs stop once the forces have settled instead of running to the
+    /// iteration limit: over the last `window` iterations (and after at least
+    /// `minIterations`) the Cd band and the Cl band must each stay within
+    /// `tolerance` × max(|mean Cd|, 0.001) (Cl: of max(|mean Cl|, that)).
+    /// The solver script watches `postProcessing/forceCoeffs1` in the VM and
+    /// sets `stopAt writeNow` (see OpenFOAMSolverPipeline.forceConvergenceWatcher).
+    static let forceConvergenceFileName = "kernfield-convergence"
+    static let forceConvergenceWindow = 100
+    static let forceConvergenceMinIterations = 200
+    static let forceConvergenceTolerance = 0.005
+
+    static func forceConvergenceText() -> String {
+        """
+        window \(forceConvergenceWindow)
+        minIterations \(forceConvergenceMinIterations)
+        tolerance \(OpenFOAMNumberFormatting.formatOpenFOAMNumber(forceConvergenceTolerance))
+
+        """
+    }
+
+    /// Linear-solver iteration caps. A diverged pressure solve otherwise runs
+    /// the default 1000 GAMG iterations per step before the NaN even reaches
+    /// the log (Benchy tests 3/4/8: 40 s–3 min per step, up to 3.7 h in total).
+    static let pressureMaxIterations = 200
+    static let transportMaxIterations = 50
+
     private func fvSchemesText(for settings: SimulationSettings) -> String {
+        Self.fvSchemesText(transient: settings.solver.isTransient, robust: false)
+    }
+
+    /// Steady fast profile: second-order `linearUpwind` for U on the limited
+    /// gradient (the motorBike setting); turbulence stays upwind. Transient
+    /// cases and the robust fallback keep first-order upwind everywhere.
+    static func fvSchemesText(transient: Bool, robust: Bool) -> String {
         // "bounded" subtracts the continuity error, which is only right for
         // steady solves. snappy meshes reach non-orthogonality ~65°, where the
-        // full correction feeds back into the transient pressure solve.
-        let convection = settings.solver.isTransient ? "" : "bounded"
-        let nonOrthogonal = settings.solver.isTransient ? "limited corrected 0.5" : "corrected"
+        // full correction feeds back into the pressure solve: transient runs
+        // keep half of it, steady runs a third (the motorBike setting), which
+        // needs no non-orthogonal corrector loop and so saves one pressure
+        // solve per iteration.
+        let convection = transient ? "" : "bounded"
+        let nonOrthogonal = transient ? "limited corrected 0.5" : "limited corrected 0.33"
+        let velocityScheme = transient || robust ? "Gauss upwind" : "Gauss linearUpwind grad(U)"
         return """
         FoamFile
         {
@@ -1733,18 +2003,25 @@ final class CaseBuilder {
 
         ddtSchemes
         {
-            default         \(settings.solver.isTransient ? "Euler" : "steadyState");
+            default         \(transient ? "Euler" : "steadyState");
         }
 
         gradSchemes
         {
             default         Gauss linear;
+            // Limited gradients keep turbulence production and the explicit
+            // stress term finite in the few skewed cells snappy leaves behind.
+            grad(U)         cellLimited Gauss linear 1;
+            grad(k)         cellLimited Gauss linear 1;
+            grad(omega)     cellLimited Gauss linear 1;
+            grad(epsilon)   cellLimited Gauss linear 1;
+            grad(nuTilda)   cellLimited Gauss linear 1;
         }
 
         divSchemes
         {
             default         none;
-            div(phi,U)      \(convection) Gauss upwind;
+            div(phi,U)      \(convection) \(velocityScheme);
             div(phi,k)      \(convection) Gauss upwind;
             div(phi,omega)  \(convection) Gauss upwind;
             div(phi,epsilon) \(convection) Gauss upwind;
@@ -1775,25 +2052,81 @@ final class CaseBuilder {
     }
 
     private func fvSolutionText(for settings: SimulationSettings) -> String {
+        Self.fvSolutionText(solver: settings.solver, robust: false)
+    }
+
+    /// `robust` only changes steady (SIMPLE) cases:
+    /// - fast (default): SIMPLEC (`consistent yes`), U 0.8 / turbulence 0.7,
+    ///   no pressure relaxation, no non-orthogonal corrector, and a potential-
+    ///   flow start field (`potentialFlow` makes the solver run potentialFoam).
+    ///   Converges in a fraction of the iterations of plain SIMPLE.
+    /// - robust: the previous plain SIMPLE with p 0.2 / U 0.3, one
+    ///   non-orthogonal corrector and a uniform start field.
+    static func fvSolutionText(solver: SolverType, robust: Bool) -> String {
+        let pressureMaxIter = Self.pressureMaxIterations
+        let transportMaxIter = Self.transportMaxIterations
+        // p's normalised residual on snappy meshes rarely drops below 1e-3
+        // while forces have long settled; 1e-4 there only ran the full count.
+        let residualControl = """
+                residualControl
+                {
+                    p 1e-3;
+                    U 1e-4;
+                    "(k|omega|epsilon|nuTilda)" 1e-4;
+                }
+            """
         let algorithm: String
-        switch settings.solver {
-        case .simpleFoam:
+        switch solver {
+        case .simpleFoam where robust:
             algorithm = """
             SIMPLE
             {
                 nNonOrthogonalCorrectors 1;
                 consistent no;
-                residualControl
-                {
-                    p 1e-4;
-                    U 1e-4;
-                    "(k|omega|epsilon|nuTilda)" 1e-4;
-                }
+            \(residualControl)
             }
             relaxationFactors
             {
                 fields { p 0.2; }
                 equations { U 0.3; k 0.3; omega 0.3; epsilon 0.3; nuTilda 0.3; }
+            }
+            """
+        case .simpleFoam:
+            algorithm = """
+            SIMPLE
+            {
+                nNonOrthogonalCorrectors 0;
+                consistent yes;
+            \(residualControl)
+            }
+            relaxationFactors
+            {
+                equations { U 0.8; k 0.7; omega 0.7; epsilon 0.7; nuTilda 0.7; }
+            }
+
+            // Start field: potentialFoam solves for Phi before the first iteration.
+            potentialFlow
+            {
+                nNonOrthogonalCorrectors 3;
+            }
+            """
+        case .pimpleFoam where robust:
+            // Fallback: more outer and non-orthogonal correctors per step;
+            // the pipeline also halves maxCo in controlDict.
+            algorithm = """
+            PIMPLE
+            {
+                nOuterCorrectors 3;
+                nCorrectors 2;
+                nNonOrthogonalCorrectors 2;
+            }
+            """
+        case .icoFoam where robust:
+            algorithm = """
+            PISO
+            {
+                nCorrectors 3;
+                nNonOrthogonalCorrectors 2;
             }
             """
         case .pimpleFoam:
@@ -1814,6 +2147,18 @@ final class CaseBuilder {
             }
             """
         }
+        let potentialSolver = solver == .simpleFoam && !robust ? """
+
+                Phi
+                {
+                    solver          GAMG;
+                    smoother        GaussSeidel;
+                    tolerance       1e-6;
+                    relTol          0.01;
+                    maxIter         \(pressureMaxIter);
+                }
+
+            """ : "\n"
         return """
         FoamFile
         {
@@ -1828,9 +2173,10 @@ final class CaseBuilder {
             p
             {
                 solver          GAMG;
-                tolerance       1e-7;
+                tolerance       1e-6;
                 relTol          0.05;
                 smoother        GaussSeidel;
+                maxIter         \(pressureMaxIter);
             }
 
             U
@@ -1839,6 +2185,7 @@ final class CaseBuilder {
                 smoother        symGaussSeidel;
                 tolerance       1e-7;
                 relTol          0.1;
+                maxIter         \(transportMaxIter);
             }
 
             "(k|omega|epsilon|nuTilda)"
@@ -1847,15 +2194,17 @@ final class CaseBuilder {
                 smoother        symGaussSeidel;
                 tolerance       1e-7;
                 relTol          0.1;
+                maxIter         \(transportMaxIter);
             }
-
+        \(potentialSolver)
             // Transient solvers (PIMPLE/PISO) look up "<field>Final" for the last corrector.
             pFinal
             {
                 solver          GAMG;
-                tolerance       1e-7;
+                tolerance       1e-6;
                 relTol          0;
                 smoother        GaussSeidel;
+                maxIter         \(pressureMaxIter);
             }
 
             "(U|k|omega|epsilon|nuTilda)Final"
@@ -1864,6 +2213,7 @@ final class CaseBuilder {
                 smoother        symGaussSeidel;
                 tolerance       1e-7;
                 relTol          0;
+                maxIter         \(transportMaxIter);
             }
         }
 

@@ -8,6 +8,7 @@
 //
 
 import AppKit
+import Charts
 import SwiftUI
 
 // MARK: - Helpers
@@ -54,6 +55,7 @@ private func boxKindColor(_ kind: CFDBoxBoundaryKind) -> Color {
     case .fixedWall: return .secondary
     case .movingWall: return .orange
     case .slip: return .cyan
+    case .symmetry: return .indigo
     case .empty: return .purple.opacity(0.7)
     }
 }
@@ -122,6 +124,11 @@ struct BoxChannelDomainPage: View {
                 }
                 CaseSimpleModeNote { model.experienceSettings.level = .advanced }
             } else {
+                Menu(L("Load channel preset")) {
+                    ForEach(CFDBoxChannelPreset.allCases) { preset in
+                        Button(preset.title) { model.cfdSettings.boxChannel.apply(preset) }
+                    }
+                }
                 GroupBox(L("Box size [mm]")) {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 16, alignment: .topLeading)], alignment: .leading, spacing: 10) {
                         boxNumberField(
@@ -171,6 +178,7 @@ private func boxPresetDetail(_ preset: CFDBoxChannelPreset) -> String {
     case .duct: return L("100 × 20 × 20 mm · inlet and outlet along X")
     case .pressureDrivenChannel: return L("2D pressure-driven duct · empty Z faces")
     case .lidDrivenCavity: return L("Closed cavity · moving lid on Y max")
+    case .couettePoiseuille: return L("20 × 1 × 10 mm · moving wall · 80 Pa pressure drop · simpleFoam")
     }
 }
 
@@ -279,20 +287,64 @@ struct BoxChannelSetupPage: View {
             }
 
             if !model.experienceSettings.level.usesSimpleChoices {
-                GroupBox(L("3 · Fluid & time")) {
+                GroupBox(box.solver == .icoFoam ? L("3 · Fluid & time") : L("3 · Fluid")) {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 16, alignment: .topLeading)], alignment: .leading, spacing: 10) {
                         boxNumberField(L("Density ρ [kg/m³]"), value: $model.cfdSettings.boxChannel.density, error: nil, unit: "kg/m³")
                         boxNumberField(L("Viscosity μ [Pa·s]"), value: $model.cfdSettings.boxChannel.dynamicViscosity, error: nil, unit: "Pa·s")
-                        boxNumberField(L("End time [s]"), value: $model.cfdSettings.boxChannel.endTime, error: nil, unit: "s")
+                        if box.solver == .icoFoam {
+                            boxNumberField(L("End time [s]"), value: $model.cfdSettings.boxChannel.endTime, error: nil, unit: "s")
+                        }
                     }
                     .padding(.vertical, 4)
                 }
+            }
+
+            GroupBox(L("4 · Solver & discretization")) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Picker(L("Solver"), selection: $model.cfdSettings.boxChannel.solver) {
+                        Text("icoFoam · transient").tag(CFDSolverType.icoFoam)
+                        Text("simpleFoam · steady").tag(CFDSolverType.simpleFoam)
+                    }
+                    .pickerStyle(.menu)
+                    if box.solver == .simpleFoam {
+                        Picker(L("div(phi,U)"), selection: $model.cfdSettings.boxChannel.convectionScheme) {
+                            ForEach(CFDBoxConvectionScheme.allCases) { scheme in
+                                Text(scheme.title).tag(scheme)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        Toggle("SIMPLEC (consistent)", isOn: $model.cfdSettings.boxChannel.simpleConsistent)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], alignment: .leading) {
+                            boxIntegerField(L("Iterations"), value: $model.cfdSettings.boxChannel.iterations, error: nil)
+                            boxNumberField(L("p residual"), value: $model.cfdSettings.boxChannel.pressureResidual, error: nil, unit: "")
+                            boxNumberField(L("U residual"), value: $model.cfdSettings.boxChannel.velocityResidual, error: nil, unit: "")
+                            boxNumberField(L("p relaxation"), value: $model.cfdSettings.boxChannel.pressureRelaxation, error: nil, unit: "")
+                            boxNumberField(L("U relaxation"), value: $model.cfdSettings.boxChannel.velocityRelaxation, error: nil, unit: "")
+                        }
+                        Text(L("For a controlled comparison, create one case per scheme. The mesh and boundary values remain editable above."))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.vertical, 4)
             }
 
             ForEach(Array(box.warnings.prefix(3)), id: \.self) { warning in
                 Label(warning, systemImage: "exclamationmark.triangle")
                     .font(.caption)
                     .foregroundStyle(.orange)
+            }
+
+            if !model.cfdChannelCasePath.isEmpty,
+               let stored = CFDBoxChannelCase.storedSettings(at: URL(fileURLWithPath: model.cfdChannelCasePath)),
+               stored != box, box.solver == .simpleFoam {
+                Button("Apply solver controls to existing case", systemImage: "square.and.arrow.down") {
+                    do {
+                        try CFDBoxChannelCase.updateSolverSettings(
+                            at: URL(fileURLWithPath: model.cfdChannelCasePath), settings: box)
+                        model.cfdChannelStatus = L("Solver controls updated. Continue the existing case from latestTime.")
+                    } catch { model.cfdChannelStatus = error.localizedDescription }
+                }
+                .disabled(model.isComputeBusy || model.isSimulationRunning || box.validationMessage != nil)
             }
 
             CFDStepFooter(canContinue: box.validationMessage == nil)
@@ -396,6 +448,7 @@ private extension CFDBoxBoundaryKind {
         case .fixedWall: return "rectangle.fill"
         case .movingWall: return "arrow.left.and.right"
         case .slip: return "wind"
+        case .symmetry: return "rectangle.split.2x1"
         case .empty: return "square.dashed"
         }
     }
@@ -407,6 +460,7 @@ private extension CFDBoxBoundaryKind {
         case .fixedWall: return L("No-slip wall at rest")
         case .movingWall: return L("No-slip wall moving along itself")
         case .slip: return L("Frictionless wall")
+        case .symmetry: return L("Mirror plane of the flow")
         case .empty: return L("2D: this direction is not solved")
         }
     }
@@ -585,6 +639,10 @@ struct BoxChannelBoundaryEditorSheet: View {
             Text(L("Fluid slides along the wall without friction; no further input is needed."))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+        case .symmetry:
+            Text(L("The flow is mirrored at this face: no flow through it, no shear along it (OpenFOAM symmetryPlane). Use it to compute half of a symmetric channel."))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         case .empty:
             Text(L("Set both opposite faces to Empty and use one cell in that direction to compute a 2D case."))
                 .foregroundStyle(.secondary)
@@ -708,14 +766,22 @@ struct BoxChannelRunPage: View {
                     } else {
                         let box = CFDBoxChannelCase.storedSettings(at: URL(fileURLWithPath: model.cfdChannelCasePath))
                             ?? model.cfdSettings.boxChannel
-                        LabeledContent(L("Solver"), value: "icoFoam")
-                        LabeledContent(L("End time"), value: String(format: "%.4g s · Δt %.3g s", box.endTime, box.timeStep))
+                        LabeledContent(L("Solver"), value: box.solver.rawValue)
+                        LabeledContent(box.solver == .simpleFoam ? L("Iterations") : L("End time"),
+                                       value: box.solver == .simpleFoam ? "\(box.iterations)" : String(format: "%.4g s · Δt %.3g s", box.endTime, box.timeStep))
                         HStack {
-                            Button(L("Start icoFoam"), systemImage: "play.fill") {
+                            Button(L("Start \(box.solver.rawValue)"), systemImage: "play.fill") {
                                 Task { await model.runBoxChannelCase() }
                             }
                             .disabled(model.isComputeBusy || model.isSimulationRunning)
                             .keyboardShortcut(.defaultAction)
+                            if box.solver == .simpleFoam,
+                               OpenFOAMSolverPipeline.latestResultTime(casePath: model.cfdChannelCasePath) != nil {
+                                Button(L("Continue +\(box.iterations) iterations"), systemImage: "arrow.clockwise") {
+                                    Task { await model.runBoxChannelCase(continuing: true) }
+                                }
+                                .disabled(model.isComputeBusy || model.isSimulationRunning)
+                            }
                             Button(L("Show in Finder")) {
                                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: model.cfdChannelCasePath)])
                             }
@@ -723,11 +789,13 @@ struct BoxChannelRunPage: View {
                     }
                     BoxChannelProgress()
                     if !model.cfdChannelCasePath.isEmpty {
+                        let box = CFDBoxChannelCase.storedSettings(at: URL(fileURLWithPath: model.cfdChannelCasePath))
+                            ?? model.cfdSettings.boxChannel
                         Divider()
                         SolverRunMonitorView(
                             casePath: model.cfdChannelCasePath,
-                            solvers: ["icoFoam"],
-                            isTransient: true,
+                            solvers: [box.solver.rawValue],
+                            isTransient: box.solver.isTransient,
                             isRunning: model.isSimulationRunning,
                             courantLimit: 1,
                             expectsForces: false
@@ -744,12 +812,14 @@ struct BoxChannelRunPage: View {
 
 struct BoxChannelResultsPage: View {
     @Environment(WorkbenchModel.self) private var model
+    @State private var exerciseProfile: CouetteProfileResult?
+    @State private var profileError = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             GroupBox(L("Results")) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(L("The box channel has no analytical profile. Residual and Courant charts come from log.icoFoam; there are no forceCoeffs for this case."))
+                    Text(L("Residual charts come from the selected solver log. For the Couette-Poiseuille preset, compare the velocity profile with its analytical solution."))
                         .foregroundStyle(.secondary)
                     if !model.cfdChannelCasePath.isEmpty {
                         LabeledContent(L("Case path"), value: model.cfdChannelCasePath)
@@ -767,17 +837,70 @@ struct BoxChannelResultsPage: View {
             }
 
             if !model.cfdChannelCasePath.isEmpty {
+                let box = CFDBoxChannelCase.storedSettings(at: URL(fileURLWithPath: model.cfdChannelCasePath))
+                    ?? model.cfdSettings.boxChannel
+                if box.supportsAnalyticalCouetteProfile {
+                    GroupBox("Couette-Poiseuille profile") {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Button("Compare u(y) with analytical solution", systemImage: "chart.xyaxis.line") {
+                                loadExerciseProfile(box)
+                            }
+                            if let exerciseProfile {
+                                Text(String(format: "Iteration %.0f · maximum relative difference %.2f %%",
+                                            exerciseProfile.time, exerciseProfile.maximumRelativeError * 100))
+                                Chart {
+                                    ForEach(exerciseProfile.points) { point in
+                                        LineMark(x: .value("u [m/s]", point.analytical),
+                                                 y: .value("y/h", point.yFraction),
+                                                 series: .value("Profile", "Analytical"))
+                                        LineMark(x: .value("u [m/s]", point.simulated),
+                                                 y: .value("y/h", point.yFraction),
+                                                 series: .value("Profile", "simpleFoam"))
+                                    }
+                                }
+                                .frame(height: 260)
+                            }
+                            if !profileError.isEmpty { Text(profileError).font(.caption).foregroundStyle(.red) }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
                 GroupBox(L("Result charts")) {
                     CFDResultChartsView(
                         casePath: model.cfdChannelCasePath,
-                        solvers: ["icoFoam"],
-                        isTransient: true,
+                        solvers: [(CFDBoxChannelCase.storedSettings(at: URL(fileURLWithPath: model.cfdChannelCasePath)) ?? model.cfdSettings.boxChannel).solver.rawValue],
+                        isTransient: (CFDBoxChannelCase.storedSettings(at: URL(fileURLWithPath: model.cfdChannelCasePath)) ?? model.cfdSettings.boxChannel).solver.isTransient,
                         expectsForces: false
                     )
                     .padding(.vertical, 4)
                 }
             }
             CFDStepFooter()
+        }
+        .onChange(of: model.cfdChannelCasePath) { _, _ in
+            exerciseProfile = nil
+            profileError = ""
+        }
+    }
+
+    private func loadExerciseProfile(_ box: CFDBoxChannelSettings) {
+        var channel = CouetteChannelSettings()
+        channel.lengthMillimetres = box.sizeMillimetres.x
+        channel.heightMillimetres = box.sizeMillimetres.y
+        channel.depthMillimetres = box.sizeMillimetres.z
+        channel.cellsX = box.cellsX
+        channel.cellsY = box.cellsY
+        channel.lowerWallSpeed = box.boundary(.yMin).velocity.x
+        channel.wallSpeed = box.boundary(.yMax).velocity.x
+        channel.pressureDropPascal = box.boundary(.xMin).pressurePascal - box.boundary(.xMax).pressurePascal
+        channel.dynamicViscosity = box.dynamicViscosity
+        do {
+            exerciseProfile = try CouetteProfileReader.read(
+                caseURL: URL(fileURLWithPath: model.cfdChannelCasePath), settings: channel)
+            profileError = ""
+        } catch {
+            exerciseProfile = nil
+            profileError = error.localizedDescription
         }
     }
 }

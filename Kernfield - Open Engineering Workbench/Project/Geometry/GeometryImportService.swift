@@ -281,11 +281,12 @@ struct GeometryImportService {
                 guard fileManager.fileExists(atPath: topologyURL.path) else {
                     throw STEPFaceCatalog.MappingError.noFaces
                 }
-                let catalog = try STEPFaceCatalog.build(
+                var catalog = try STEPFaceCatalog.build(
                     mshText: String(contentsOf: topologyURL, encoding: .utf8),
                     stlMesh: mesh,
                     meshSHA256: GeometryFingerprint.sha256(at: meshURL)
                 )
+                catalog.unitScale = options.unitScale
                 let catalogData = try JSONEncoder().encode(catalog)
                 try catalogData.write(to: STEPFaceCatalog.sidecarURL(forSTL: meshURL), options: .atomic)
                 faceDetail = " · \(catalog.faces.count) CAD faces"

@@ -20,7 +20,101 @@ struct OpenFOAMSolverPipeline {
         "log.\(solver)"
     }
 
+    /// Runs the solver; when a fresh steady run diverges and the case carries
+    /// CaseBuilder's robust fallback, it restarts once with those settings.
     func run(
+        casePath: String,
+        solver: String,
+        endTime: Double,
+        timeStepSeconds: Double? = nil,
+        continuingFrom startTime: Double? = nil,
+        onProgress: @escaping @MainActor (String, Double) -> Void
+    ) async throws {
+        do {
+            try await runOnce(casePath: casePath, solver: solver, endTime: endTime,
+                              timeStepSeconds: timeStepSeconds, continuingFrom: startTime, onProgress: onProgress)
+        } catch {
+            guard startTime == nil else { throw error }
+            let restarted = await Task.detached(priority: .utility) {
+                Self.prepareRobustRestart(casePath: casePath, solver: solver)
+            }.value
+            guard restarted else { throw error }
+            await onProgress(L("\(solver) diverged with the fast settings · restarting once with robust settings…"), 0.08)
+            try await runOnce(casePath: casePath, solver: solver, endTime: endTime,
+                              timeStepSeconds: timeStepSeconds, continuingFrom: nil, onProgress: onProgress)
+        }
+    }
+
+    /// Swaps in `system/fvSolution.kernfield-robust` after a diverged fresh
+    /// run and clears what that run left behind, so the restart begins from
+    /// the initial fields. Returns false (and changes nothing) unless the log
+    /// shows a divergence and the case has the fallback; the fallback file is
+    /// consumed, so a case retries at most once and keeps the robust settings.
+    nonisolated static func prepareRobustRestart(casePath: String, solver: String) -> Bool {
+        let fileManager = FileManager.default
+        let caseURL = URL(fileURLWithPath: casePath)
+        let system = caseURL.appendingPathComponent("system")
+        let robust = system.appendingPathComponent(CaseBuilder.robustFvSolutionFileName)
+        let logURL = caseURL.appendingPathComponent(logFileName(for: solver))
+        guard fileManager.fileExists(atPath: robust.path),
+              divergenceDetected(in: OpenFOAMMeshPipeline.readLogTail(at: logURL, maxBytes: 16_384)) else { return false }
+        func swap(_ name: String, with fallback: String) -> Bool {
+            let current = system.appendingPathComponent(name)
+            let replacement = system.appendingPathComponent(fallback)
+            guard fileManager.fileExists(atPath: replacement.path) else { return true }
+            let fast = system.appendingPathComponent(name + ".kernfield-fast")
+            try? fileManager.removeItem(at: fast)
+            do {
+                try fileManager.moveItem(at: current, to: fast)
+                try fileManager.moveItem(at: replacement, to: current)
+                return true
+            } catch {
+                return false
+            }
+        }
+        guard swap("fvSolution", with: CaseBuilder.robustFvSolutionFileName) else { return false }
+        _ = swap("fvSchemes", with: CaseBuilder.robustFvSchemesFileName)
+        // Transient fallback: half the Courant limit (OpenFOAM shrinks Δt).
+        let controlDict = system.appendingPathComponent("controlDict")
+        if let text = try? String(contentsOf: controlDict, encoding: .utf8),
+           let halved = halvedMaxCourant(inControlDict: text) {
+            try? halved.write(to: controlDict, atomically: true, encoding: .utf8)
+        }
+        let diverged = caseURL.appendingPathComponent(logFileName(for: solver) + ".diverged")
+        try? fileManager.removeItem(at: diverged)
+        try? fileManager.moveItem(at: logURL, to: diverged)
+        let entries = (try? fileManager.contentsOfDirectory(atPath: casePath)) ?? []
+        for name in entries where (Double(name).map { $0 > 0 } ?? false) || name.hasPrefix("processor") {
+            try? fileManager.removeItem(at: caseURL.appendingPathComponent(name))
+        }
+        for output in ["postProcessing/forceCoeffs1", OpenFOAMVortexPipeline.outputDirectory,
+                       "postProcessing/\(OpenFOAMVortexPipeline.frameFunctionName)"] {
+            try? fileManager.removeItem(at: caseURL.appendingPathComponent(output))
+        }
+        return true
+    }
+
+    /// Iteration at which the convergence watcher stopped the last run, if it did.
+    nonisolated static func settledIteration(casePath: String) -> Int? {
+        let url = URL(fileURLWithPath: casePath).appendingPathComponent(convergenceLogFileName)
+        guard let text = try? String(contentsOf: url, encoding: .utf8),
+              let range = text.range(of: #"at iteration ([0-9.eE+-]+)"#, options: .regularExpression) else { return nil }
+        let number = text[range].split(separator: " ").last.flatMap { Double($0) }
+        return number.map { Int($0.rounded()) }
+    }
+
+    /// controlDict with `maxCo` halved; nil when it has no maxCo entry (steady).
+    nonisolated static func halvedMaxCourant(inControlDict text: String) -> String? {
+        guard let regex = try? NSRegularExpression(pattern: #"(?m)^(\s*maxCo\s+)([0-9.eE+-]+)\s*;"#),
+              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+              let valueRange = Range(match.range(at: 2), in: text),
+              let value = Double(text[valueRange]), value > 0 else { return nil }
+        var result = text
+        result.replaceSubrange(valueRange, with: OpenFOAMNumberFormatting.formatOpenFOAMNumber(value / 2))
+        return result
+    }
+
+    private func runOnce(
         casePath: String,
         solver: String,
         endTime: Double,
@@ -97,7 +191,14 @@ struct OpenFOAMSolverPipeline {
             heartbeat.cancel()
 
             if result.succeeded {
-                await onProgress("\(solver) finished.", 1)
+                let settled = await Task.detached {
+                    Self.settledIteration(casePath: casePath)
+                }.value
+                if let settled {
+                    await onProgress(L("\(solver) finished early: forces settled at iteration \(settled)."), 1)
+                } else {
+                    await onProgress("\(solver) finished.", 1)
+                }
                 return
             }
 
@@ -147,27 +248,34 @@ struct OpenFOAMSolverPipeline {
         let keepLog = continuing
             ? "[ -f \(RemoteWorkingCopy.shared(logFileName)) ] && mv -f \(RemoteWorkingCopy.shared(logFileName)) \(RemoteWorkingCopy.shared(logFileName + ".previous")); "
             : ""
-        let decomposeTime = continuing ? "-latestTime" : "-time 0"
         // Logs, PID and rank files live in the shared case folder so the Mac
         // can follow progress and cancel; the solver itself may run in a
         // working copy on the VM disk (see RemoteWorkingCopy).
         let log = RemoteWorkingCopy.shared(logFileName)
         let pid = RemoteWorkingCopy.shared(pidFileName)
         let ranksFile = RemoteWorkingCopy.shared(".kernfield.parallel-ranks")
+        let potential = potentialFlowFragments(continuing: continuing)
+        let watcher = forceConvergenceWatcher(enabled: !continuing)
+        let decompose = continuing
+            ? reuseDecompositionFragment
+            : #"decomposePar -time 0 -force >"$kf_src"/log.decomposePar 2>&1"#
         return """
         \(bootstrap); \
         command -v \(solver) >/dev/null 2>&1 || { echo '\(solver) not found'; exit 127; }; \
         \(RemoteWorkingCopy.enter(remoteCase: remoteCase, enabled: usesWorkingCopy)) \
-        \(keepLog)rm -f \(log) \(pid) \(ranksFile) "$kf_src"/log.decomposePar "$kf_src"/log.reconstructPar; \
+        \(keepLog)rm -f \(log) \(pid) \(ranksFile) "$kf_src"/log.decomposePar "$kf_src"/log.reconstructPar "$kf_src"/\(convergenceLogFileName); \
         cores=$(nproc 2>/dev/null || echo 1); \
         ranks=$((cores > 2 ? cores - 2 : cores)); \
         [ "$ranks" -gt 12 ] && ranks=12; \
+        \(rankCapByCellsFragment) \
         [ "$ranks" -lt 1 ] && ranks=1; \
         echo "$ranks" >\(ranksFile); \
         if [ -f \(OpenFOAMVortexPipeline.wallMaskDictPath) ]; then \(OpenFOAMVortexPipeline.wallMaskSetupCommand(logPath: "\"$kf_src\"/log.topoSet.vortex")); fi; \
+        \(watcher.start) \
         if [ "$ranks" -gt 1 ] && command -v mpirun >/dev/null 2>&1 && command -v decomposePar >/dev/null 2>&1 && command -v reconstructPar >/dev/null 2>&1; then \
           printf 'FoamFile\n{\n    version 2.0;\n    format ascii;\n    class dictionary;\n    object decomposeParDict;\n}\nnumberOfSubdomains %s;\nmethod scotch;\n' "$ranks" >system/decomposeParDict; \
-          decomposePar \(decomposeTime) -force >"$kf_src"/log.decomposePar 2>&1 || { tail -n 30 "$kf_src"/log.decomposePar; kf_leave; exit 1; }; \
+          \(decompose) || { tail -n 30 "$kf_src"/log.decomposePar; kf_leave; exit 1; }; \
+          \(potential.parallel) \
           mpirun -np "$ranks" stdbuf -oL -eL \(solver) -parallel >\(log) 2>&1 & \
           echo $! >\(pid); \
           wait $(cat \(pid)); \
@@ -176,12 +284,15 @@ struct OpenFOAMSolverPipeline {
           else reconstructPar -latestTime >"$kf_src"/log.reconstructPar 2>&1 || true; fi; \
         else \
           echo 1 >\(ranksFile); \
+          \(potential.serial) \
           stdbuf -oL -eL \(solver) >\(log) 2>&1 & \
           echo $! >\(pid); \
           wait $(cat \(pid)); \
           status=$?; \
         fi; \
         rm -f \(pid); \
+        \(watcher.stop) \
+        \(potential.restore) \
         kf_leave || { [ "$status" -eq 0 ] && status=74; }; \
         echo "__KERNFIELD_EXIT__${status}"; \
         tail -n 20 \(log) 2>/dev/null || true; \
@@ -189,8 +300,85 @@ struct OpenFOAMSolverPipeline {
         """
     }
 
-    static func recommendedParallelRanks(availableCores: Int) -> Int {
-        min(12, max(1, availableCores > 2 ? availableCores - 2 : availableCores))
+    /// Written to the shared case when the watcher stopped a run on settled forces.
+    static let convergenceLogFileName = "log.kernfieldConvergence"
+
+    /// awk program: exit 0 when the last `w` rows of a forceCoeffs file (and
+    /// at least `n` rows) keep Cd and Cl within `tol` (see CaseBuilder).
+    /// Columns are found by name in the `# Time Cm Cd Cl …` header.
+    static let forceConvergenceAwk = #"/^#/ { if ($2 == "Time") { for (i = 3; i <= NF; i++) { if ($i == "Cd") cd = i - 1; if ($i == "Cl") cl = i - 1 } } next } cd && cl && NF >= cl && NF >= cd { k++; d[k % w] = $cd; l[k % w] = $cl } END { if (!cd || !cl || k < n || k < w) exit 1; for (i = 0; i < w; i++) { x = d[i]; y = l[i]; if (i == 0 || x < a) a = x; if (i == 0 || x > b) b = x; if (i == 0 || y < c) c = y; if (i == 0 || y > e) e = y; sd += x; sy += y } md = sd / w; my = sy / w; s = md < 0 ? -md : md; if (s < 0.001) s = 0.001; t = my < 0 ? -my : my; if (t < s) t = s; exit !((b - a) <= tol * s && (e - c) <= tol * t) }"#
+
+    /// Background loop in the VM, in the folder the solver runs in (so it
+    /// also works with the working copy, where forces never reach the Mac
+    /// before the end). When forces have settled it sets `stopAt writeNow`;
+    /// the solver writes that iteration and ends normally. Afterwards
+    /// `stopAt endTime` is restored so a continued run is not stopped at once.
+    /// Only for fresh runs of cases with `system/kernfield-convergence`.
+    static func forceConvergenceWatcher(enabled: Bool) -> (start: String, stop: String) {
+        guard enabled else { return ("", "") }
+        let config = "system/\(CaseBuilder.forceConvergenceFileName)"
+        let convergenceLog = RemoteWorkingCopy.shared(convergenceLogFileName)
+        let start = "kf_watch=''; rm -f .kernfield.converged; if [ -f \(config) ]; then "
+            + "kf_w=$(awk '$1 == \"window\" {print $2}' \(config)); kf_n=$(awk '$1 == \"minIterations\" {print $2}' \(config)); kf_t=$(awk '$1 == \"tolerance\" {print $2}' \(config)); "
+            + "( while sleep 10; do "
+            + "kf_f=$(ls -t postProcessing/forceCoeffs1/*/forceCoeffs*.dat postProcessing/forceCoeffs1/*/coefficient*.dat 2>/dev/null | head -n 1); "
+            + "[ -n \"$kf_f\" ] || continue; "
+            + "if awk -v w=\"$kf_w\" -v n=\"$kf_n\" -v tol=\"$kf_t\" '\(forceConvergenceAwk)' \"$kf_f\"; then "
+            + "sed -i 's/^stopAt[[:space:]].*;/stopAt          writeNow;/' system/controlDict; touch .kernfield.converged; "
+            + "echo \"Kernfield: Cd and Cl settled within $kf_t over the last $kf_w iterations at iteration $(awk '!/^#/ && NF {t = $1} END {print t}' \"$kf_f\"); stopping.\" >\(convergenceLog); break; fi; "
+            + "done ) & kf_watch=$!; fi;"
+        let stop = "if [ -n \"$kf_watch\" ]; then kill \"$kf_watch\" 2>/dev/null; wait \"$kf_watch\" 2>/dev/null; fi; "
+            + "if [ -f .kernfield.converged ]; then sed -i 's/^stopAt[[:space:]]*writeNow;/stopAt          endTime;/' system/controlDict; rm -f .kernfield.converged; fi;"
+        return (start, stop)
+    }
+
+    /// Continued parallel runs reuse the existing decomposition when it is
+    /// newer than the mesh and has as many subdomains as this run uses (only
+    /// fields of the latest time are decomposed). With the working copy the
+    /// processor folders are not carried over, so this falls back to a full
+    /// decomposition; a failing field-only decomposition does too.
+    static let reuseDecompositionFragment =
+        #"{ if [ -f processor0/constant/polyMesh/owner ] && [ "$(ls -d processor[0-9]* 2>/dev/null | wc -l)" -eq "$ranks" ] && [ processor0/constant/polyMesh/owner -nt constant/polyMesh/owner ]; then echo 'Kernfield: reusing the existing decomposition (fields only).' >"$kf_src"/log.decomposePar; decomposePar -fields -latestTime >>"$kf_src"/log.decomposePar 2>&1; else false; fi || decomposePar -latestTime -force >"$kf_src"/log.decomposePar 2>&1; }"#
+
+    /// Fewest mesh cells per MPI rank. Below this, halo exchange and the
+    /// decompose/reconstruct steps cost more than the extra cores save
+    /// (a 50k-cell mesh on 12 ranks is slower than on 2).
+    static let minimumCellsPerRank = 20_000
+
+    /// Caps `$ranks` by the cell count checkMesh reported for this mesh.
+    static let rankCapByCellsFragment =
+        #"kf_cells=$(awk '/^ *cells:/ {print $2; exit}' "$kf_src"/log.checkMesh 2>/dev/null); "#
+        + #"if [ -n "$kf_cells" ] && [ "$kf_cells" -gt 0 ] 2>/dev/null; then kf_maxranks=$((kf_cells / \#(minimumCellsPerRank))); "#
+        + #"[ "$kf_maxranks" -lt 1 ] && kf_maxranks=1; [ "$ranks" -gt "$kf_maxranks" ] && ranks=$kf_maxranks; fi;"#
+
+    static func recommendedParallelRanks(availableCores: Int, cells: Int? = nil) -> Int {
+        let byCores = min(12, max(1, availableCores > 2 ? availableCores - 2 : availableCores))
+        guard let cells, cells > 0 else { return byCores }
+        return max(1, min(byCores, cells / minimumCellsPerRank))
+    }
+
+    /// Steady external-flow cases ask for a potential-flow start field by
+    /// carrying a `potentialFlow` dictionary in fvSolution (CaseBuilder's fast
+    /// profile). potentialFoam then replaces the uniform U by a divergence-free
+    /// field around the body, so SIMPLE does not start from the continuity
+    /// shock of a uniform field cutting through the body.
+    ///
+    /// Shared `0/U` must stay the uniform input the app wrote: serial runs back
+    /// it up and restore it afterwards (also removing the `phi` potentialFoam
+    /// writes, which would no longer fit after re-meshing); parallel runs only
+    /// touch `processor*/0`. A failing potentialFoam is not fatal: the
+    /// solver then starts from the uniform field as before.
+    static func potentialFlowFragments(continuing: Bool) -> (serial: String, parallel: String, restore: String) {
+        guard !continuing else { return ("", "", "") }
+        let wanted = "grep -q '^potentialFlow' system/fvSolution 2>/dev/null && command -v potentialFoam >/dev/null 2>&1"
+        let log = RemoteWorkingCopy.shared("log.potentialFoam")
+        let serial = "if \(wanted); then cp -p 0/U 0/U.kernfield-uniform; "
+            + "potentialFoam >\(log) 2>&1 || { echo 'Kernfield: potentialFoam failed; starting from the uniform field.' >>\(log); cp -p 0/U.kernfield-uniform 0/U; }; fi;"
+        let parallel = "if \(wanted); then "
+            + "mpirun -np \"$ranks\" potentialFoam -parallel >\(log) 2>&1 || { echo 'Kernfield: potentialFoam failed; starting from the uniform field.' >>\(log); "
+            + "decomposePar -time 0 -force >>\"$kf_src\"/log.decomposePar 2>&1; }; fi;"
+        let restore = "if [ -f 0/U.kernfield-uniform ]; then mv -f 0/U.kernfield-uniform 0/U; rm -f 0/phi 0/Phi; fi;"
+        return (serial, parallel, restore)
     }
 
     nonisolated static func parallelRanks(from url: URL) -> Int {

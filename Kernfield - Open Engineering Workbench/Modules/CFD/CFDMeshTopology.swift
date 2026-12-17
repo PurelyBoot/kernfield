@@ -127,6 +127,12 @@ struct CFDBlockMeshLayout: Equatable, Sendable {
 
     var cellCount: Int { blocks.reduce(0) { $0 + $1.cells.reduce(1, *) } }
 
+    /// Patch name without its type prefix (`wall:`, `symmetry:`).
+    static func plainName(_ name: String) -> String {
+        for prefix in ["wall:", "symmetry:"] where name.hasPrefix(prefix) { return String(name.dropFirst(prefix.count)) }
+        return name
+    }
+
     /// Local hex faces in blockMesh numbering (outward for a right-handed hex).
     static let hexFaces: [[Int]] = [[0, 4, 7, 3], [1, 2, 6, 5], [0, 1, 5, 4], [3, 7, 6, 2], [0, 3, 2, 1], [4, 5, 6, 7]]
     /// Local hex edges grouped by direction (i, j, k).
@@ -224,12 +230,12 @@ struct CFDBlockMeshLayout: Equatable, Sendable {
         }
         let arcLines = arcs.map { "    arc \($0.from) \($0.to) \(vector($0.through))" }
         let patchLines = patches.map { patch -> String in
-            let wallType = patch.name.hasPrefix("wall:")
-            let name = wallType ? String(patch.name.dropFirst(5)) : patch.name
+            let name = CFDBlockMeshLayout.plainName(patch.name)
+            let type = patch.name.hasPrefix("symmetry:") ? "symmetryPlane" : patch.name.hasPrefix("wall:") ? "wall" : "patch"
             return """
                 \(name)
                 {
-                    type \(wallType ? "wall" : "patch");
+                    type \(type);
                     faces
                     (
             \(patch.faces.map { "            (\($0.map(String.init).joined(separator: " ")))" }.joined(separator: "\n"))
@@ -299,6 +305,8 @@ enum CFDMeshTopologyBuilder {
         var cellSize: Double
         /// Patch names the case treats as walls (ground, wall side boundaries).
         var wallPatches: Set<String> = []
+        /// Patch names the case solves as `symmetryPlane`.
+        var symmetryPatches: Set<String> = []
     }
 
     static func check(_ input: Input) -> CFDMeshTopologyCheck {
@@ -477,13 +485,16 @@ enum CFDMeshTopologyBuilder {
             if k == nz - 2 { patchFaces["zmax", default: []].append(faces[5]) }
         } } }
         return CFDBlockMeshLayout(topology: topology, vertices: vertices, blocks: blocks, arcs: [],
-                                  patches: orderedPatches(patchFaces, walls: input.wallPatches))
+                                  patches: orderedPatches(patchFaces, walls: input.wallPatches, symmetry: input.symmetryPatches))
     }
 
-    private static func orderedPatches(_ faces: [String: [[Int]]], walls: Set<String>) -> [(name: String, faces: [[Int]])] {
+    private static func orderedPatches(
+        _ faces: [String: [[Int]]], walls: Set<String>, symmetry: Set<String> = []
+    ) -> [(name: String, faces: [[Int]])] {
         ["xmin", "xmax", "ymin", "ymax", "zmin", "zmax"].compactMap { name in
             guard let list = faces[name], !list.isEmpty else { return nil }
-            return (walls.contains(name) ? "wall:" + name : name, list)
+            let prefix = symmetry.contains(name) ? "symmetry:" : walls.contains(name) ? "wall:" : ""
+            return (prefix + name, list)
         }
     }
 
@@ -639,7 +650,7 @@ enum CFDMeshTopologyBuilder {
             faces[tNames.1, default: []].append(orient(top, block: block, vertices: vertices))
         }
         return CFDBlockMeshLayout(topology: .cGrid, vertices: vertices, blocks: blocks, arcs: arcs,
-                                  patches: orderedPatches(faces, walls: input.wallPatches))
+                                  patches: orderedPatches(faces, walls: input.wallPatches, symmetry: input.symmetryPatches))
     }
 
     /// Orders a boundary face so its normal points away from the block centre.

@@ -221,7 +221,11 @@ final class WorkbenchModel {
     var availableOpenFOAMCases: [OpenFOAMCaseChoice] = []
     var meshStatusText: String = L("No mesh yet.")
     var isSimulationRunning = false
-    var forceCoefficients: ForceCoefficientsResult?
+    var forceCoefficients: ForceCoefficientsResult? {
+        didSet { if forceCoefficients == nil { cfdShaftTorques = [] } }
+    }
+    /// Torque and drive power of rotating parts in the loaded case.
+    var cfdShaftTorques: [CFDShaftTorqueResult] = []
     var forceStatusText: String = L("No force results loaded.")
     var exportStatusText: String = L("Ready to export.")
     private var solverRunTask: Task<Void, Never>?
@@ -785,15 +789,19 @@ final class WorkbenchModel {
     var currentComputationalDomain: ComputationalDomain? {
         guard let geometryBoundingBox else { return nil }
         guard cfdSettings.domainSizing.validationMessage(for: geometryBoundingBox) == nil else { return nil }
+        let full: ComputationalDomain?
         if cfdSettings.domainSizing.mode == .manualBounds {
-            return cfdSettings.domainSizing.manualBounds
+            full = cfdSettings.domainSizing.manualBounds
+        } else {
+            full = DomainCalculator.calculate(
+                for: geometryBoundingBox,
+                flowDirection: cfdSettings.flowDirection,
+                groundMode: cfdSettings.groundMode,
+                sizing: cfdSettings.domainSizing
+            )
         }
-        return DomainCalculator.calculate(
-            for: geometryBoundingBox,
-            flowDirection: cfdSettings.flowDirection,
-            groundMode: cfdSettings.groundMode,
-            sizing: cfdSettings.domainSizing
-        )
+        guard let full, cfdSettings.appliesSymmetryPlane else { return full }
+        return CFDSymmetryPlane.halfDomain(full, body: geometryBoundingBox, flowDirection: cfdSettings.flowDirection)
     }
 
     func selectCFDDomainSizingMode(_ mode: CFDDomainSizingMode) {
@@ -1694,6 +1702,7 @@ final class WorkbenchModel {
                 boundingBox: geometryBoundingBox
             )
             forceCoefficients = result
+            cfdShaftTorques = CFDShaftTorqueResult.readAll(casePath: openFOAMCasePath, transient: result.isTimeAveraged)
             forceStatusText = "Cd \(String(format: "%.4f", result.cd)) · Cl \(String(format: "%.4f", result.cl))"
         } catch {
             // Case may exist before a finished solve — keep UI usable.
@@ -2117,6 +2126,15 @@ final class WorkbenchModel {
             poller.cancel()
             await poller.value
             meshStatusText = L("Mesh finished for \(URL(fileURLWithPath: openFOAMCasePath).lastPathComponent)")
+            // Symmetry faces must reach OpenFOAM as symmetryPlane in the
+            // mesh and in every field; set back what a mesh tool changed.
+            do {
+                if let summary = try CFDSymmetryBoundarySync.sync(caseURL: URL(fileURLWithPath: openFOAMCasePath)).summary {
+                    meshStatusText += " · " + summary
+                }
+            } catch {
+                meshStatusText += " · " + L("Symmetry planes could not be checked: \(error.localizedDescription)")
+            }
             statusMessage = meshStatusText
             computeDetail = meshStatusText
             computeProgress = 1
@@ -2483,7 +2501,8 @@ final class WorkbenchModel {
                 // Only the source geometry's own voxel sidecar is a reusable input.
                 // A cached solid from an earlier FEM case has the old cell size and
                 // must not silently override a newly requested refinement.
-                prebuiltSolid: VoxelSolidStore.loadIfPresent(nextToSTL: URL(fileURLWithPath: stl))
+                prebuiltSolid: VoxelSolidStore.loadIfPresent(nextToSTL: URL(fileURLWithPath: stl)),
+                deferVoxelMesh: true
             )
             calculiXCasePath = url.path
             calculiXCaseName = url.lastPathComponent
@@ -2548,6 +2567,7 @@ final class WorkbenchModel {
         computeBackend.clearOperationPresentation()
 
         let needsGmsh = !CalculiXMeshPipeline.prefersPrebuiltVoxelMesh(casePath: calculiXCasePath)
+            && !CalculiXMeshPipeline.isPendingVoxelMesh(casePath: calculiXCasePath)
 
         // Voxel path is fully local (mesh.msh already on disk) — skip Multipass mount checks.
         if needsGmsh {
@@ -3852,7 +3872,12 @@ final class WorkbenchModel {
             inlet = settings.inletVelocity
         }
         let axes = CFDPressureSection.Axes(flowDirection: flow)
-        let centre = (body.min + body.max) / 2
+        var centre = (body.min + body.max) / 2
+        // A half model's mid-plane is the symmetry boundary itself; cut a
+        // hair inside the fluid so the plane meets cells, not boundary faces.
+        if CFDSymmetryPlane.patch(ofCaseAt: URL(fileURLWithPath: casePath)) != nil {
+            centre[axes.span] += 1e-3 * max(body.max[axes.span] - body.min[axes.span], 1e-6)
+        }
         computeDetail = L("Cutting the midplane (foamPostProcess)…")
         cfdPreviewStatusText = computeDetail
         computeProgress = 0.3
@@ -4334,6 +4359,7 @@ final class WorkbenchModel {
                 boundingBox: geometryBoundingBox
             )
             forceCoefficients = result
+            cfdShaftTorques = CFDShaftTorqueResult.readAll(casePath: openFOAMCasePath, transient: result.isTimeAveraged)
             forceStatusText = L("Loaded \(result.sourceFile) @ time \(result.timeDirectory)")
             statusMessage = forceStatusText
         } catch {

@@ -280,9 +280,15 @@ struct CFDModuleView: View {
                     }
                     LabeledContent("Body", value: L("wall ‘vehicle’ (no-slip, wall functions)"))
                     if model.experienceSettings.level != .basic {
-                        DisclosureGroup("Expert: side boundaries") {
+                        DisclosureGroup(L("Side boundaries and symmetry planes")) {
                             sideBoundaryEditor(model: model)
                         }
+                        DisclosureGroup(model.cfdSettings.rotatingParts.isEmpty
+                                        ? L("Rotating body or parts")
+                                        : L("Rotating body or parts (\(model.cfdSettings.rotatingParts.count))")) {
+                            CFDRotatingPartsEditor()
+                        }
+                        .accessibilityIdentifier("cfd.rotation.group")
                     }
                     if !model.cfdSettings.bodyParts.isEmpty {
                         HStack {
@@ -545,6 +551,15 @@ struct CFDModuleView: View {
             Text("The inlet and outlet stay prescribed; the ground setting takes priority at zmin. Moving walls use tangential X/Y/Z velocity in m/s; the normal component is zero.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            Text("Symmetry plane: the face mirrors the flow (no flow through it, no shear along it) and is written as OpenFOAM symmetryPlane into the mesh and every field. It must be flat; the face is shown in indigo in the 3D view.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if model.cfdSettings.appliesSymmetryPlane {
+                HStack {
+                    Text(CFDSymmetryPlane.patchName(flowDirection: model.cfdSettings.flowDirection)).frame(width: 52, alignment: .leading)
+                    Text("Symmetry plane (half model)").foregroundStyle(.secondary)
+                }
+            }
             ForEach(expertSidePatches(for: model.cfdSettings), id: \.self) { patch in
                 let boundary = model.cfdSettings.sideBoundaries[patch] ?? CFDSideBoundary()
                 HStack {
@@ -568,13 +583,22 @@ struct CFDModuleView: View {
                     }
                 }
             }
+            ForEach(model.cfdSymmetryPlanarity, id: \.patch) { result in
+                Label(result.message, systemImage: result.isPlanar ? "checkmark.circle" : "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(result.isPlanar ? Color.secondary : Color.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityIdentifier("cfd.symmetry.planarity")
         }
     }
 
     private func expertSidePatches(for settings: CFDAnalysisSettings) -> [String] {
         let flowAxis = String(settings.flowDirection.rawValue.suffix(1)).lowercased()
+        // The half-model mid-plane is always a symmetry plane; it has no editor.
+        let symmetry = settings.appliesSymmetryPlane ? CFDSymmetryPlane.patchName(flowDirection: settings.flowDirection) : nil
         return ["xmin", "xmax", "ymin", "ymax", "zmin", "zmax"].filter {
-            !$0.hasPrefix(flowAxis) && !($0 == "zmin" && settings.groundMode != .freeFlow)
+            !$0.hasPrefix(flowAxis) && !($0 == "zmin" && settings.groundMode != .freeFlow) && $0 != symmetry
         }
     }
 
@@ -634,6 +658,8 @@ struct CFDModuleView: View {
                     Text(String(format: L("Actual size: X %.1f × Y %.1f × Z %.1f mm"), domain.length, domain.width, domain.height))
                         .font(.caption.monospaced()).foregroundStyle(.secondary)
                 }
+                Divider()
+                CFDSymmetryPlaneControl()
                 Text("Create a new CFD case after changing the domain; the existing mesh keeps its previous limits.")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -926,6 +952,14 @@ struct CFDModuleView: View {
                             GridRow {
                                 Text("Lift \(forces.liftDirection ?? "")").foregroundStyle(.secondary)
                                 Text(String(format: "%.4f N", forces.liftForce)).font(.body.monospaced())
+                            }
+                            ForEach(model.cfdShaftTorques) { shaft in
+                                GridRow {
+                                    Text("\(shaft.name) · \(CFDStudy.format(shaft.rpm)) rpm").foregroundStyle(.secondary)
+                                    Text(String(format: L("M = %.4g N·m · P = %.4g W"), shaft.torque, shaft.power))
+                                        .font(.body.monospaced())
+                                        .help(L("Torque of the fluid on the part about its axis (negative = braking) and the power the drive must supply against the fluid."))
+                                }
                             }
                         }
                         Divider()

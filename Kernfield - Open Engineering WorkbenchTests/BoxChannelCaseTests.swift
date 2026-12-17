@@ -2,6 +2,24 @@ import XCTest
 @testable import Kernfield___Open_Engineering_Workbench
 
 final class BoxChannelCaseTests: XCTestCase {
+    func testTutorialCaseFileSelectionAndPathSafety() throws {
+        XCTAssertTrue(OpenFOAMTutorialCases.isSafeRelativePath("incompressibleFluid/cavity"))
+        XCTAssertFalse(OpenFOAMTutorialCases.isSafeRelativePath("../otherCase"))
+        XCTAssertFalse(OpenFOAMTutorialCases.isSafeRelativePath("/absoluteCase"))
+        let root = try makeRoot()
+        let caseURL = root.appendingPathComponent("Tutorial_Cavity", isDirectory: true)
+        let stlFolder = caseURL.appendingPathComponent("constant/triSurface", isDirectory: true)
+        try FileManager.default.createDirectory(at: stlFolder, withIntermediateDirectories: true)
+        try "source".write(to: caseURL.appendingPathComponent(OpenFOAMTutorialCases.markerName), atomically: true, encoding: .utf8)
+        try "triangles".write(to: stlFolder.appendingPathComponent("object.stl"), atomically: true, encoding: .utf8)
+        let system = caseURL.appendingPathComponent("system", isDirectory: true)
+        try FileManager.default.createDirectory(at: system, withIntermediateDirectories: true)
+        try "application simpleFoam;".write(to: system.appendingPathComponent("controlDict"), atomically: true, encoding: .utf8)
+        XCTAssertEqual(OpenFOAMTutorialCases.copiedCases(in: root.path).map(\.lastPathComponent), ["Tutorial_Cavity"])
+        XCTAssertEqual(OpenFOAMTutorialCases.stlFiles(at: caseURL).map(\.lastPathComponent), ["object.stl"])
+        XCTAssertEqual(OpenFOAMTutorialCases.editableFiles(at: caseURL), ["system/controlDict"])
+    }
+
     private func makeRoot() throws -> URL {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("BoxChannel-\(UUID().uuidString)", isDirectory: true)
@@ -36,6 +54,11 @@ final class BoxChannelCaseTests: XCTestCase {
         }
         XCTAssertEqual(CFDBoxChannelSettings(preset: .lidDrivenCavity).emptyAxes, [2])
         XCTAssertTrue(CFDBoxChannelSettings(preset: .lidDrivenCavity).needsPressureReference)
+        let exercise = CFDBoxChannelSettings(preset: .couettePoiseuille)
+        XCTAssertEqual(exercise.solver, .simpleFoam)
+        XCTAssertEqual(exercise.sizeMillimetres, CFDVector3(x: 20, y: 1, z: 10))
+        XCTAssertEqual(exercise.boundary(.yMax).velocity.x, 30)
+        XCTAssertEqual(exercise.boundary(.xMin).pressurePascal - exercise.boundary(.xMax).pressurePascal, 80)
     }
 
     func testGeometryAndCellLimitsAreRejected() {
@@ -132,6 +155,50 @@ final class BoxChannelCaseTests: XCTestCase {
     }
 
     // MARK: Export
+
+    func testSteadyExerciseExportsEachConvectionSchemeAndSIMPLEControls() throws {
+        for scheme in CFDBoxConvectionScheme.allCases {
+            var settings = CFDBoxChannelSettings(preset: .couettePoiseuille)
+            settings.convectionScheme = scheme
+            settings.pressureResidual = 1e-4
+            settings.velocityResidual = 1e-4
+            settings.pressureRelaxation = 0.5
+            settings.velocityRelaxation = 0.95
+            settings.simpleConsistent = false
+            let folder = try CFDBoxChannelCase.create(in: try makeRoot(), name: "Exercise", settings: settings)
+            let schemes = try String(contentsOf: folder.appendingPathComponent("system/fvSchemes"), encoding: .utf8)
+            let solution = try String(contentsOf: folder.appendingPathComponent("system/fvSolution"), encoding: .utf8)
+            let control = try String(contentsOf: folder.appendingPathComponent("system/controlDict"), encoding: .utf8)
+            XCTAssertTrue(schemes.contains("div(phi,U) \(scheme.foamValue);"))
+            XCTAssertTrue(schemes.contains("default steadyState;"))
+            XCTAssertTrue(schemes.contains("div((nuEff*dev2(T(grad(U))))) Gauss linear;"))
+            XCTAssertTrue(solution.contains("consistent no;"))
+            XCTAssertTrue(solution.contains("p 0.0001; U 0.0001;"))
+            XCTAssertTrue(solution.contains("p 0.5;"))
+            XCTAssertTrue(solution.contains("U 0.95;"))
+            XCTAssertTrue(control.contains("application simpleFoam;"))
+            XCTAssertTrue(control.contains("endTime 2000;"))
+        }
+    }
+
+    func testUpdatingSteadySolverControlsKeepsMeshAndSolution() throws {
+        let original = CFDBoxChannelSettings(preset: .couettePoiseuille)
+        let folder = try CFDBoxChannelCase.create(in: try makeRoot(), name: "Exercise", settings: original)
+        let result = folder.appendingPathComponent("100/U")
+        try FileManager.default.createDirectory(at: result.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "saved result".write(to: result, atomically: true, encoding: .utf8)
+        var changed = original
+        changed.convectionScheme = .linearUpwind
+        changed.velocityResidual = 1e-4
+        try CFDBoxChannelCase.updateSolverSettings(at: folder, settings: changed)
+        XCTAssertEqual(try String(contentsOf: result, encoding: .utf8), "saved result")
+        XCTAssertEqual(CFDBoxChannelCase.storedSettings(at: folder), changed)
+        let schemes = try String(contentsOf: folder.appendingPathComponent("system/fvSchemes"), encoding: .utf8)
+        XCTAssertTrue(schemes.contains("div(phi,U) Gauss linearUpwind grad(U);"))
+        var geometryChanged = changed
+        geometryChanged.sizeMillimetres.x += 1
+        XCTAssertThrowsError(try CFDBoxChannelCase.updateSolverSettings(at: folder, settings: geometryChanged))
+    }
 
     func testExportWritesBlockMeshAndFields() throws {
         var s = CFDBoxChannelSettings()

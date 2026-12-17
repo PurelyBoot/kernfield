@@ -35,14 +35,24 @@ enum CFDRefinementSensitivity: String, CaseIterable, Identifiable, Sendable {
 /// The indicator is the velocity change across one cell relative to the
 /// freestream, |∇U|·Δ/U∞ with Δ = ∛V: where it is large the mesh does not
 /// resolve the flow (wakes, shear layers, vortex cores). Those cells are split
-/// into eight with refineHexMesh, which keeps snappy's refinement levels and
-/// maps the fields, so the run can be continued on the finer mesh. Cells in
-/// the boundary layer (prism layers, not hex-refinable) are left out.
+/// into eight with OpenFOAM 13's refineMesh in hexRef8 mode, which keeps
+/// snappy's refinement levels (cellLevel, pointLevel, 2:1 balance) so the mesh
+/// can be refined again. refineMesh does not touch the fields, so the solved
+/// time is kept aside beforehand and mapped onto the finer mesh with mapFields;
+/// the run can then be continued. Cells in the boundary layer (prism layers,
+/// not hex-refinable) are left out.
 enum OpenFOAMMeshAdaptation {
     static let indicatorField = "kfRefineIndicator"
     static let refineSet = "kfRefine"
     static let nearWallSet = "kfNearWall"
     static let dictPath = "system/topoSetDict.kernfieldRefine"
+    static let refineDictPath = "system/refineMeshDict.kernfieldRefine"
+    /// The solved state before the split, the source case for mapFields.
+    static let sourceCase = "kernfieldRefineSource"
+    /// Cell volumes; OpenFOAM 13's writeCellVolumes names the field Vc.
+    static let cellVolumeField = "V"
+    /// Helper fields of the analysis step; never mapped, removed afterwards.
+    static let helperFields = ["grad(U)", "mag(grad(U))", "V", "Vc", indicatorField]
     static let logFileName = "log.kernfieldRefine"
 
     struct Plan: Equatable, Sendable {
@@ -175,40 +185,78 @@ enum OpenFOAMMeshAdaptation {
         return "FoamFile { version 2.0; format ascii; class dictionary; object topoSetDict; } actions ( "
             + "{ name \(refineSet); type cellSet; action new; source fieldToCell; field \(indicatorField); min \(t); max 1e30; } "
             + "{ name \(nearWallSet); type cellSet; action new; source patchDistanceToCell; patches (vehicle); distance \(d); } "
-            + "{ name \(refineSet); type cellSet; action subtract; source cellToCell; set \(nearWallSet); } "
+            // OpenFOAM 13 topoSet actions: new/add/delete/subset/invert/clear/remove/list.
+            + "{ name \(refineSet); type cellSet; action delete; source cellToCell; set \(nearWallSet); } "
             + "{ name \(nearWallSet); type cellSet; action remove; } );"
+    }
+
+    /// hexRef8 refinement of the cell set: 2×2×2 like snappyHexMesh, reading
+    /// and writing cellLevel/pointLevel and keeping the 2:1 level balance.
+    static func refineMeshDictText() -> String {
+        "FoamFile { version 2.0; format ascii; class dictionary; object refineMeshDict; } "
+            + "hexRef8 true; set \(refineSet);"
     }
 
     // MARK: Remote steps
 
-    /// Writes mag(grad(U)) and the cell volumes V into the latest time.
+    /// Writes mag(grad(U)) and the cell volumes V into the latest time
+    /// (OpenFOAM 13 writes them as Vc; renamed so the reader finds V).
     static func remoteAnalyzeCommand(bootstrap: String, remoteCase: String) -> String {
         """
         \(bootstrap); \
         cd \(ShellQuoting.quote(remoteCase)) || exit 1; \
         { foamPostProcess -latestTime -func 'grad(U)' && foamPostProcess -latestTime -func 'mag(grad(U))' \
           && foamPostProcess -latestTime -func writeCellVolumes; } >\(logFileName) 2>&1; \
-        status=$?; echo "__KERNFIELD_EXIT__${status}"; tail -n 20 \(logFileName) 2>/dev/null || true; exit $status
+        status=$?; \
+        latest=$(foamListTimes -latestTime -noZero 2>/dev/null | tail -n 1); \
+        if [ "$status" -eq 0 ] && [ -n "$latest" ] && [ -f "$latest/Vc" ]; then mv -f "$latest/Vc" "$latest/\(cellVolumeField)"; fi; \
+        echo "__KERNFIELD_EXIT__${status}"; tail -n 20 \(logFileName) 2>/dev/null || true; exit $status
         """
     }
 
-    /// Selects, splits, re-checks. Older result times no longer fit the mesh
-    /// and are removed; 0/ (uniform) and the latest time (mapped) stay.
+    /// Selects, splits, maps, re-checks.
+    ///
+    /// 1. topoSet marks the cells above the threshold minus the wall band.
+    /// 2. Mesh and latest time are copied to `sourceCase` (helper fields left
+    ///    out); refineMesh (hexRef8) splits the set in constant/polyMesh.
+    /// 3. The latest time is emptied (its fields have the old size; phi is
+    ///    rebuilt from U by the solver) and mapFields -consistent fills it from
+    ///    the source. mapFields maps into the controlDict start time, so
+    ///    startFrom is set to latestTime for that step and restored after.
+    /// 4. checkMesh. Older result times no longer fit the mesh and are
+    ///    removed; 0/ (uniform) and the latest time (mapped) stay. If a step
+    ///    after the copy fails, the copied mesh and time are put back.
     static func remoteRefineCommand(bootstrap: String, remoteCase: String, threshold: Double, wallDistance: Double) -> String {
-        """
+        let helpers = helperFields.map { "\"$latest/\($0)\"" }.joined(separator: " ")
+        return """
         \(bootstrap); \
         cd \(ShellQuoting.quote(remoteCase)) || exit 1; \
         latest=$(foamListTimes -latestTime -noZero 2>/dev/null | tail -n 1); \
         [ -n "$latest" ] || { echo 'no solved time'; exit 1; }; \
         printf '%s\\n' \(ShellQuoting.quote(topoSetDictText(threshold: threshold, wallDistance: wallDistance))) >\(dictPath); \
+        printf '%s\\n' \(ShellQuoting.quote(refineMeshDictText())) >\(refineDictPath); \
+        rm -rf \(sourceCase); staged=0; \
         { topoSet -latestTime -noFunctionObjects -dict \(dictPath) \
-          && refineHexMesh \(refineSet) -latestTime -overwrite -noFunctionObjects \
+          && rm -rf \(helpers) \
+          && mkdir -p \(sourceCase)/constant \
+          && cp -R system \(sourceCase)/ && cp -R constant/polyMesh \(sourceCase)/constant/ && cp -R "$latest" \(sourceCase)/ \
+          && staged=1 \
+          && refineMesh -noFunctionObjects -dict \(refineDictPath) \
+          && find "$latest" -maxdepth 1 -type f -delete \
+          && cp system/controlDict system/controlDict.kernfieldRefine \
+          && foamDictionary system/controlDict -entry startFrom -set latestTime >/dev/null \
+          && { mapFields \(sourceCase) -consistent -sourceTime latestTime -noFunctionObjects; mapped=$?; \
+               mv -f system/controlDict.kernfieldRefine system/controlDict; [ "$mapped" -eq 0 ]; } \
           && checkMesh -latestTime -noFunctionObjects; } >>\(logFileName) 2>&1; \
         status=$?; \
+        if [ -f system/controlDict.kernfieldRefine ]; then mv -f system/controlDict.kernfieldRefine system/controlDict; fi; \
         if [ "$status" -eq 0 ]; then \
           for t in $(foamListTimes -noZero 2>/dev/null); do [ "$t" != "$latest" ] && rm -rf "$t"; done; \
-          rm -rf processor[0-9]* "$latest/grad(U)" "$latest/mag(grad(U))" "$latest/V" "$latest/\(indicatorField)"; \
+          rm -rf processor[0-9]* \(sourceCase) constant/polyMesh/surfaceIndex constant/polyMesh/cellProc constant/polyMesh/sets/\(refineSet); \
           cp \(logFileName) log.checkMesh.refined 2>/dev/null || true; \
+        elif [ "$staged" -eq 1 ]; then \
+          echo 'Refinement failed; restoring the previous mesh and solution.' >>\(logFileName); \
+          rm -rf constant/polyMesh "$latest" && cp -R \(sourceCase)/constant/polyMesh constant/ && cp -R \(sourceCase)/"$latest" . && rm -rf \(sourceCase); \
         fi; \
         echo "__KERNFIELD_EXIT__${status}"; tail -n 20 \(logFileName) 2>/dev/null || true; exit $status
         """

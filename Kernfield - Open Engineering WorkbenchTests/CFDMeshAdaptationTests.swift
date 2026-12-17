@@ -56,11 +56,46 @@ final class CFDMeshAdaptationTests: XCTestCase {
         let dict = OpenFOAMMeshAdaptation.topoSetDictText(threshold: 0.1, wallDistance: 0.004)
         XCTAssertTrue(dict.contains("source fieldToCell; field kfRefineIndicator; min 0.1;"), dict)
         XCTAssertTrue(dict.contains("source patchDistanceToCell; patches (vehicle); distance 0.004;"), dict)
-        XCTAssertTrue(dict.contains("action subtract; source cellToCell; set kfNearWall;"), dict)
+        // OpenFOAM 13 topoSet has no "subtract"; removing cells of another set is "delete".
+        XCTAssertTrue(dict.contains("action delete; source cellToCell; set kfNearWall;"), dict)
+        XCTAssertFalse(dict.contains("subtract"), dict)
         let command = OpenFOAMMeshAdaptation.remoteRefineCommand(bootstrap: "true", remoteCase: "/c", threshold: 0.1, wallDistance: 0.004)
-        XCTAssertTrue(command.contains("refineHexMesh kfRefine -latestTime -overwrite"))
         XCTAssertTrue(command.contains("[ \"$t\" != \"$latest\" ] && rm -rf \"$t\""))
         let analyze = OpenFOAMMeshAdaptation.remoteAnalyzeCommand(bootstrap: "true", remoteCase: "/c")
         XCTAssertTrue(analyze.contains("-func 'mag(grad(U))'") && analyze.contains("-func writeCellVolumes"))
+        // OpenFOAM 13 writes the cell volumes as Vc; the indicator reads V.
+        XCTAssertTrue(analyze.contains("mv -f \"$latest/Vc\" \"$latest/V\""), analyze)
+    }
+
+    /// OpenFOAM 13 has no refineHexMesh: refineMesh in hexRef8 mode splits the
+    /// set (keeping cellLevel/pointLevel) and mapFields carries the solution.
+    func testRefineCommandUsesOpenFOAM13RefineMeshAndMapsFields() throws {
+        let refineDict = OpenFOAMMeshAdaptation.refineMeshDictText()
+        XCTAssertTrue(refineDict.contains("hexRef8 true;"), refineDict)
+        XCTAssertTrue(refineDict.contains("set kfRefine;"), refineDict)
+
+        let command = OpenFOAMMeshAdaptation.remoteRefineCommand(bootstrap: "true", remoteCase: "/c", threshold: 0.1, wallDistance: 0.004)
+        XCTAssertFalse(command.contains("refineHexMesh"))
+        XCTAssertTrue(command.contains(">system/refineMeshDict.kernfieldRefine"), command)
+        XCTAssertTrue(command.contains("refineMesh -noFunctionObjects -dict system/refineMeshDict.kernfieldRefine"), command)
+        XCTAssertTrue(command.contains("mapFields kernfieldRefineSource -consistent -sourceTime latestTime"), command)
+        XCTAssertTrue(command.contains("foamDictionary system/controlDict -entry startFrom -set latestTime"), command)
+
+        // Order: select → keep the old state → split → empty the time → map → check.
+        let steps = [
+            "topoSet -latestTime", "cp -R constant/polyMesh kernfieldRefineSource/constant/", "cp -R \"$latest\" kernfieldRefineSource/",
+            "refineMesh -noFunctionObjects", "find \"$latest\" -maxdepth 1 -type f -delete", "mapFields kernfieldRefineSource",
+            "checkMesh -latestTime",
+        ]
+        let positions = try steps.map { step in try XCTUnwrap(command.range(of: step), step).lowerBound }
+        XCTAssertEqual(positions, positions.sorted())
+
+        // Helper fields are not mapped; the controlDict and, on failure, the
+        // previous mesh and time are restored.
+        XCTAssertTrue(command.contains("\"$latest/kfRefineIndicator\"") && command.contains("\"$latest/Vc\""), command)
+        XCTAssertTrue(command.contains("mv -f system/controlDict.kernfieldRefine system/controlDict"), command)
+        XCTAssertTrue(command.contains("cp -R kernfieldRefineSource/constant/polyMesh constant/"), command)
+        // Files tied to the old cell count are dropped after a success.
+        XCTAssertTrue(command.contains("constant/polyMesh/surfaceIndex constant/polyMesh/cellProc"), command)
     }
 }

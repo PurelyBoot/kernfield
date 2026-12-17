@@ -572,7 +572,7 @@ struct FEMModuleView: View {
                         } label: {
                             FieldInfoLabel(
                                 title: L("Element order"),
-                                info: L("First-order hexes (C3D8) are used on the voxel path. Second-order is reserved for future tet/gmsh paths.")
+                                info: L("First-order hexes are used on the voxel path: C3D8I (incompatible modes, accurate in bending) while the system fits the direct solver, C3D8 beyond that. Second-order is reserved for future tet/gmsh paths.")
                             )
                         }
         }

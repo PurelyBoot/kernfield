@@ -21,6 +21,7 @@ private func boxKindNSColor(_ kind: CFDBoxBoundaryKind) -> NSColor {
     case .fixedWall: color = .systemGray
     case .movingWall: color = .systemOrange
     case .slip: color = .systemTeal
+    case .symmetry: color = .systemIndigo
     case .empty: color = .systemPurple
     }
     return color.sceneColor

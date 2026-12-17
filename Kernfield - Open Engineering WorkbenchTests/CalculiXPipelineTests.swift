@@ -204,6 +204,28 @@ final class CalculiXPipelineTests: XCTestCase {
         XCTAssertNotNil(VoxelSolidStore.loadIfPresent(nextToSTL: caseURL.appendingPathComponent("geometry.stl")))
     }
 
+    func testCaseDefersVoxelMeshingUntilMeshStep() throws {
+        let temporary = FileManager.default.temporaryDirectory
+            .appendingPathComponent("KernfieldDeferredFEM-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        let stl = temporary.appendingPathComponent("part.stl")
+        try minimalASCIISTL.write(to: stl, atomically: true, encoding: .utf8)
+        let material = EngineeringMaterial(name: "Al", category: .metals, family: "Aluminium",
+                                           densityKgM3: 2700, youngsModulusPa: 70e9, poissonsRatio: 0.33)
+        let caseURL = try CalculiXCaseBuilder().createCase(
+            caseName: "Deferred", macRoot: temporary.path, stlPath: stl.path,
+            settings: .standard, material: material, boundingBox: nil, deferVoxelMesh: true
+        )
+        let msh = caseURL.appendingPathComponent("mesh.msh")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: msh.path))
+        XCTAssertTrue(CalculiXMeshPipeline.isPendingVoxelMesh(casePath: caseURL.path))
+        XCTAssertGreaterThan(try CalculiXMeshPipeline.buildPendingVoxelMesh(casePath: caseURL.path), 0)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: msh.path))
+        XCTAssertTrue(CalculiXMeshPipeline.prefersPrebuiltVoxelMesh(casePath: caseURL.path))
+        XCTAssertFalse(CalculiXMeshPipeline.isPendingVoxelMesh(casePath: caseURL.path))
+    }
+
     func testVoxelMesherWritesParseableMSH2() throws {
         // 2×2×2 solid cube in millimetres.
         let solid = VoxelSolid(

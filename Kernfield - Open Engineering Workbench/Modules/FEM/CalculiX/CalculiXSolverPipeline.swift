@@ -136,7 +136,9 @@ struct CalculiXSolverPipeline {
         if [ "$requested_threads" -le 0 ]; then requested_threads=$((available_threads>2 ? available_threads-2 : 1)); fi; \
         if [ "$requested_threads" -gt "$available_threads" ]; then requested_threads=$available_threads; fi; \
         export OMP_NUM_THREADS="$requested_threads"; \
+        \(threadEnvironmentFragment) \
         echo "Kernfield: CalculiX requested $OMP_NUM_THREADS OpenMP thread(s) of $available_threads available." >\(ShellQuoting.quote(logFileName)); \
+        \(fasterDirectSolverFragment(inputFile: "\(jobName).inp", logFileName: logFileName)) \
         stdbuf -oL -eL \(solverBinary) \(ShellQuoting.quote(jobName)) >>\(ShellQuoting.quote(logFileName)) 2>&1 & \
         echo $! >\(ShellQuoting.quote(pidFileName)); \
         wait $(cat \(ShellQuoting.quote(pidFileName))); \
@@ -146,6 +148,37 @@ struct CalculiXSolverPipeline {
         tail -n 20 \(ShellQuoting.quote(logFileName)) 2>/dev/null || true; \
         exit $status
         """
+    }
+
+    /// CalculiX sizes each phase from its own variables before it falls back
+    /// to OMP_NUM_THREADS (stiffness assembly, result recovery, and the
+    /// multithreaded SPOOLES/PARDISO factorisation). Setting all of them makes
+    /// every phase use the requested threads regardless of how the
+    /// distribution's ccx was built, instead of one core for some phases.
+    static let threadEnvironmentVariables = [
+        "NUMBER_OF_CPUS",
+        "CCX_NPROCS_STIFFNESS",
+        "CCX_NPROCS_RESULTS",
+        "CCX_NPROCS_EQUATION_SOLVER",
+        "MKL_NUM_THREADS",
+    ]
+
+    static var threadEnvironmentFragment: String {
+        "export " + threadEnvironmentVariables.map { "\($0)=\"$requested_threads\"" }.joined(separator: " ") + ";"
+    }
+
+    /// The Ubuntu ccx is linked with SPOOLES only. When the environment's ccx
+    /// links PaStiX or Intel MKL (PARDISO), plain direct steps use those
+    /// faster, multithreaded factorisations instead; steps that already chose
+    /// the iterative solver for memory reasons stay as they are.
+    static func fasterDirectSolverFragment(inputFile: String, logFileName: String) -> String {
+        let input = ShellQuoting.quote(inputFile)
+        let log = ShellQuoting.quote(logFileName)
+        return "kf_ccx_libs=$(ldd \"$(command -v \(solverBinary))\" 2>/dev/null); kf_direct=''; "
+            + "if printf '%s' \"$kf_ccx_libs\" | grep -qi pastix; then kf_direct=PASTIX; "
+            + "elif printf '%s' \"$kf_ccx_libs\" | grep -qiE 'mkl|pardiso'; then kf_direct=PARDISO; fi; "
+            + "if [ -n \"$kf_direct\" ]; then sed -i -e \"s/^\\*STATIC[[:space:]]*$/*STATIC, SOLVER=$kf_direct/\" -e \"s/^\\*FREQUENCY[[:space:]]*$/*FREQUENCY, SOLVER=$kf_direct/\" \(input); "
+            + "echo \"Kernfield: ccx links $kf_direct; direct steps use it instead of SPOOLES.\" >>\(log); fi;"
     }
 
     static func remoteCancelCommand(remoteCase: String, solver: String, pidFileName: String) -> String {

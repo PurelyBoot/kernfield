@@ -49,9 +49,40 @@ enum CalculiXInpWriterError: LocalizedError {
 struct CalculiXInpWriter {
     // SPOOLES factorization can exhaust a 24 GiB VM on a ~450k-node voxel mesh.
     // CalculiX's diagonal-scaled iterative solver avoids the direct factorization.
-    static func staticStepKeyword(nodeCount: Int) -> String {
-        nodeCount >= 250_000 ? "*STATIC, SOLVER=ITERATIVE SCALING" : "*STATIC"
+    // Calibration: 750,000 equations (250k nodes) were the safe limit on a
+    // 24 GiB VM; the limit scales linearly with the VM's memory.
+    static let defaultDirectSolverEquationLimit = 750_000
+    static let calibrationMemoryGiB = 24.0
+
+    /// Largest system the direct solver may factorize in the VM's memory.
+    static func directSolverEquationLimit(memoryGiB: Double?) -> Int {
+        guard let memoryGiB, memoryGiB > 0 else { return defaultDirectSolverEquationLimit }
+        return Int((memoryGiB / calibrationMemoryGiB * Double(defaultDirectSolverEquationLimit)).rounded())
     }
+
+    static func staticStepKeyword(nodeCount: Int, equations: Int? = nil, memoryGiB: Double? = nil) -> String {
+        (equations ?? 3 * nodeCount) >= directSolverEquationLimit(memoryGiB: memoryGiB)
+            ? "*STATIC, SOLVER=ITERATIVE SCALING" : "*STATIC"
+    }
+
+    /// Fully integrated 8-node bricks lock in bending: a cantilever two voxels
+    /// thick deflects 12 % too little (C3D8I: 0.6 %, real ccx run). C3D8I adds
+    /// nine incompatible-mode DOFs per element (3N + 9E equations), so it is
+    /// used only while that system still fits the direct solver.
+    static func solveElementType(for mesh: CalculiXMeshData, memoryGiB: Double?, incompatibleModes: Bool = true) -> String {
+        guard incompatibleModes, mesh.elementType == "C3D8" else { return mesh.elementType }
+        return equationCount(elementType: "C3D8I", mesh: mesh) < directSolverEquationLimit(memoryGiB: memoryGiB)
+            ? "C3D8I" : "C3D8"
+    }
+
+    static func equationCount(elementType: String, mesh: CalculiXMeshData) -> Int {
+        3 * mesh.nodes.count + (elementType == "C3D8I" ? 9 * mesh.elements.count : 0)
+    }
+
+    /// Memory of the compute environment (GiB); nil uses the 24 GiB calibration.
+    var solverMemoryGiB: Double?
+    /// false keeps plain C3D8 (e.g. to compare with a full-integration reference).
+    var usesIncompatibleModes = true
     /// Fraction of model height used as min-Z clamp / surface-node tolerance.
     var baseToleranceFraction: Double = 0.01
 
@@ -280,6 +311,8 @@ struct CalculiXInpWriter {
             loadSets: loadSets,
             nodalForces: nodalForces,
             step: step,
+            memoryGiB: solverMemoryGiB,
+            incompatibleModes: usesIncompatibleModes,
             onProgress: { fraction in
                 onProgress(L("Writing CalculiX nodes and elements…"), 0.76 + fraction * 0.17)
             }
@@ -417,6 +450,8 @@ struct CalculiXInpWriter {
         loadSets: [(name: String, nodeIDs: [Int], forcePerNode: (Double, Double, Double))] = [],
         nodalForces: [Int: SIMD3<Double>] = [:],
         step: Step = .staticLinear,
+        memoryGiB: Double? = nil,
+        incompatibleModes: Bool = true,
         onProgress: (Double) -> Void = { _ in }
     ) -> String {
         var lines: [String] = []
@@ -435,7 +470,8 @@ struct CalculiXInpWriter {
                 onProgress(Double(index) / Double(max(mesh.nodes.count, 1)) * 0.5)
             }
         }
-        lines.append("*ELEMENT, TYPE=\(mesh.elementType), ELSET=Eall")
+        let solveElementType = Self.solveElementType(for: mesh, memoryGiB: memoryGiB, incompatibleModes: incompatibleModes)
+        lines.append("*ELEMENT, TYPE=\(solveElementType), ELSET=Eall")
         let sortedElements = mesh.elements.indices.dropFirst().allSatisfy { mesh.elements[$0 - 1].id <= mesh.elements[$0].id }
             ? mesh.elements : mesh.elements.sorted(by: { $0.id < $1.id })
         for (index, element) in sortedElements.enumerated() {
@@ -484,7 +520,11 @@ struct CalculiXInpWriter {
             lines.append("")
             return lines.joined(separator: "\n")
         }
-        lines.append(Self.staticStepKeyword(nodeCount: mesh.nodes.count))
+        lines.append(Self.staticStepKeyword(
+            nodeCount: mesh.nodes.count,
+            equations: Self.equationCount(elementType: solveElementType, mesh: mesh),
+            memoryGiB: memoryGiB
+        ))
         if abs(gravityMagnitude) > 1e-12 {
             lines.append("*DLOAD")
             lines.append(String(format: "Eall, GRAV, %.8g, 0., 0., -1.", abs(gravityMagnitude)))
