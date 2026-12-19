@@ -27,6 +27,8 @@ struct FEMModuleView: View {
     @State private var supportEditor: SupportEditorState?
     @State private var momentEditor: MomentEditorState?
     @State private var coordinateSystemEditor: CoordinateSystemEditorState?
+    /// Moment whose sheet is closed while its axis is clicked in the view.
+    @State private var momentAwaitingAxis: PendingMomentAxis?
     /// B-rep faces of the active STEP work mesh; nil when the part is STL or
     /// was tessellated before face mapping worked.
     @State private var faceCatalog: STEPFaceCatalog?
@@ -45,12 +47,14 @@ struct FEMModuleView: View {
         case support
         case moment
         case coordinateSystem
+        /// One click on a face sets the axis of the moment being edited.
+        case momentAxis
 
         /// Clicks add or remove faces until the selection is confirmed with ✓.
         var collectsFaces: Bool {
             switch self {
             case .faces, .load, .support, .moment: return true
-            case .none, .pointLoad, .coordinateSystem: return false
+            case .none, .pointLoad, .coordinateSystem, .momentAxis: return false
             }
         }
     }
@@ -75,7 +79,7 @@ struct FEMModuleView: View {
             footer: { context.footer(for: $0) },
             willNavigate: { from, to in
                 if from.isSetupStep { model.persistFEMSettingsToManifest() }
-                if to != .loads { cancelPick() }
+                if to != .loads { cancelPick(reopensMoment: false) }
             },
             checks: { context.checks(for: $0) },
             launchStep: .solve,
@@ -119,13 +123,16 @@ struct FEMModuleView: View {
         }
         .sheet(item: $momentEditor) { state in
             SurfaceMomentEditorSheet(state: state, coordinateSystems: model.femSettings.coordinateSystems,
-                                     fittedSystem: fittedSystem(for: state.draft.region)) { moment, newSystem in
+                                     fittedSystem: fittedSystem(for: state.draft.region),
+                                     revolutionCoverage: revolutionCoverage(for: state.draft.region)) { moment, newSystem in
                 if let newSystem { upsertCoordinateSystem(newSystem) }
                 upsertMoment(moment)
                 momentEditor = nil
                 facePickMode = .none
                 draftRegion = nil
                 highlightedTriangles = []
+            } onPickAxis: { moment in
+                beginMomentAxisPick(moment, isNew: state.isNew)
             } onCancel: {
                 momentEditor = nil
             }
@@ -159,6 +166,42 @@ struct FEMModuleView: View {
         faceCatalogPath = path
     }
 
+    /// Share of a full revolution the faces cover around their fitted cylinder
+    /// axis; nil when they are not part of a cylinder.
+    private func revolutionCoverage(for region: FEMFaceRegion) -> Double? {
+        guard let mesh = model.cachedImportedSTLMesh, region.triangleIndices.count >= 3,
+              let cylinder = FEMCylinderFit.fit(mesh: mesh, triangleIndices: region.triangleIndices),
+              cylinder.isCylinder else { return nil }
+        return cylinder.angularCoverage(mesh: mesh, triangleIndices: region.triangleIndices)
+    }
+
+    /// Closes the moment sheet and waits for one click on the part.
+    private func beginMomentAxisPick(_ moment: FEMSurfaceMoment, isNew: Bool) {
+        momentAwaitingAxis = PendingMomentAxis(moment: moment, isNew: isNew)
+        momentEditor = nil
+        draftRegion = nil
+        highlightedTriangles = moment.region.triangleIndices
+        facePickMode = .momentAxis
+        model.statusMessage = L("Click a cylinder face (shaft, bore) to use its axis, or a flat face for its normal.")
+    }
+
+    /// Back to the moment sheet, with the clicked axis when there is one.
+    private func finishMomentAxisPick(_ axis: FEMPickedAxis?) {
+        guard var pending = momentAwaitingAxis else { return }
+        momentAwaitingAxis = nil
+        facePickMode = .none
+        highlightedTriangles = []
+        if let axis {
+            pending.moment.coordinateSystemID = nil
+            pending.moment.axisX = axis.direction.x
+            pending.moment.axisY = axis.direction.y
+            pending.moment.axisZ = axis.direction.z
+            pending.moment.axisOrigin = axis.point
+            pending.moment.axisRadiusMillimetres = axis.radiusMillimetres
+        }
+        momentEditor = .resume(pending.moment, isNew: pending.isNew, token: UUID())
+    }
+
     /// The fitted system offered by the moment and load editors for a pick.
     private func fittedSystem(for region: FEMFaceRegion) -> FEMCoordinateSystem? {
         guard let mesh = model.cachedImportedSTLMesh, region.triangleIndices.count >= 3 else { return nil }
@@ -185,7 +228,14 @@ struct FEMModuleView: View {
         CaseSimpleModeNote { model.experienceSettings.level = .advanced }
     }
 
-    private func cancelPick() {
+    private func cancelPick(reopensMoment: Bool = true) {
+        if facePickMode == .momentAxis, momentAwaitingAxis != nil {
+            if reopensMoment {
+                finishMomentAxisPick(nil)
+                return
+            }
+            momentAwaitingAxis = nil
+        }
         facePickMode = .none
         draftRegion = nil
         highlightedTriangles = []
@@ -301,7 +351,7 @@ struct FEMModuleView: View {
         } else if step == .loads, facePickMode != .none {
             HStack(spacing: 8) {
                 CaseWorkflowPreviewBadge(text: pickModeHint, systemImage: "hand.point.up.left", tint: .orange)
-                if let draftRegion, facePickMode != .pointLoad {
+                if let draftRegion, facePickMode != .pointLoad, facePickMode != .momentAxis {
                     Button(String(format: L("Continue with %@"), selectionLabel(draftRegion))) {
                         openEditor(for: facePickMode, region: draftRegion)
                     }
@@ -1039,10 +1089,24 @@ struct FEMModuleView: View {
             let region: FEMFaceRegion? = extends && !collects
                 ? mesh.flatMap { mesh in picked.flatMap { STLFaceClusterer.toggled($0, in: previous, mesh: mesh) } }
                 : picked
+            let pickedAxis: FEMPickedAxis? = mode == .momentAxis
+                ? mesh.flatMap { mesh in picked.flatMap { FEMPickedAxis.fitted(to: $0, mesh: mesh) } }
+                : nil
             await MainActor.run {
                 guard facePickMode == mode else { return }
                 guard let picked else {
                     model.statusMessage = L("Could not cluster a face at that pick.")
+                    return
+                }
+                if mode == .momentAxis {
+                    guard let pickedAxis else {
+                        model.statusMessage = L("No axis found on that face. Click a cylinder face or a flat face.")
+                        return
+                    }
+                    model.statusMessage = pickedAxis.radiusMillimetres.map {
+                        String(format: L("Axis of a cylinder face, r ≈ %.3g mm."), $0)
+                    } ?? L("Axis along the normal of a flat face.")
+                    finishMomentAxisPick(pickedAxis)
                     return
                 }
                 if collects {
@@ -1094,7 +1158,7 @@ struct FEMModuleView: View {
             }
         case .faces:
             showsLoadTypeChooser = true
-        case .none:
+        case .none, .momentAxis:
             break
         }
     }
@@ -1168,7 +1232,8 @@ struct FEMModuleView: View {
     private func momentSummary(_ moment: FEMSurfaceMoment) -> String {
         let application = (moment.application ?? .distributed).title
         guard let id = moment.coordinateSystemID else {
-            return moment.application == nil ? moment.axisSummary : moment.axisSummary + " · " + application
+            let axis = moment.axisOrigin == nil ? moment.axisSummary : moment.axisSummary + " · " + L("clicked axis")
+            return moment.application == nil ? axis : axis + " · " + application
         }
         guard let system = model.femSettings.coordinateSystems.first(where: { $0.id == id }) else {
             return L("missing coordinate system")
@@ -1203,6 +1268,7 @@ struct FEMModuleView: View {
         case .moment: return L("Pick mode: click a face for a surface moment. Orbit is paused.")
         case .coordinateSystem: return L("Pick mode: click a face to place a coordinate system. Orbit is paused.")
         case .faces: return L("Pick mode: click faces to select them, then confirm with ✓.")
+        case .momentAxis: return L("Pick mode: click a cylinder face for its axis, or a flat face for its normal.")
         case .none: return ""
         }
     }
@@ -1253,7 +1319,7 @@ struct FEMModuleView: View {
 
             Text(
                 estimate.isCapped
-                    ? "Requested \(estimate.requestedCellMillimetres.formatted(.number.precision(.fractionLength(2)))) mm → effective \(estimate.effectiveCellMillimetres.formatted(.number.precision(.fractionLength(2)))) mm (axis cap \(STLMeshPrep.maxCellsPerAxisDefault)) · fill ≈ \(Int(FEMElementEstimate.organicFillFraction * 100))%"
+                    ? "Requested \(estimate.requestedCellMillimetres.formatted(.number.precision(.fractionLength(2)))) mm → effective \(estimate.effectiveCellMillimetres.formatted(.number.precision(.fractionLength(2)))) mm (grid limit \(STLMeshPrep.femMaxGridCells.formatted(.number.notation(.compactName))) cells) · fill ≈ \(Int(FEMElementEstimate.organicFillFraction * 100))%"
                     : "Element \(estimate.requestedCellMillimetres.formatted(.number.precision(.fractionLength(2)))) mm · voxel fill ≈ \(Int(FEMElementEstimate.organicFillFraction * 100))%"
             )
             .font(.caption.monospaced())
@@ -1954,11 +2020,22 @@ private enum SupportEditorState: Identifiable {
 private enum MomentEditorState: Identifiable {
     case create(FEMFaceRegion)
     case edit(FEMSurfaceMoment)
+    /// Back from clicking the axis in the view, with the draft as it was.
+    case resume(FEMSurfaceMoment, isNew: Bool, token: UUID)
 
     var id: String {
         switch self {
         case .create(let region): return "create-\(region.id.uuidString)"
         case .edit(let moment): return moment.id.uuidString
+        case .resume(_, _, let token): return "resume-\(token.uuidString)"
+        }
+    }
+
+    var isNew: Bool {
+        switch self {
+        case .create: return true
+        case .edit: return false
+        case .resume(_, let isNew, _): return isNew
         }
     }
 
@@ -1968,10 +2045,15 @@ private enum MomentEditorState: Identifiable {
             var moment = FEMSurfaceMoment(region: region)
             moment.application = .distributed
             return moment
-        case .edit(let moment):
+        case .edit(let moment), .resume(let moment, _, _):
             return moment
         }
     }
+}
+
+private struct PendingMomentAxis {
+    var moment: FEMSurfaceMoment
+    var isNew: Bool
 }
 
 private enum CoordinateSystemEditorState: Identifiable {
@@ -2180,37 +2262,92 @@ private struct SurfaceSupportEditorSheet: View {
     }
 }
 
+/// Which axis a moment turns about.
+private enum MomentAxisChoice: Hashable {
+    /// A world vector through the centroid of the face nodes.
+    case worldVector
+    /// An axis clicked on the part (cylinder axis or face normal).
+    case clicked
+    /// The axis of the moment's own faces, saved as a new coordinate system.
+    case fittedFace
+    /// One axis of an existing coordinate system (0 = x′, 1 = y′, 2 = z′).
+    case systemAxis(UUID, Int)
+}
+
 private struct SurfaceMomentEditorSheet: View {
     @State private var draft: FEMSurfaceMoment
-    @State private var systemChoice: CoordinateSystemChoice
+    @State private var axisChoice: MomentAxisChoice
     let coordinateSystems: [FEMCoordinateSystem]
     let fittedSystem: FEMCoordinateSystem?
+    let revolutionCoverage: Double?
     let onSave: (FEMSurfaceMoment, FEMCoordinateSystem?) -> Void
+    let onPickAxis: (FEMSurfaceMoment) -> Void
     let onCancel: () -> Void
 
     init(state: MomentEditorState, coordinateSystems: [FEMCoordinateSystem], fittedSystem: FEMCoordinateSystem?,
-         onSave: @escaping (FEMSurfaceMoment, FEMCoordinateSystem?) -> Void, onCancel: @escaping () -> Void) {
+         revolutionCoverage: Double?,
+         onSave: @escaping (FEMSurfaceMoment, FEMCoordinateSystem?) -> Void,
+         onPickAxis: @escaping (FEMSurfaceMoment) -> Void,
+         onCancel: @escaping () -> Void) {
         let draft = state.draft
         _draft = State(initialValue: draft)
         self.coordinateSystems = coordinateSystems
         self.fittedSystem = fittedSystem
-        if let id = draft.coordinateSystemID, coordinateSystems.contains(where: { $0.id == id }) {
-            _systemChoice = State(initialValue: .existing(id))
+        self.revolutionCoverage = revolutionCoverage
+        if let id = draft.coordinateSystemID, let system = coordinateSystems.first(where: { $0.id == id }) {
+            let index = system.kind == .cylindrical ? 2 : min(max(draft.localAxisIndex ?? 2, 0), 2)
+            _axisChoice = State(initialValue: .systemAxis(id, index))
+        } else if draft.coordinateSystemID == nil, draft.axisOrigin != nil {
+            _axisChoice = State(initialValue: .clicked)
         } else if draft.coordinateSystemID == nil, case .create = state, fittedSystem != nil {
             // A shaft seat: torque about its own axis is what is usually meant.
-            _systemChoice = State(initialValue: .fittedFace)
+            _axisChoice = State(initialValue: .fittedFace)
         } else {
-            _systemChoice = State(initialValue: .none)
+            _axisChoice = State(initialValue: .worldVector)
         }
         self.onSave = onSave
+        self.onPickAxis = onPickAxis
         self.onCancel = onCancel
     }
 
-    private var selectedSystem: FEMCoordinateSystem? {
-        switch systemChoice {
-        case .none: return nil
-        case .existing(let id): return coordinateSystems.first { $0.id == id }
-        case .fittedFace: return fittedSystem
+    /// The draft with the chosen axis written into it.
+    private func resolvedDraft() -> FEMSurfaceMoment {
+        var moment = draft
+        switch axisChoice {
+        case .worldVector:
+            moment.coordinateSystemID = nil
+            moment.axisOrigin = nil
+            moment.axisRadiusMillimetres = nil
+        case .clicked:
+            moment.coordinateSystemID = nil
+        case .fittedFace:
+            moment.coordinateSystemID = fittedSystem?.id
+            moment.localAxisIndex = 2
+            moment.axisOrigin = nil
+            moment.axisRadiusMillimetres = nil
+        case .systemAxis(let id, let index):
+            moment.coordinateSystemID = id
+            moment.localAxisIndex = index
+            moment.axisOrigin = nil
+            moment.axisRadiusMillimetres = nil
+        }
+        if moment.application == nil { moment.application = .distributed }
+        return moment
+    }
+
+    private var axisSummary: String? {
+        switch axisChoice {
+        case .worldVector:
+            return nil
+        case .clicked:
+            guard let o = draft.axisOrigin else { return nil }
+            let radius = draft.axisRadiusMillimetres.map { String(format: L(" · r = %.3g mm"), $0) } ?? ""
+            return String(format: L("Through (%.3g, %.3g, %.3g) mm · direction (%.3f, %.3f, %.3f)"),
+                          o.x, o.y, o.z, draft.axisX, draft.axisY, draft.axisZ) + radius
+        case .fittedFace:
+            return fittedSystem?.summary
+        case .systemAxis(let id, _):
+            return coordinateSystems.first { $0.id == id }?.summary
         }
     }
 
@@ -2225,29 +2362,43 @@ private struct SurfaceMomentEditorSheet: View {
             Form {
                 TextField("Name", text: $draft.name)
                 TextField("Torque [N·m]", value: $draft.magnitudeNewtonMetres, format: .number.precision(.significantDigits(4)))
-                Picker("Axis", selection: $systemChoice) {
-                    Text("Vector (world)").tag(CoordinateSystemChoice.none)
-                    ForEach(coordinateSystems) { Text($0.name).tag(CoordinateSystemChoice.existing($0.id)) }
+                Picker("Axis", selection: $axisChoice) {
                     if fittedSystem != nil {
-                        Text("Axis of the picked face (new)").tag(CoordinateSystemChoice.fittedFace)
+                        Text("Axis of the picked face (new)").tag(MomentAxisChoice.fittedFace)
                     }
-                }
-                if let system = selectedSystem {
-                    Text(system.summary)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    if system.kind == .cartesian {
-                        Picker("About", selection: Binding(
-                            get: { draft.localAxisIndex ?? 2 },
-                            set: { draft.localAxisIndex = $0 }
-                        )) {
-                            ForEach(0..<3, id: \.self) { Text(system.kind.axisNames[$0]).tag($0) }
+                    if draft.axisOrigin != nil {
+                        Text("Axis clicked in the view").tag(MomentAxisChoice.clicked)
+                    }
+                    ForEach(coordinateSystems) { system in
+                        if system.kind == .cylindrical {
+                            Text(String(format: L("%@ · axis"), system.name)).tag(MomentAxisChoice.systemAxis(system.id, 2))
+                        } else {
+                            ForEach(0..<3, id: \.self) { index in
+                                Text(String(format: L("%@ · %@ axis"), system.name, system.kind.axisNames[index]))
+                                    .tag(MomentAxisChoice.systemAxis(system.id, index))
+                            }
                         }
                     }
-                } else {
+                    Text("Vector (world)").tag(MomentAxisChoice.worldVector)
+                }
+                Button("Pick axis in the view…", systemImage: "scope") {
+                    onPickAxis(resolvedDraft())
+                }
+                .help(L("Closes this sheet; click a cylinder face (shaft, bore) for its axis or a flat face for its normal."))
+                if let summary = axisSummary {
+                    Text(summary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                if axisChoice == .worldVector || axisChoice == .clicked {
                     TextField("Axis X", value: $draft.axisX, format: .number)
                     TextField("Axis Y", value: $draft.axisY, format: .number)
                     TextField("Axis Z", value: $draft.axisZ, format: .number)
+                }
+                if axisChoice == .worldVector {
+                    Text("The axis passes through the centroid of the face.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
                 Picker("Application", selection: Binding(
                     get: { draft.application ?? .distributed },
@@ -2257,7 +2408,7 @@ private struct SurfaceMomentEditorSheet: View {
                 }
             }
             .formStyle(.grouped)
-            .frame(minWidth: 460)
+            .frame(minWidth: 480)
 
             Text((draft.application ?? .distributed) == .distributed
                  ? "Tangential nodal forces proportional to area × distance from the axis; their moment about the axis equals the torque exactly."
@@ -2265,18 +2416,24 @@ private struct SurfaceMomentEditorSheet: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
+            if let coverage = revolutionCoverage, coverage < 0.9 {
+                Label(String(format: L("These faces cover about %d° of the circumference (STEP splits a shaft seat into half shells). The torque acts as a pure couple without a net force. To load the whole seat, select both halves."),
+                             Int((coverage * 360 / 5).rounded() * 5)),
+                      systemImage: "info.circle")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            }
+
             HStack {
                 Spacer()
                 Button("Cancel", action: onCancel)
                     .keyboardShortcut(.cancelAction)
                 Button("Save", systemImage: "square.and.arrow.down") {
-                    var moment = draft
-                    moment.coordinateSystemID = selectedSystem?.id
-                    if moment.application == nil { moment.application = .distributed }
-                    onSave(moment, systemChoice == .fittedFace ? fittedSystem : nil)
+                    onSave(resolvedDraft(), axisChoice == .fittedFace ? fittedSystem : nil)
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                          || simd_length(SIMD3(draft.axisX, draft.axisY, draft.axisZ)) < 1e-12)
             }
         }
         .padding(24)

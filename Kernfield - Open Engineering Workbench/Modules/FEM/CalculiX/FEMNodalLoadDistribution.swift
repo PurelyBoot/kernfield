@@ -174,10 +174,17 @@ enum FEMNodalLoadDistribution {
         return forces
     }
 
-    /// Statically equivalent tangential forces of a moment M about the axis
-    /// line (origin, â): F_i = M · w_i (â × r_i) / Σ w_j |r_j|², r ⊥ â.
-    /// With area weights the traction is proportional to the radius, the exact
-    /// shear distribution of a circular section in elastic torsion.
+    /// Statically equivalent forces of a moment M about the axis line
+    /// (origin, â): F_i = M · w_i (â × ρ_i) / Σ w_j |ρ_j|², with ρ_i the radial
+    /// vector r_i ⊥ â minus its area-weighted mean r̄.
+    ///
+    /// On a full revolution (a whole shaft seat) r̄ ≈ 0: the forces are
+    /// tangential and the traction grows with the radius, the exact shear
+    /// distribution of a circular section in elastic torsion. On part of a
+    /// revolution — STEP splits a cylinder into two half shells — purely
+    /// tangential forces about the axis would also add a net force of about
+    /// (2/π)·M/r and bend the part; subtracting r̄ removes it, so the face
+    /// carries a pure couple whose axial moment is still exactly M.
     static func distributedMomentForces(
         mesh: CalculiXMeshData,
         nodeIDs: [Int],
@@ -190,13 +197,22 @@ enum FEMNodalLoadDistribution {
         let positions = Dictionary(uniqueKeysWithValues: mesh.nodes.map { ($0.id, SIMD3($0.x, $0.y, $0.z)) })
         let origin = originMetres ?? centroid(of: Array(weights.keys), positions: positions)
         var radial: [(Int, Double, SIMD3<Double>)] = []
-        var denominator = 0.0
+        var weightSum = 0.0
+        var meanRadial = SIMD3<Double>.zero
         for (id, weight) in weights {
             guard let p = positions[id] else { continue }
             var r = p - origin
             r -= simd_dot(r, a) * a
             radial.append((id, weight, r))
-            denominator += weight * simd_length_squared(r)
+            weightSum += weight
+            meanRadial += weight * r
+        }
+        guard weightSum > 0 else { return [:] }
+        meanRadial /= weightSum
+        var denominator = 0.0
+        for index in radial.indices {
+            radial[index].2 -= meanRadial
+            denominator += radial[index].1 * simd_length_squared(radial[index].2)
         }
         guard denominator > 1e-30 else { return [:] }
         var forces: [Int: SIMD3<Double>] = [:]

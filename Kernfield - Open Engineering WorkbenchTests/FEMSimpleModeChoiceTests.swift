@@ -12,15 +12,30 @@ final class FEMSimpleModeChoiceTests: XCTestCase {
         XCTAssertFalse(WorkbenchExperienceLevel.expert.usesSimpleChoices)
     }
 
-    func testMeshFinenessScalesWithPartAndGetsFiner() {
+    func testMeshFinenessFollowsThinnestSideAndGetsFiner() {
         let sizes = FEMMeshFineness.allCases.map { $0.elementSizeMillimetres(for: box) }
-        XCTAssertEqual(sizes, [8, 4, 2])
+        // 30 mm thinnest side: 8, 16 and 40 elements across.
+        XCTAssertEqual(sizes, [3.75, 1.9, 0.75])
         XCTAssertEqual(sizes, sizes.sorted(by: >))
     }
 
-    func testMeshFinenessKeepsTwoElementsThroughThinnestSideAndMinimumCell() {
+    /// A long slender shaft must not be meshed by its length: Ø20 × 149 mm
+    /// used to get 2.5 mm even on "fine" (about 1 500 voxels).
+    func testSlenderShaftGetsFineElementsAcrossItsDiameter() {
+        let shaft = STLBoundingBox(minX: -10, maxX: 10, minY: -10, maxY: 10, minZ: -122.5, maxZ: 26.7)
+        let sizes = FEMMeshFineness.allCases.map { $0.elementSizeMillimetres(for: shaft) }
+        XCTAssertEqual(sizes[0], 2.5, accuracy: 1e-9)
+        XCTAssertEqual(sizes[1], 1.25, accuracy: 1e-9)
+        XCTAssertEqual(sizes[2], 0.5, accuracy: 1e-9)
+        let fine = try! XCTUnwrap(FEMElementEstimate.estimate(boundingBox: shaft, elementSizeMillimetres: sizes[2]))
+        XCTAssertFalse(fine.isCapped)
+        XCTAssertGreaterThan(fine.elements, 100_000)
+    }
+
+    func testMeshFinenessBudgetBoundsFlatPlatesAndMinimumCell() {
         let plate = STLBoundingBox(minX: 0, maxX: 200, minY: 0, maxY: 100, minZ: 0, maxZ: 4)
-        XCTAssertEqual(FEMMeshFineness.coarse.elementSizeMillimetres(for: plate), 2)
+        // 4 mm / 8 = 0.5 mm would give ~220 000 elements; the coarse budget wins.
+        XCTAssertEqual(FEMMeshFineness.coarse.elementSizeMillimetres(for: plate), 0.89)
         let tiny = STLBoundingBox(minX: 0, maxX: 1, minY: 0, maxY: 1, minZ: 0, maxZ: 0.1)
         XCTAssertEqual(FEMMeshFineness.fine.elementSizeMillimetres(for: tiny), STLMeshPrep.minCellMillimetres)
     }
@@ -28,8 +43,25 @@ final class FEMSimpleModeChoiceTests: XCTestCase {
     func testMeshFinenessFallsBackWithoutGeometryAndRecognisesCustomSizes() {
         XCTAssertEqual(FEMMeshFineness.medium.elementSizeMillimetres(for: nil), 2)
         XCTAssertEqual(FEMMeshFineness.matching(elementSizeMillimetres: 2, box: nil), .medium)
-        XCTAssertEqual(FEMMeshFineness.matching(elementSizeMillimetres: 8, box: box), .coarse)
+        XCTAssertEqual(FEMMeshFineness.matching(elementSizeMillimetres: 3.75, box: box), .coarse)
         XCTAssertNil(FEMMeshFineness.matching(elementSizeMillimetres: 3.3, box: box))
+    }
+
+    /// 0.25 mm on a 149 mm shaft needs ~600 cells along the axis; the old
+    /// 360-per-axis cap silently made it 0.5 mm.
+    func testFEMVoxelGridHonoursQuarterMillimetreOnSlenderShaft() {
+        let shaft = STLBoundingBox(minX: -10, maxX: 10, minY: -10, maxY: 10, minZ: -122.5, maxZ: 26.7)
+        let effective = STLMeshPrep.effectiveCellMillimetres(
+            boundingBox: shaft, requestedMillimetres: 0.25,
+            maxCellsPerAxis: STLMeshPrep.femMaxCellsPerAxis, maxGridCells: STLMeshPrep.femMaxGridCells)
+        XCTAssertEqual(effective, 0.25, accuracy: 0.005)
+        // A large part is still bounded by the total grid budget.
+        let car = STLBoundingBox(minX: 0, maxX: 4000, minY: 0, maxY: 1800, minZ: 0, maxZ: 1400)
+        let layout = STLMeshPrep.gridLayout(boundingBox: car, requestedMillimetres: 1,
+                                            maxCellsPerAxis: STLMeshPrep.femMaxCellsPerAxis,
+                                            maxGridCells: STLMeshPrep.femMaxGridCells)
+        let total = Double(layout.counts.x) * Double(layout.counts.y) * Double(layout.counts.z)
+        XCTAssertLessThanOrEqual(total, Double(STLMeshPrep.femMaxGridCells) * 1.02)
     }
 
     func testGravityChoiceKeepsCustomMagnitude() {
@@ -69,7 +101,7 @@ final class FEMSimpleModeChoiceTests: XCTestCase {
         XCTAssertEqual(decoded.solverThreads, 6)
         XCTAssertEqual(decoded.modalModeCount, 12)
         XCTAssertEqual(decoded.parameterStudies, settings.parameterStudies)
-        XCTAssertEqual(decoded.elementSizeMillimetres, 2)
+        XCTAssertEqual(decoded.elementSizeMillimetres, 0.75, accuracy: 1e-9)
         XCTAssertEqual(decoded.gravityMagnitude, 0)
         XCTAssertEqual(decoded.analysisKind, .modal)
     }

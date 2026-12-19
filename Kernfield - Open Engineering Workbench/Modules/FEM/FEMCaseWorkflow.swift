@@ -243,19 +243,31 @@ enum FEMSimpleMaterialChoice: String, CaseIterable, Identifiable {
     }
 }
 
-/// Coarse / medium / fine mesh as a fraction of the part size. Writes the
-/// regular `elementSizeMillimetres`, so advanced mode shows the exact value.
+/// Coarse / medium / fine mesh. The size follows the thinnest overall
+/// dimension of the part (a Ø20 mm shaft gets 8, 16 or 40 elements across its
+/// diameter, whatever its length) and is bounded by an element budget so flat
+/// plates and large assemblies stay solvable. Writes the regular
+/// `elementSizeMillimetres`, so advanced mode shows the exact value.
 enum FEMMeshFineness: String, CaseIterable, Identifiable {
     case coarse, medium, fine
 
     var id: String { rawValue }
 
-    /// Elements along the longest side of the part.
-    var divisionsAlongLongestSide: Double {
+    /// Elements across the thinnest overall dimension of the part.
+    var divisionsAcrossThinnest: Double {
         switch self {
-        case .coarse: return 15
-        case .medium: return 30
-        case .fine: return 60
+        case .coarse: return 8
+        case .medium: return 16
+        case .fine: return 40
+        }
+    }
+
+    /// Upper bound on the estimated number of solid voxel elements.
+    var elementBudget: Double {
+        switch self {
+        case .coarse: return 40_000
+        case .medium: return 150_000
+        case .fine: return 500_000
         }
     }
 
@@ -292,13 +304,18 @@ enum FEMMeshFineness: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Element size [mm] for a part; at least two elements through the thinnest overall dimension.
+    /// Element size [mm] for a part: `divisionsAcrossThinnest` across its
+    /// thinnest dimension, coarsened only when that would exceed the budget.
     func elementSizeMillimetres(for box: STLBoundingBox?) -> Double {
         guard let box else { return fallbackMillimetres }
         let extents = [box.length, box.width, box.height].filter { $0 > 0 }
-        guard let longest = extents.max(), let thinnest = extents.min() else { return fallbackMillimetres }
-        let size = min(longest / divisionsAlongLongestSide, thinnest / 2)
-        let rounded = (size * 100).rounded() / 100
+        guard let thinnest = extents.min() else { return fallbackMillimetres }
+        let filledVolume = extents.reduce(1, *) * FEMElementEstimate.organicFillFraction
+        let budgetSize = extents.count == 3 ? cbrt(filledVolume / elementBudget) : 0
+        let size = max(thinnest / divisionsAcrossThinnest, budgetSize)
+        // Steps of 0.01 mm below 1 mm, 0.05 mm below 10 mm, 0.5 mm above.
+        let perMillimetre = size < 1 ? 100.0 : (size < 10 ? 20.0 : 2.0)
+        let rounded = (size * perMillimetre).rounded() / perMillimetre
         return max(STLMeshPrep.minCellMillimetres, rounded)
     }
 

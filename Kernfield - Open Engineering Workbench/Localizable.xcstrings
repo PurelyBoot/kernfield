@@ -1,6 +1,156 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ · %@ axis" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$@-Achse"
+          }
+        }
+      }
+    },
+    "%@ · axis" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · Achse"
+          }
+        }
+      }
+    },
+    "Axis along the normal of a flat face." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Achse entlang der Normalen einer ebenen Fläche."
+          }
+        }
+      }
+    },
+    "Axis clicked in the view" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im Fenster angeklickte Achse"
+          }
+        }
+      }
+    },
+    "Axis of a cylinder face, r ≈ %.3g mm." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Achse einer Zylinderfläche, r ≈ %.3g mm."
+          }
+        }
+      }
+    },
+    "Click a cylinder face (shaft, bore) to use its axis, or a flat face for its normal." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zylinderfläche (Welle, Bohrung) anklicken, um ihre Achse zu verwenden, oder eine ebene Fläche für ihre Normale."
+          }
+        }
+      }
+    },
+    "Closes this sheet; click a cylinder face (shaft, bore) for its axis or a flat face for its normal." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schließt dieses Fenster; dann eine Zylinderfläche (Welle, Bohrung) für ihre Achse oder eine ebene Fläche für ihre Normale anklicken."
+          }
+        }
+      }
+    },
+    "No axis found on that face. Click a cylinder face or a flat face." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf dieser Fläche wurde keine Achse gefunden. Bitte eine Zylinderfläche oder eine ebene Fläche anklicken."
+          }
+        }
+      }
+    },
+    "Pick axis in the view…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Achse im 3D-Fenster anklicken…"
+          }
+        }
+      }
+    },
+    "Pick mode: click a cylinder face for its axis, or a flat face for its normal." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auswahlmodus: Zylinderfläche für ihre Achse oder ebene Fläche für ihre Normale anklicken."
+          }
+        }
+      }
+    },
+    "Requested %@ mm → effective %@ mm (grid limit %@ cells) · fill ≈ %lld%%" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Angefordert %1$@ mm → tatsächlich %2$@ mm (Rastergrenze %3$@ Zellen) · Füllgrad ≈ %4$lld %%"
+          }
+        }
+      }
+    },
+    "The axis passes through the centroid of the face." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Achse verläuft durch den Schwerpunkt der Fläche."
+          }
+        }
+      }
+    },
+    "These faces cover about %d° of the circumference (STEP splits a shaft seat into half shells). The torque acts as a pure couple without a net force. To load the whole seat, select both halves." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Flächen decken etwa %d° des Umfangs ab (STEP teilt einen Wellensitz in Halbschalen). Das Moment wirkt als reines Kräftepaar ohne resultierende Kraft. Um den ganzen Sitz zu belasten, beide Hälften auswählen."
+          }
+        }
+      }
+    },
+    "Through (%.3g, %.3g, %.3g) mm · direction (%.3f, %.3f, %.3f)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Durch (%.3g, %.3g, %.3g) mm · Richtung (%.3f, %.3f, %.3f)"
+          }
+        }
+      }
+    },
+    "clicked axis" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "angeklickte Achse"
+          }
+        }
+      }
+    },
     "%@ selected" : {
       "localizations" : {
         "de" : {
@@ -40084,16 +40234,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Angegeben ist der für die Wertung verwendete Mittelwert eines Kreises. Pylonenstrafen und Fahrerstreuung sind nicht enthalten."
-          }
-        }
-      }
-    },
-    "Requested %@ mm → effective %@ mm (axis cap %lld) · fill ≈ %lld%%" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Angefordert %@ mm → effektiv %@ mm (Achsgrenze %lld) · Füllung ≈ %lld %%"
           }
         }
       }

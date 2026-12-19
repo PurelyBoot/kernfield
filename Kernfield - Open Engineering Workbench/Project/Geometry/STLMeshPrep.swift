@@ -261,6 +261,12 @@ enum STLMeshPrep {
     static let minCellMillimetres = 0.15
     /// Higher budget so toy-scale CAD (~0.5–1 m) can keep ~2 mm cells without forced coarsening.
     static let maxCellsPerAxisDefault = 360
+    /// FEM grids: a slender part (a 150 mm shaft at 0.25 mm needs ~600 cells
+    /// along its axis) must not be coarsened by the per-axis cap; the total
+    /// grid budget below bounds memory and run time instead.
+    static let femMaxCellsPerAxis = 1_200
+    /// Total grid cells (solid and empty) of an FEM voxel grid, ~3 bytes each.
+    static let femMaxGridCells = 40_000_000
 
     /// When `triangleCount >= denseTriangleThreshold`, voxelize; use `0` to always voxelize.
     @discardableResult
@@ -268,7 +274,9 @@ enum STLMeshPrep {
         from sourceURL: URL,
         to destinationURL: URL,
         targetEdgeMillimetres: Double,
-        denseTriangleThreshold: Int = 25_000
+        denseTriangleThreshold: Int = 25_000,
+        maxCellsPerAxis: Int = maxCellsPerAxisDefault,
+        maxGridCells: Int? = nil
     ) throws -> MeshPrepResult {
         let mesh = try STLAnalyzer().parseSTL(at: sourceURL.path)
         let healed = stripDegenerateTriangles(mesh)
@@ -279,7 +287,8 @@ enum STLMeshPrep {
             let solid = try voxelize(
                 mesh: healed,
                 cellSizeMillimetres: max(targetEdgeMillimetres, minCellMillimetres),
-                maxCellsPerAxis: maxCellsPerAxisDefault
+                maxCellsPerAxis: maxCellsPerAxis,
+                maxGridCells: maxGridCells
             )
             let count = try writeVoxelShellBinarySTL(solid: solid, sourceBounds: healed.boundingBox, to: destinationURL)
             return MeshPrepResult(triangleCount: count, usedVoxelization: true, voxelSolid: solid)
@@ -293,9 +302,11 @@ enum STLMeshPrep {
     static func voxelize(
         mesh: STLMesh,
         cellSizeMillimetres: Double,
-        maxCellsPerAxis: Int = maxCellsPerAxisDefault
+        maxCellsPerAxis: Int = maxCellsPerAxisDefault,
+        maxGridCells: Int? = nil
     ) throws -> VoxelSolid {
-        let grid = gridLayout(boundingBox: mesh.boundingBox, requestedMillimetres: cellSizeMillimetres, maxCellsPerAxis: maxCellsPerAxis)
+        let grid = gridLayout(boundingBox: mesh.boundingBox, requestedMillimetres: cellSizeMillimetres,
+                              maxCellsPerAxis: maxCellsPerAxis, maxGridCells: maxGridCells)
         let nx = grid.counts.x, ny = grid.counts.y, nz = grid.counts.z
         let minX = grid.minimum.x, minY = grid.minimum.y, minZ = grid.minimum.z
         let dx = grid.cell.x, dy = grid.cell.y, dz = grid.cell.z
@@ -579,13 +590,15 @@ enum STLMeshPrep {
         return try writeVoxelShellBinarySTL(solid: solid, sourceBounds: mesh.boundingBox, to: destinationURL)
     }
 
-    /// Effective cell size after the per-axis cap (matches `voxelize`).
+    /// Effective cell size after the per-axis and total caps (matches `voxelize`).
     static func effectiveCellMillimetres(
         boundingBox: STLBoundingBox,
         requestedMillimetres: Double,
-        maxCellsPerAxis: Int = maxCellsPerAxisDefault
+        maxCellsPerAxis: Int = maxCellsPerAxisDefault,
+        maxGridCells: Int? = nil
     ) -> Double {
-        let cell = gridLayout(boundingBox: boundingBox, requestedMillimetres: requestedMillimetres, maxCellsPerAxis: maxCellsPerAxis).cell
+        let cell = gridLayout(boundingBox: boundingBox, requestedMillimetres: requestedMillimetres,
+                              maxCellsPerAxis: maxCellsPerAxis, maxGridCells: maxGridCells).cell
         return max(cell.x, cell.y, cell.z)
     }
 
@@ -601,7 +614,8 @@ enum STLMeshPrep {
     static func gridLayout(
         boundingBox bb: STLBoundingBox,
         requestedMillimetres: Double,
-        maxCellsPerAxis: Int = maxCellsPerAxisDefault
+        maxCellsPerAxis: Int = maxCellsPerAxisDefault,
+        maxGridCells: Int? = nil
     ) -> GridLayout {
         let cell = max(requestedMillimetres, minCellMillimetres)
         let low = SIMD3(bb.minX, bb.minY, bb.minZ)
@@ -609,9 +623,28 @@ enum STLMeshPrep {
         var inner = SIMD3<Int>(1, 1, 1)
         for axis in 0..<3 { inner[axis] = max(1, Int((size[axis] / cell).rounded())) }
         let cap = max(1, maxCellsPerAxis - 2)
-        let scale = max(Double(inner.max()) / Double(cap), 1)
+        var scale = max(Double(inner.max()) / Double(cap), 1)
+        if let maxGridCells, maxGridCells > 0 {
+            // Total budget: coarsen all axes together by the cube root of the excess.
+            let total = Double(inner.x + 2) * Double(inner.y + 2) * Double(inner.z + 2)
+            scale = max(scale, cbrt(total / Double(maxGridCells)))
+        }
         if scale > 1 {
-            for axis in 0..<3 { inner[axis] = max(1, Int(ceil(Double(inner[axis]) / scale))) }
+            let requested = inner
+            func coarsened(_ scale: Double) -> SIMD3<Int> {
+                var result = requested
+                for axis in 0..<3 { result[axis] = max(1, Int(ceil(Double(requested[axis]) / scale))) }
+                return result
+            }
+            inner = coarsened(scale)
+            // Rounding up per axis can overshoot the total budget slightly.
+            if let maxGridCells, maxGridCells > 0 {
+                while Double(inner.x + 2) * Double(inner.y + 2) * Double(inner.z + 2) > Double(maxGridCells),
+                      inner.max() > 1 {
+                    scale *= 1.01
+                    inner = coarsened(scale)
+                }
+            }
         }
         var counts = SIMD3<Int>(0, 0, 0)
         var minimum = SIMD3<Double>(0, 0, 0)

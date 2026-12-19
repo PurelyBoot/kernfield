@@ -32,7 +32,9 @@ struct FEMElementEstimate: Equatable, Sendable {
         guard elementSizeMillimetres > 0 else { return nil }
         let effective = STLMeshPrep.effectiveCellMillimetres(
             boundingBox: boundingBox,
-            requestedMillimetres: elementSizeMillimetres
+            requestedMillimetres: elementSizeMillimetres,
+            maxCellsPerAxis: STLMeshPrep.femMaxCellsPerAxis,
+            maxGridCells: STLMeshPrep.femMaxGridCells
         )
         let dx = max(boundingBox.maxX - boundingBox.minX, effective)
         let dy = max(boundingBox.maxY - boundingBox.minY, effective)
@@ -41,10 +43,7 @@ struct FEMElementEstimate: Equatable, Sendable {
         let ny = max(1, Int(ceil(dy / effective)))
         let nz = max(1, Int(ceil(dz / effective)))
         let brick = nx * ny * nz
-        let cap = STLMeshPrep.maxCellsPerAxisDefault
-            * STLMeshPrep.maxCellsPerAxisDefault
-            * STLMeshPrep.maxCellsPerAxisDefault
-        let elements = min(Int(Double(brick) * organicFillFraction), cap)
+        let elements = min(Int(Double(brick) * organicFillFraction), STLMeshPrep.femMaxGridCells)
         let budget = MeshCellBudget.forFEMHardware(hardware)
         return FEMElementEstimate(
             elements: elements,

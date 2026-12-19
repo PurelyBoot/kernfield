@@ -129,6 +129,28 @@ struct FEMCoordinateSystem: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+/// An axis line picked on the part: the fitted axis of a cylinder face, or
+/// the normal through the centroid of any other face.
+struct FEMPickedAxis: Equatable, Sendable {
+    /// Unit direction.
+    var direction: SIMD3<Double>
+    /// Point on the axis, level with the face centroid [mm].
+    var point: SIMD3<Double>
+    /// Radius of the cylinder face, nil for a face normal.
+    var radiusMillimetres: Double?
+
+    static func fitted(to region: FEMFaceRegion, mesh: STLMesh) -> FEMPickedAxis? {
+        let centroid = SIMD3(region.centroidX, region.centroidY, region.centroidZ)
+        if let cylinder = FEMCylinderFit.fit(mesh: mesh, triangleIndices: region.triangleIndices), cylinder.isCylinder {
+            let point = cylinder.point + simd_dot(centroid - cylinder.point, cylinder.axis) * cylinder.axis
+            return FEMPickedAxis(direction: cylinder.axis, point: point, radiusMillimetres: cylinder.radius)
+        }
+        let normal = SIMD3(region.normalX, region.normalY, region.normalZ)
+        guard simd_length(normal) > 1e-9 else { return nil }
+        return FEMPickedAxis(direction: simd_normalize(normal), point: centroid, radiusMillimetres: nil)
+    }
+}
+
 /// Least-squares cylinder through a triangulated face. Every normal of a
 /// cylinder is perpendicular to its axis, so the axis is the eigenvector of
 /// Σ A·n·nᵀ with the smallest eigenvalue; each normal line through its
@@ -201,6 +223,30 @@ struct FEMCylinderFit: Equatable, Sendable {
         let variance = radii.reduce(0) { $0 + $1.0 * pow($1.1 - radius, 2) } / total
         return FEMCylinderFit(axis: axis, point: point, radius: radius,
                               relativeResidual: sqrt(variance) / radius, normalSpread: spread)
+    }
+
+    /// Share of the full revolution (0…1) covered by the face around this
+    /// axis, from the triangle centroids in 5° sectors. STEP cylinders are
+    /// usually two half shells, so one picked shell covers about 0.5.
+    func angularCoverage(mesh: STLMesh, triangleIndices: [Int]) -> Double {
+        let a = simd_normalize(axis)
+        let seed: SIMD3<Double> = abs(a.x) < 0.9 ? SIMD3(1, 0, 0) : SIMD3(0, 1, 0)
+        let u = simd_normalize(seed - simd_dot(seed, a) * a)
+        let v = simd_cross(a, u)
+        let sectors = 72
+        var covered = [Bool](repeating: false, count: sectors)
+        for t in triangleIndices where t >= 0 && t < mesh.triangleCount {
+            let (p0, p1, p2) = STLFaceClusterer.triangleVertices(mesh: mesh, triangle: t)
+            let corners = [SIMD3(p0.0, p0.1, p0.2), SIMD3(p1.0, p1.1, p1.2), SIMD3(p2.0, p2.1, p2.2)]
+            // Corners and centroid, so coarse triangles spanning a sector still count.
+            for q in corners + [(corners[0] + corners[1] + corners[2]) / 3] {
+                let r = q - point
+                let angle = atan2(simd_dot(r, v), simd_dot(r, u))
+                let index = Int(((angle + .pi) / (2 * .pi) * Double(sectors)).rounded(.down))
+                covered[min(max(index, 0), sectors - 1)] = true
+            }
+        }
+        return Double(covered.filter { $0 }.count) / Double(sectors)
     }
 
     private static func outer(_ a: SIMD3<Double>, _ b: SIMD3<Double>) -> simd_double3x3 {

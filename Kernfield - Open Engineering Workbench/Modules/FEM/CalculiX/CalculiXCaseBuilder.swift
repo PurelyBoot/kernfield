@@ -106,7 +106,9 @@ struct CalculiXCaseBuilder {
                 from: sourceSTL,
                 to: destinationSTL,
                 targetEdgeMillimetres: max(settings.elementSizeMillimetres, STLMeshPrep.minCellMillimetres),
-                denseTriangleThreshold: 0
+                denseTriangleThreshold: 0,
+                maxCellsPerAxis: STLMeshPrep.femMaxCellsPerAxis,
+                maxGridCells: STLMeshPrep.femMaxGridCells
             )
             if prep.usedVoxelization, let solid = prep.voxelSolid, solid.solidCellCount > 0 {
                 _ = try CalculiXVoxelMesher.writeMSH2(

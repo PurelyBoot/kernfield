@@ -161,7 +161,8 @@ struct CalculiXMeshPipeline {
             let healed = STLMeshPrep.stripDegenerateTriangles(mesh)
             guard healed.triangleCount > 0 else { throw STLMeshPrepError.emptyAfterHeal }
             solid = try STLMeshPrep.voxelize(mesh: healed, cellSizeMillimetres: target,
-                                             maxCellsPerAxis: STLMeshPrep.maxCellsPerAxisDefault)
+                                             maxCellsPerAxis: STLMeshPrep.femMaxCellsPerAxis,
+                                             maxGridCells: STLMeshPrep.femMaxGridCells)
             _ = try? VoxelSolidStore.write(solid, nextToSTL: stlURL)
         }
         let meshURL = caseURL.appendingPathComponent(CalculiXVoxelMesher.meshFileName)

@@ -430,6 +430,80 @@ final class FEMLocalSystemTests: XCTestCase {
         XCTAssertEqual(resultant.z, 0, accuracy: 1e-6)
     }
 
+    /// STEP splits a shaft seat into two half shells. Tangential forces about
+    /// the axis on one half would add a net force of (2/π)·M/r and bend the
+    /// shaft; the distribution must stay a pure couple with the exact moment.
+    func testTorqueOnHalfACylinderIsAPureCoupleAboutTheAxis() throws {
+        let ring = ringMesh()
+        let upper = ring.mesh.nodes.filter { ring.outer.contains($0.id) && $0.y > -1e-12 }.map(\.id)
+        let forces = FEMNodalLoadDistribution.distributedMomentForces(
+            mesh: ring.mesh, nodeIDs: upper, axis: SIMD3(0, 0, 1),
+            originMetres: SIMD3(0, 0, 0), magnitudeNewtonMetres: 35)
+        XCTAssertFalse(forces.isEmpty)
+        let result = FEMNodalLoadDistribution.resultant(forces, mesh: ring.mesh, about: .zero)
+        let scale = 35 / ring.radius
+        XCTAssertEqual(simd_length(result.force), 0, accuracy: scale * 1e-9, "no net force")
+        XCTAssertEqual(result.moment.z, 35, accuracy: 1e-9)
+        XCTAssertEqual(result.moment.x, 0, accuracy: 1e-9)
+        XCTAssertEqual(result.moment.y, 0, accuracy: 1e-9)
+
+        // A whole seat keeps the purely tangential torsion distribution.
+        let full = FEMNodalLoadDistribution.distributedMomentForces(
+            mesh: ring.mesh, nodeIDs: ring.outer, axis: SIMD3(0, 0, 1),
+            originMetres: SIMD3(0, 0, 0), magnitudeNewtonMetres: 35)
+        let positions = Dictionary(uniqueKeysWithValues: ring.mesh.nodes.map { ($0.id, SIMD3($0.x, $0.y, $0.z)) })
+        for (id, f) in full {
+            let p = try XCTUnwrap(positions[id])
+            let radial = simd_normalize(SIMD3(p.x, p.y, 0))
+            XCTAssertEqual(simd_dot(simd_normalize(f), radial), 0, accuracy: 1e-9)
+        }
+    }
+
+    /// Half shell of a cylinder, radius 7 mm about the line x = 3, y = −2 along z.
+    private func halfShellSTL() -> (mesh: STLMesh, region: FEMFaceRegion) {
+        let segments = 24
+        var vertices: [Float] = [], indices: [UInt32] = []
+        for k in 0...segments {
+            let a = Double.pi * Double(k) / Double(segments)
+            for z in [0.0, 20.0] {
+                vertices += [Float(3 + 7 * cos(a)), Float(-2 + 7 * sin(a)), Float(z)]
+            }
+        }
+        for k in 0..<segments {
+            let i = UInt32(2 * k)
+            indices += [i, i + 2, i + 1, i + 1, i + 2, i + 3]
+        }
+        let box = STLBoundingBox(minX: -4, maxX: 10, minY: -2, maxY: 5, minZ: 0, maxZ: 20)
+        let mesh = STLMesh(boundingBox: box, vertices: vertices, indices: indices)
+        var region = FEMFaceRegion(triangleIndices: Array(0..<mesh.triangleCount), normalX: 0, normalY: 1, normalZ: 0,
+                                   centroidX: 3, centroidY: 2.5, centroidZ: 10, area: 7 * .pi * 20)
+        region.normalCoherence = 0.64
+        return (mesh, region)
+    }
+
+    /// Clicking a shaft seat gives its own axis line, not the world axis
+    /// through the face centroid, and tells that one shell is half a seat.
+    func testClickedCylinderFaceGivesItsAxisLine() throws {
+        let shell = halfShellSTL()
+        let axis = try XCTUnwrap(FEMPickedAxis.fitted(to: shell.region, mesh: shell.mesh))
+        XCTAssertEqual(abs(axis.direction.z), 1, accuracy: 1e-6)
+        XCTAssertEqual(axis.point.x, 3, accuracy: 1e-3)
+        XCTAssertEqual(axis.point.y, -2, accuracy: 1e-3)
+        XCTAssertEqual(axis.point.z, 10, accuracy: 1e-3)
+        XCTAssertEqual(try XCTUnwrap(axis.radiusMillimetres), 7, accuracy: 0.05)
+
+        let fit = try XCTUnwrap(FEMCylinderFit.fit(mesh: shell.mesh, triangleIndices: shell.region.triangleIndices))
+        XCTAssertEqual(fit.angularCoverage(mesh: shell.mesh, triangleIndices: shell.region.triangleIndices), 0.5, accuracy: 0.05)
+
+        var moment = FEMSurfaceMoment(region: shell.region, axisX: axis.direction.x, axisY: axis.direction.y,
+                                      axisZ: axis.direction.z, magnitudeNewtonMetres: 35)
+        moment.axisOrigin = axis.point
+        let resolved = try XCTUnwrap(moment.resolvedAxis(in: []))
+        XCTAssertEqual(try XCTUnwrap(resolved.origin).x, 3, accuracy: 1e-3)
+        let decoded = try JSONDecoder().decode(FEMSurfaceMoment.self, from: JSONEncoder().encode(moment))
+        XCTAssertEqual(decoded, moment)
+    }
+
     func testTotalNormalForceOnACurvedSelectionKeepsItsMagnitude() throws {
         let ring = ringMesh()
         let load = FEMSurfaceLoad(name: "F", region: curvedRegion(), direction: .normalOutward,

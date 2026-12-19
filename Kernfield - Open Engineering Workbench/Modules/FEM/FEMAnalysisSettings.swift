@@ -79,6 +79,24 @@ struct FEMSurfaceMoment: Codable, Equatable, Identifiable, Sendable {
     var localAxisIndex: Int? = nil
     /// Nil keeps the legacy force couple about the node centroid.
     var application: FEMMomentApplication? = nil
+    /// Point on the axis line [mm, model coordinates] for a vector axis, e.g.
+    /// the axis of a face clicked in the view. Nil: the axis passes through the
+    /// centroid of the moment's face nodes.
+    var axisOriginX: Double? = nil
+    var axisOriginY: Double? = nil
+    var axisOriginZ: Double? = nil
+    /// Radius of the clicked cylinder face [mm], for display only.
+    var axisRadiusMillimetres: Double? = nil
+
+    var axisOrigin: SIMD3<Double>? {
+        get {
+            guard let axisOriginX, let axisOriginY, let axisOriginZ else { return nil }
+            return SIMD3(axisOriginX, axisOriginY, axisOriginZ)
+        }
+        set {
+            axisOriginX = newValue?.x; axisOriginY = newValue?.y; axisOriginZ = newValue?.z
+        }
+    }
 
     /// Unit axis and, when known, a point on it [mm, model coordinates].
     func resolvedAxis(in systems: [FEMCoordinateSystem]) -> (axis: SIMD3<Double>, origin: SIMD3<Double>?)? {
@@ -90,7 +108,7 @@ struct FEMSurfaceMoment: Codable, Equatable, Identifiable, Sendable {
         }
         let axis = SIMD3(axisX, axisY, axisZ)
         guard simd_length(axis) > 1e-12 else { return nil }
-        return (simd_normalize(axis), nil)
+        return (simd_normalize(axis), axisOrigin)
     }
 
     init(

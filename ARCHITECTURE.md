@@ -132,10 +132,21 @@ A project is a directory `Name.kernfield` containing `project.json`,
   area vector Σ A·n̂ of the exterior element faces it shares
   (`FEMNodalLoadDistribution.areaVectors`), so pressure gives F_i = ∓p·a_i
   with the exact resultant; flat single faces keep the uniform split.
+  Distributed moments subtract the area-weighted mean radial vector, so a
+  face covering only part of a revolution (STEP half shells of a shaft seat)
+  carries a pure couple (zero resultant, exact axial moment) instead of an
+  extra net force of ≈ (2/π)·M/r. The moment sheet lists every axis of every
+  coordinate system separately and can take its axis from one click on the
+  part (`FEMPickedAxis`: fitted cylinder axis, or face normal through the
+  centroid), stored as `axisOrigin` + vector on `FEMSurfaceMoment`.
   External CFD still has one body wall patch; CAD-face-specific OpenFOAM
   patches and native proprietary CAD readers are not implemented yet.
   New FEM cases defer voxelization until the Mesh step (`pendingVoxel` in the
-  case manifest). STEP-based external CFD cases retain a copy of the exact
+  case manifest). FEM voxel grids allow up to `STLMeshPrep.femMaxCellsPerAxis`
+  (1 200) cells per axis within a total budget of `femMaxGridCells` (40 M), so
+  slender parts keep the requested size (a 149 mm shaft at 0.25 mm). The
+  coarse/medium/fine presets (`FEMMeshFineness`) give 8/16/40 elements across
+  the thinnest overall dimension, bounded by an element budget. STEP-based external CFD cases retain a copy of the exact
   master and chosen unit scale; the Mesh step re-tessellates that master at
   a resolution derived from the background cell size before surfaceFeatures
   and snappyHexMesh. The import-time STL remains the display/picking surface.
