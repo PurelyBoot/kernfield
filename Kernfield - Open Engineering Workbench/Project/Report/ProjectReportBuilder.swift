@@ -134,7 +134,7 @@ enum ProjectReportBuilder {
             }
         }
         if let mesh = model.cfdPressureSectionMesh,
-           let section = CFDPressureSection.compute(mesh: mesh, flowDirection: model.cfdSettings.flowDirection, spanFraction: 0.5),
+           let section = CFDPressureSection.compute(mesh: mesh, flowDirection: model.cfdSettings.flowDirection, upDirection: model.cfdSettings.effectiveUpDirection, spanFraction: 0.5),
            !section.points.isEmpty {
             let upper = section.points.filter(\.isUpper).sorted { $0.chordFraction < $1.chordFraction }
             let lower = section.points.filter { !$0.isUpper }.sorted { $0.chordFraction < $1.chordFraction }

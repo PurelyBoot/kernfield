@@ -138,6 +138,9 @@ struct CFDModuleView: View {
                 }
             }
             AnalysisGeometryPicker(moduleID: "cfd.openfoam")
+            // Flow and up direction decide which face is inlet, outlet, floor
+            // and side, so they come before the size factors.
+            flowOrientationBox(model: model)
             if model.experienceSettings.level == .basic {
                 basicDomainPage(model: model)
             } else {
@@ -253,15 +256,14 @@ struct CFDModuleView: View {
             GroupBox("2 · Boundary conditions") {
                 Form {
                     LabeledContent {
-                        Picker("Flow direction", selection: $model.cfdSettings.flowDirection) {
-                            ForEach(CFDFlowDirection.allCases) { Text($0.rawValue).tag($0) }
-                        }
-                        .labelsHidden()
-                        .onChange(of: model.cfdSettings.flowDirection) { _, _ in
-                            model.updateAutomaticCharacteristicLength()
+                        HStack(spacing: 8) {
+                            Text(verbatim: model.cfdSettings.orientationSummary + " · " + model.cfdSettings.groundMode.title)
+                                .font(.callout.monospaced())
+                                .textSelection(.enabled)
+                            Button("Change…") { model.cfdStep = .domain }
                         }
                     } label: {
-                        FieldInfoLabel(title: L("Flow direction"), info: L("Freestream / inlet direction in the wind-tunnel domain relative to the geometry axes."))
+                        FieldInfoLabel(title: L("Flow direction and floor"), info: L("Set in the Computational domain step: the flow direction fixes inlet and outlet, the up direction the floor, ceiling and sides."))
                     }
                     LabeledContent {
                         TextField("Inlet velocity", value: $model.cfdSettings.inletVelocity, format: .number.precision(.fractionLength(2)))
@@ -269,14 +271,6 @@ struct CFDModuleView: View {
                             .frame(maxWidth: 120)
                     } label: {
                         FieldInfoLabel(title: L("Inlet velocity [m/s]"), info: L("Uniform inlet speed. Used for boundary conditions, Reynolds number, and force-coefficient reference."))
-                    }
-                    LabeledContent {
-                        Picker("Ground", selection: $model.cfdSettings.groundMode) {
-                            ForEach(CFDGroundMode.allCases) { Text(verbatim: $0.title).tag($0) }
-                        }
-                        .labelsHidden()
-                    } label: {
-                        FieldInfoLabel(title: L("Ground"), info: L("Whether the domain floor is a wall (ground effect) or a slip / symmetry-style boundary."))
                     }
                     LabeledContent("Body", value: L("wall ‘vehicle’ (no-slip, wall functions)"))
                     if model.experienceSettings.level != .basic {
@@ -502,15 +496,6 @@ struct CFDModuleView: View {
                     CFDBasicChoice(title: L("Changing flow"), detail: L("See how the flow develops over time"), symbol: "waveform.path", selected: model.cfdSettings.solver == .pimpleFoam) {
                         model.cfdSettings.solver = .pimpleFoam
                     }
-                    CFDBasicChoice(title: L("Free flow"), detail: L("No ground beneath the model"), symbol: "cloud", selected: model.cfdSettings.groundMode == .freeFlow) {
-                        model.cfdSettings.groundMode = .freeFlow
-                    }
-                    CFDBasicChoice(title: L("Fixed ground"), detail: L("Model near a stationary floor"), symbol: "square.bottomthird.inset.filled", selected: model.cfdSettings.groundMode == .fixedGround) {
-                        model.cfdSettings.groundMode = .fixedGround
-                        if model.cfdSettings.meshTopology == .cGrid {
-                            model.cfdSettings.meshTopology = .hGrid
-                        }
-                    }
                     Text("How fast should the flow be?").font(.headline)
                     CFDBasicChoice(title: L("Gentle flow"), detail: "10 m/s", symbol: "wind", selected: model.cfdSettings.inletVelocity == 10) {
                         model.cfdSettings.inletVelocity = 10
@@ -521,7 +506,7 @@ struct CFDModuleView: View {
                     CFDBasicChoice(title: L("Fast flow"), detail: "50 m/s", symbol: "wind", selected: model.cfdSettings.inletVelocity == 50) {
                         model.cfdSettings.inletVelocity = 50
                     }
-                    Text("Flow direction and turbulence model are available in Advanced mode.").font(.caption).foregroundStyle(.secondary)
+                    Text("The turbulence model is available in Advanced mode. Flow direction, floor and ground are set in the domain step.").font(.caption).foregroundStyle(.secondary)
                 }.padding(.vertical, 4)
             }
             GroupBox("3 · Mesh") {
@@ -548,7 +533,7 @@ struct CFDModuleView: View {
 
     private func sideBoundaryEditor(model: WorkbenchModel) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("The inlet and outlet stay prescribed; the ground setting takes priority at zmin. Moving walls use tangential X/Y/Z velocity in m/s; the normal component is zero.")
+            Text("The inlet and outlet stay prescribed; with a ground the floor face is a wall. Moving walls use tangential X/Y/Z velocity in m/s; the normal component is zero.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Text("Symmetry plane: the face mirrors the flow (no flow through it, no shear along it) and is written as OpenFOAM symmetryPlane into the mesh and every field. It must be flat; the face is shown in indigo in the 3D view.")
@@ -556,7 +541,7 @@ struct CFDModuleView: View {
                 .foregroundStyle(.secondary)
             if model.cfdSettings.appliesSymmetryPlane {
                 HStack {
-                    Text(CFDSymmetryPlane.patchName(flowDirection: model.cfdSettings.flowDirection)).frame(width: 52, alignment: .leading)
+                    Text(CFDSymmetryPlane.patchName(flowDirection: model.cfdSettings.flowDirection, upDirection: model.cfdSettings.effectiveUpDirection)).frame(width: 52, alignment: .leading)
                     Text("Symmetry plane (half model)").foregroundStyle(.secondary)
                 }
             }
@@ -564,6 +549,9 @@ struct CFDModuleView: View {
                 let boundary = model.cfdSettings.sideBoundaries[patch] ?? CFDSideBoundary()
                 HStack {
                     Text(patch).frame(width: 52, alignment: .leading)
+                    Text(roleTitle(patch, settings: model.cfdSettings))
+                        .font(.caption).foregroundStyle(.secondary)
+                        .frame(width: 70, alignment: .leading)
                     Picker(patch, selection: sideBoundaryBinding(model: model, patch: patch).kind) {
                         ForEach(CFDSideBoundaryKind.allCases, id: \.self) { kind in
                             Text(kind.title).tag(kind)
@@ -593,13 +581,90 @@ struct CFDModuleView: View {
         }
     }
 
+    /// Floor, ceiling and the two sides (all parallel to the flow). Inlet,
+    /// outlet, the ground wall and the half-model plane have no editor.
     private func expertSidePatches(for settings: CFDAnalysisSettings) -> [String] {
-        let flowAxis = String(settings.flowDirection.rawValue.suffix(1)).lowercased()
-        // The half-model mid-plane is always a symmetry plane; it has no editor.
-        let symmetry = settings.appliesSymmetryPlane ? CFDSymmetryPlane.patchName(flowDirection: settings.flowDirection) : nil
-        return ["xmin", "xmax", "ymin", "ymax", "zmin", "zmax"].filter {
-            !$0.hasPrefix(flowAxis) && !($0 == "zmin" && settings.groundMode != .freeFlow) && $0 != symmetry
+        settings.domainPatchRoles
+            .filter { [.floor, .ceiling, .side].contains($0.role) }
+            .map(\.patch)
+    }
+
+    private func roleTitle(_ patch: String, settings: CFDAnalysisSettings) -> String {
+        settings.domainPatchRoles.first { $0.patch == patch }?.role.title ?? ""
+    }
+
+    // MARK: Flow direction, up direction and ground (external flow)
+
+    /// First block of the domain step: the flow direction fixes inlet and
+    /// outlet, the up direction floor, ceiling and sides. The geometry factors
+    /// below are applied in that frame.
+    private func flowOrientationBox(model: WorkbenchModel) -> some View {
+        @Bindable var model = model
+        let settings = model.cfdSettings
+        return GroupBox("Flow direction and floor") {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Choose these first: the inlet lies behind the flow arrow, the outlet in front of its tip. Floor, ceiling and sides are always parallel to the flow; the floor lies below the body along the up direction.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                LabeledContent {
+                    Picker("Flow direction", selection: Binding(
+                        get: { model.cfdSettings.flowDirection },
+                        set: { flow in
+                            model.cfdSettings.setFlowDirection(flow)
+                            model.updateAutomaticCharacteristicLength()
+                        }
+                    )) {
+                        ForEach(CFDFlowDirection.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .frame(maxWidth: 320)
+                    .accessibilityIdentifier("cfd.domain.flowDirection")
+                } label: {
+                    FieldInfoLabel(title: L("Flow direction"), info: L("Freestream / inlet direction in the wind-tunnel domain relative to the geometry axes."))
+                }
+                LabeledContent {
+                    Picker("Up / floor", selection: Binding(
+                        get: { model.cfdSettings.effectiveUpDirection },
+                        set: { model.cfdSettings.upDirection = $0 }
+                    )) {
+                        ForEach(CFDUpDirection.options(for: settings.flowDirection)) { up in
+                            Text(verbatim: up.floorTitle).tag(up)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(maxWidth: 220)
+                    .accessibilityIdentifier("cfd.domain.upDirection")
+                } label: {
+                    FieldInfoLabel(title: L("Up direction / floor"), info: L("Geometry axis that points up, away from the floor. The opposite domain face becomes the floor (the ground wall when a ground is selected), its counterpart the ceiling. Lift is measured along this direction. Change it when the CAD model is not Z-up, e.g. Y-up exports."))
+                }
+                LabeledContent {
+                    Picker("Ground", selection: Binding(
+                        get: { model.cfdSettings.groundMode },
+                        set: { ground in
+                            model.cfdSettings.groundMode = ground
+                            if ground != .freeFlow, model.cfdSettings.meshTopology == .cGrid {
+                                model.cfdSettings.meshTopology = .hGrid
+                            }
+                        }
+                    )) {
+                        ForEach(CFDGroundMode.allCases) { Text(verbatim: $0.title).tag($0) }
+                    }
+                    .labelsHidden()
+                    .frame(maxWidth: 220)
+                    .accessibilityIdentifier("cfd.domain.ground")
+                } label: {
+                    FieldInfoLabel(title: L("Ground"), info: L("Whether the domain floor is a wall (ground effect) or a slip / symmetry-style boundary."))
+                }
+                Text(verbatim: settings.domainPatchRoles.map { "\($0.patch): \($0.role.title)" }.joined(separator: " · "))
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("cfd.domain.patchRoles")
+            }
+            .padding(.vertical, 4)
         }
+        .disabled(model.importedGeometryPath.isEmpty)
     }
 
     private func sideBoundaryBinding(model: WorkbenchModel, patch: String) -> Binding<CFDSideBoundary> {
@@ -622,7 +687,7 @@ struct CFDModuleView: View {
                 .pickerStyle(.segmented)
 
                 if model.cfdSettings.domainSizing.mode == .factors {
-                    Text("Multiples of the geometry extent along each axis. Upstream and downstream follow the selected flow direction; side scales the width, height the vertical extent. The ground option fixes the floor at the geometry bottom.")
+                    Text("Multiples of the geometry extent, in the frame chosen above: upstream and downstream along the flow, side across it (the width), height along the up direction. With a ground the floor lies at the underside of the geometry.")
                         .font(.caption).foregroundStyle(.secondary)
                     HStack(spacing: 12) {
                         domainFactorField(L("Upstream"), value: $model.cfdSettings.domainSizing.upstreamFactor)
@@ -780,7 +845,8 @@ struct CFDModuleView: View {
                             exportDirectoryURL: model.cfdExportsDirectoryURL,
                             backgroundStyle: .adaptive,
                             showExtremaLabels: false,
-                            flowDirection: model.cfdSettings.flowDirection
+                            flowDirection: model.cfdSettings.flowDirection,
+                            upDirection: model.cfdSettings.effectiveUpDirection
                         )
                         .frame(height: 320)
                     }
@@ -968,7 +1034,7 @@ struct CFDModuleView: View {
                         Divider()
                         DisclosureGroup(L("Pressure distribution (Cp section)")) {
                             if let mesh = model.cfdPressureSectionMesh {
-                                CFDPressureSectionView(mesh: mesh, flowDirection: model.cfdSettings.flowDirection)
+                                CFDPressureSectionView(mesh: mesh, flowDirection: model.cfdSettings.flowDirection, upDirection: model.cfdSettings.effectiveUpDirection)
                             } else {
                                 Button("Load Cp section", systemImage: "chart.xyaxis.line") {
                                     Task { await model.loadCFDPressureSection() }
@@ -1091,9 +1157,9 @@ struct CFDModuleView: View {
 
                     DisclosureGroup(L("Pressure distribution (Cp section)")) {
                         if let mesh = model.cfdPressureSectionMesh {
-                            CFDPressureSectionView(mesh: mesh, flowDirection: model.cfdSettings.flowDirection)
+                            CFDPressureSectionView(mesh: mesh, flowDirection: model.cfdSettings.flowDirection, upDirection: model.cfdSettings.effectiveUpDirection)
                         } else if let surface = model.cfdSurfaceMesh, model.cfdColorQuantity == .pressure {
-                            CFDPressureSectionView(mesh: surface, flowDirection: model.cfdSettings.flowDirection)
+                            CFDPressureSectionView(mesh: surface, flowDirection: model.cfdSettings.flowDirection, upDirection: model.cfdSettings.effectiveUpDirection)
                         } else {
                             Button(L("Load Cp section"), systemImage: "chart.xyaxis.line") {
                                 Task { await model.loadCFDPressureSection() }
@@ -1344,6 +1410,7 @@ struct CFDModuleView: View {
                                         backgroundStyle: model.cfdReportWhiteBackground ? .reportWhite : .adaptive,
                                         showExtremaLabels: model.showFieldExtremaLabels,
                                         flowDirection: model.cfdSettings.flowDirection,
+                                        upDirection: model.cfdSettings.effectiveUpDirection,
                                         showMidplane: { model.selectCFDPreviewMode(.midplane) },
                                         midplaneFaceOn: model.cfdPreviewMode == .midplane,
                                         timeSeries: vortexTimeSeries(model: model)

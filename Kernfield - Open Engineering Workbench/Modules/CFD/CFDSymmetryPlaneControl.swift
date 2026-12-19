@@ -14,7 +14,7 @@ struct CFDSymmetryPlaneControl: View {
     var body: some View {
         @Bindable var model = model
         let settings = model.cfdSettings
-        let plane = planeName(settings.flowDirection)
+        let plane = planeName(settings.flowDirection, up: settings.effectiveUpDirection)
         VStack(alignment: .leading, spacing: 6) {
             Toggle(isOn: $model.cfdSettings.usesSymmetryPlane) {
                 Text("Symmetry plane (half model)")
@@ -45,11 +45,11 @@ struct CFDSymmetryPlaneControl: View {
     }
 
     private var checkKey: String {
-        "\(model.cfdSettings.usesSymmetryPlane)|\(model.importedGeometryPath)|\(model.cfdSettings.flowDirection.rawValue)"
+        "\(model.cfdSettings.usesSymmetryPlane)|\(model.importedGeometryPath)|\(model.cfdSettings.flowDirection.rawValue)|\(model.cfdSettings.effectiveUpDirection.rawValue)"
     }
 
-    private func planeName(_ flow: CFDFlowDirection) -> String {
-        let axes = CFDPressureSection.Axes(flowDirection: flow)
+    private func planeName(_ flow: CFDFlowDirection, up: CFDUpDirection) -> String {
+        let axes = CFDPressureSection.Axes(flowDirection: flow, upDirection: up)
         let names = ["X", "Y", "Z"]
         return names[axes.flow] + names[axes.vertical]
     }
@@ -60,11 +60,12 @@ struct CFDSymmetryPlaneControl: View {
             return
         }
         let flow = model.cfdSettings.flowDirection
+        let up = model.cfdSettings.effectiveUpDirection
         let cached = model.cachedImportedSTLMesh
         let path = model.importedGeometryPath
         let result = await Task.detached(priority: .utility) { () -> (CFDSymmetryAssessment?, STLMesh?) in
             guard let mesh = cached ?? (try? STLAnalyzer().parseSTL(at: path)) else { return (nil, nil) }
-            return (CFDSymmetryAssessment.evaluate(mesh: mesh, flowDirection: flow), mesh)
+            return (CFDSymmetryAssessment.evaluate(mesh: mesh, flowDirection: flow, upDirection: up), mesh)
         }.value
         guard !Task.isCancelled else { return }
         if cached == nil, let mesh = result.1, model.importedGeometryPath == path {

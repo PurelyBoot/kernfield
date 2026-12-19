@@ -42,6 +42,8 @@ struct SimulationSettings {
     var sideBoundaries: [String: CFDSideBoundary] = [:]
     var groundVelocity: Double
     var flowDirection: SimulationFlowDirection
+    /// Up direction (floor normal); nil uses `CFDUpDirection.automatic`.
+    var upDirection: CFDUpDirection? = nil
     var solver: SolverType
     var simulationEndTime: Double
     var writeInterval: Double
@@ -59,6 +61,12 @@ struct SimulationSettings {
     var symmetryPatch: String?
     /// Rotating body / body parts (external flow only).
     var rotatingParts: [CFDRotatingPart] = []
+
+    /// Up direction normal to the flow, used for ground, lift and frame.
+    var resolvedUpDirection: CFDUpDirection {
+        let flow = CFDFlowDirection(rawValue: flowDirection.rawValue) ?? .plusX
+        return (upDirection ?? .automatic(for: flow)).resolved(for: flow)
+    }
 
     var kinematicViscosity: Double {
         guard fluidDensity > 0 else { return 0 }
@@ -119,7 +127,8 @@ extension SimulationSettings {
             mode: referenceAreaMode == .custom ? .frontal : referenceAreaMode,
             customSquareMetres: 0,
             boundingBox: boundingBox,
-            flowDirection: cfdDirection
+            flowDirection: cfdDirection,
+            upDirection: resolvedUpDirection
         )
     }
 
@@ -159,6 +168,7 @@ extension CFDAnalysisSettings {
             sideBoundaries: sideBoundaries,
             groundVelocity: groundVelocity,
             flowDirection: SimulationFlowDirection(rawValue: flowDirection.rawValue) ?? .plusX,
+            upDirection: effectiveUpDirection,
             solver: SolverType(rawValue: solver.rawValue) ?? .simpleFoam,
             simulationEndTime: endTimeOrIterations,
             writeInterval: writeInterval,
@@ -171,7 +181,7 @@ extension CFDAnalysisSettings {
             flowStartMode: flowStartMode,
             animationFrameCount: animationFrameCount,
             meshTopology: meshTopology,
-            symmetryPatch: appliesSymmetryPlane ? CFDSymmetryPlane.patchName(flowDirection: flowDirection) : nil,
+            symmetryPatch: appliesSymmetryPlane ? CFDSymmetryPlane.patchName(flowDirection: flowDirection, upDirection: effectiveUpDirection) : nil,
             rotatingParts: caseKind == .externalFlow ? rotatingParts : []
         )
     }
@@ -249,6 +259,8 @@ struct CaseMetadata: Codable {
     /// Optional so pre-existing case JSON remains readable.
     let fluidKind: String?
     let temperatureCelsius: Double?
+    /// Up direction (floor normal); nil in cases written before it existed.
+    var upDirection: String? = nil
 
     static func from(settings: SimulationSettings, caseName: String, stlPath: String?) -> CaseMetadata {
         CaseMetadata(
@@ -271,7 +283,8 @@ struct CaseMetadata: Codable {
             kurvenRadius: settings.kurvenRadius,
             referenceAreaOverride: settings.referenceAreaOverride,
             fluidKind: settings.fluidKind.rawValue,
-            temperatureCelsius: settings.temperatureCelsius
+            temperatureCelsius: settings.temperatureCelsius,
+            upDirection: settings.resolvedUpDirection.rawValue
         )
     }
 

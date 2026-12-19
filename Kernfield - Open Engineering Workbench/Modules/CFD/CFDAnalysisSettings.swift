@@ -40,6 +40,98 @@ enum CFDFlowDirection: String, CaseIterable, Identifiable, Codable, Sendable {
         case .minusZ: return .plusZ
         }
     }
+
+    /// World axis of the flow (0 = X, 1 = Y, 2 = Z).
+    var axis: Int {
+        switch self {
+        case .plusX, .minusX: return 0
+        case .plusY, .minusY: return 1
+        case .plusZ, .minusZ: return 2
+        }
+    }
+
+    /// +1 for flow along the positive axis, -1 against it.
+    var sign: Double {
+        switch self {
+        case .plusX, .plusY, .plusZ: return 1
+        case .minusX, .minusY, .minusZ: return -1
+        }
+    }
+}
+
+/// World direction that points "up" in an external-flow wind tunnel, away
+/// from the floor. Together with the flow direction it fixes every domain
+/// face: inlet behind the flow arrow, outlet in front of its tip, floor and
+/// ceiling normal to this direction, the sides normal to the remaining axis.
+/// Floor, ceiling and sides are therefore always parallel to the flow.
+enum CFDUpDirection: String, CaseIterable, Identifiable, Codable, Sendable {
+    case plusX = "+X"
+    case minusX = "-X"
+    case plusY = "+Y"
+    case minusY = "-Y"
+    case plusZ = "+Z"
+    case minusZ = "-Z"
+
+    var id: String { rawValue }
+
+    var axis: Int {
+        switch self {
+        case .plusX, .minusX: return 0
+        case .plusY, .minusY: return 1
+        case .plusZ, .minusZ: return 2
+        }
+    }
+
+    var sign: Double {
+        switch self {
+        case .plusX, .plusY, .plusZ: return 1
+        case .minusX, .minusY, .minusZ: return -1
+        }
+    }
+
+    var unitVector: (Double, Double, Double) {
+        var v = [0.0, 0.0, 0.0]
+        v[axis] = sign
+        return (v[0], v[1], v[2])
+    }
+
+    init(axis: Int, sign: Double) {
+        switch (axis, sign >= 0) {
+        case (0, true): self = .plusX
+        case (0, false): self = .minusX
+        case (1, true): self = .plusY
+        case (1, false): self = .minusY
+        case (_, true): self = .plusZ
+        default: self = .minusZ
+        }
+    }
+
+    /// Up is normal to the flow; a direction along the flow axis has no floor.
+    func isValid(for flow: CFDFlowDirection) -> Bool { axis != flow.axis }
+
+    /// The convention of earlier versions: +Z, or +Y when the flow runs along Z.
+    static func automatic(for flow: CFDFlowDirection) -> CFDUpDirection {
+        flow.axis == 2 ? .plusY : .plusZ
+    }
+
+    /// The four directions normal to `flow`, the automatic one first.
+    static func options(for flow: CFDFlowDirection) -> [CFDUpDirection] {
+        let first = automatic(for: flow)
+        return [first] + allCases.filter { $0 != first && $0.isValid(for: flow) }
+    }
+
+    /// `self` when it is normal to `flow`, otherwise the automatic direction.
+    func resolved(for flow: CFDFlowDirection) -> CFDUpDirection {
+        isValid(for: flow) ? self : Self.automatic(for: flow)
+    }
+
+    /// Domain face below the body (lowest along this direction).
+    var floorPatch: String { ["x", "y", "z"][axis] + (sign > 0 ? "min" : "max") }
+    /// Domain face above the body.
+    var ceilingPatch: String { ["x", "y", "z"][axis] + (sign > 0 ? "max" : "min") }
+
+    /// Picker label: the direction and the domain face that becomes the floor.
+    var floorTitle: String { L("Up \(rawValue) · floor \(floorPatch)") }
 }
 
 /// Records whether the Reynolds/force reference length was chosen deliberately
@@ -242,6 +334,23 @@ enum CFDSideBoundaryKind: String, CaseIterable, Codable, Sendable {
     }
 }
 
+/// What a face of the external-flow domain box is, from flow and up direction.
+enum CFDDomainPatchRole: String, Sendable {
+    case inlet, outlet, ground, floor, ceiling, side, symmetry
+
+    var title: String {
+        switch self {
+        case .inlet: return L("Inlet")
+        case .outlet: return L("Outlet")
+        case .ground: return L("Ground (wall)")
+        case .floor: return L("Floor")
+        case .ceiling: return L("Ceiling")
+        case .side: return L("Side")
+        case .symmetry: return L("Symmetry plane (half model)")
+        }
+    }
+}
+
 struct CFDSideBoundary: Equatable, Codable, Sendable {
     var kind: CFDSideBoundaryKind = .slip
     var velocityX: Double = 0
@@ -295,6 +404,9 @@ struct CFDAnalysisSettings: Equatable, Codable, Sendable {
     var inletVelocity: Double
     var cellSizeMillimetres: Double
     var flowDirection: CFDFlowDirection
+    /// Up direction of the wind tunnel (normal to the floor). Stored as chosen;
+    /// use `effectiveUpDirection`, which stays normal to the flow.
+    var upDirection: CFDUpDirection = .plusZ
     var turbulenceModel: String
     var fluid: CFDFluidKind
     /// Used when `fluid` is air/water; ignored for lookup when `fluid == .custom`.
@@ -335,15 +447,70 @@ struct CFDAnalysisSettings: Equatable, Codable, Sendable {
     /// The symmetry plane only exists for the wind-tunnel case.
     var appliesSymmetryPlane: Bool { usesSymmetryPlane && caseKind == .externalFlow }
 
+    /// Up direction used for the domain, ground, lift and half model.
+    var effectiveUpDirection: CFDUpDirection { upDirection.resolved(for: flowDirection) }
+
+    /// Domain frame: inlet/outlet from the flow, floor/ceiling from up, sides from the rest.
+    var flowFrame: CFDFlowFrame { CFDFlowFrame(flowDirection: flowDirection, upDirection: effectiveUpDirection) }
+
+    /// Domain face written as the ground wall, nil in free stream.
+    var groundPatchName: String? {
+        groundMode == .freeFlow ? nil : effectiveUpDirection.floorPatch
+    }
+
+    /// "Inflow +X · up +Z · floor zmin · inlet xmin · outlet xmax".
+    var orientationSummary: String {
+        let frame = flowFrame
+        return L("Inflow \(flowDirection.rawValue) · up \(effectiveUpDirection.rawValue) · inlet \(frame.inletPatch) · outlet \(frame.outletPatch) · floor \(frame.floorPatch)")
+    }
+
+    /// Non-default boundary settings stored for faces that are now inlet,
+    /// outlet or ground (after changing the flow or up direction).
+    var ignoredSideBoundaryOverrides: [(patch: String, role: CFDDomainPatchRole)] {
+        guard caseKind == .externalFlow else { return [] }
+        return domainPatchRoles.filter { entry in
+            [.inlet, .outlet, .ground].contains(entry.role)
+                && (sideBoundaries[entry.patch].map { $0.kind != .slip } ?? false)
+        }
+    }
+
+    /// Distance (mm) from the manual domain floor to the body's underside.
+    func manualFloorGap(for body: STLBoundingBox) -> Double? {
+        guard let d = domainSizing.manualBounds else { return nil }
+        let up = effectiveUpDirection
+        return up.sign > 0 ? body.lower(up.axis) - d.lower(up.axis) : d.upper(up.axis) - body.upper(up.axis)
+    }
+
+    /// Sets the flow direction and keeps the up direction normal to it.
+    mutating func setFlowDirection(_ flow: CFDFlowDirection) {
+        flowDirection = flow
+        if !upDirection.isValid(for: flow) { upDirection = .automatic(for: flow) }
+    }
+
+    /// Patch names of the six domain faces, grouped by role.
+    var domainPatchRoles: [(patch: String, role: CFDDomainPatchRole)] {
+        let frame = flowFrame
+        let half = appliesSymmetryPlane ? CFDSymmetryPlane.patchName(flowDirection: flowDirection, upDirection: effectiveUpDirection) : nil
+        return ["xmin", "xmax", "ymin", "ymax", "zmin", "zmax"].map { patch in
+            if patch == frame.inletPatch { return (patch, .inlet) }
+            if patch == frame.outletPatch { return (patch, .outlet) }
+            if patch == groundPatchName { return (patch, .ground) }
+            if patch == half { return (patch, .symmetry) }
+            if patch == frame.floorPatch { return (patch, .floor) }
+            if patch == frame.ceilingPatch { return (patch, .ceiling) }
+            return (patch, .side)
+        }
+    }
+
     /// Domain faces solved as OpenFOAM `symmetryPlane`: the half-model
     /// mid-plane plus every side face set to `.symmetry`. Inlet, outlet and a
     /// ground wall never are, whatever is stored for them.
     var symmetryPatchNames: [String] {
         guard caseKind == .externalFlow else { return [] }
-        let frame = CFDFlowFrame(flowDirection: flowDirection)
+        let frame = flowFrame
         var excluded: Set<String> = [frame.inletPatch, frame.outletPatch]
-        if groundMode != .freeFlow { excluded.insert("zmin") }
-        let half = appliesSymmetryPlane ? CFDSymmetryPlane.patchName(flowDirection: flowDirection) : nil
+        if let ground = groundPatchName { excluded.insert(ground) }
+        let half = appliesSymmetryPlane ? CFDSymmetryPlane.patchName(flowDirection: flowDirection, upDirection: effectiveUpDirection) : nil
         return ["xmin", "xmax", "ymin", "ymax", "zmin", "zmax"].filter { name in
             !excluded.contains(name) && (name == half || sideBoundaries[name]?.kind == .symmetry)
         }
@@ -416,7 +583,7 @@ struct CFDAnalysisSettings: Equatable, Codable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case caseKind, channel, boxChannel
-        case solver, inletVelocity, cellSizeMillimetres, flowDirection, turbulenceModel
+        case solver, inletVelocity, cellSizeMillimetres, flowDirection, upDirection, turbulenceModel
         case fluid, temperatureCelsius, fluidDensity, dynamicViscosity
         case characteristicLengthMetres, characteristicLengthSource, groundMode, sideBoundaries, domainSizing, groundVelocity
         case endTimeOrIterations, writeInterval
@@ -432,6 +599,7 @@ struct CFDAnalysisSettings: Equatable, Codable, Sendable {
         inletVelocity: Double,
         cellSizeMillimetres: Double,
         flowDirection: CFDFlowDirection,
+        upDirection: CFDUpDirection? = nil,
         turbulenceModel: String,
         fluid: CFDFluidKind,
         temperatureCelsius: Double,
@@ -452,6 +620,7 @@ struct CFDAnalysisSettings: Equatable, Codable, Sendable {
         self.inletVelocity = inletVelocity
         self.cellSizeMillimetres = cellSizeMillimetres
         self.flowDirection = flowDirection
+        self.upDirection = (upDirection ?? .automatic(for: flowDirection)).resolved(for: flowDirection)
         self.turbulenceModel = turbulenceModel
         self.fluid = fluid
         self.temperatureCelsius = temperatureCelsius
@@ -480,6 +649,9 @@ struct CFDAnalysisSettings: Equatable, Codable, Sendable {
         inletVelocity = try c.decodeIfPresent(Double.self, forKey: .inletVelocity) ?? 30
         cellSizeMillimetres = try c.decodeIfPresent(Double.self, forKey: .cellSizeMillimetres) ?? 50
         flowDirection = try c.decodeIfPresent(CFDFlowDirection.self, forKey: .flowDirection) ?? .plusX
+        // Projects saved before the up direction existed keep the old convention.
+        upDirection = ((try? c.decodeIfPresent(CFDUpDirection.self, forKey: .upDirection)) ?? nil)?
+            .resolved(for: flowDirection) ?? .automatic(for: flowDirection)
         turbulenceModel = try c.decodeIfPresent(String.self, forKey: .turbulenceModel) ?? "kOmegaSST"
         fluid = try c.decodeIfPresent(CFDFluidKind.self, forKey: .fluid) ?? .air
         temperatureCelsius = try c.decodeIfPresent(Double.self, forKey: .temperatureCelsius) ?? 15
@@ -519,6 +691,7 @@ struct CFDAnalysisSettings: Equatable, Codable, Sendable {
         try c.encode(inletVelocity, forKey: .inletVelocity)
         try c.encode(cellSizeMillimetres, forKey: .cellSizeMillimetres)
         try c.encode(flowDirection, forKey: .flowDirection)
+        try c.encode(upDirection, forKey: .upDirection)
         try c.encode(turbulenceModel, forKey: .turbulenceModel)
         try c.encode(fluid, forKey: .fluid)
         try c.encode(temperatureCelsius, forKey: .temperatureCelsius)
@@ -584,6 +757,9 @@ struct CFDAnalysisSettings: Equatable, Codable, Sendable {
         if let flow = CFDFlowDirection(rawValue: meta.flowDirection) {
             flowDirection = flow
         }
+        // Cases written before the up direction existed used the automatic one.
+        upDirection = meta.upDirection.flatMap(CFDUpDirection.init(rawValue:))?.resolved(for: flowDirection)
+            ?? .automatic(for: flowDirection)
         // Case metadata stores German GroundMode raw values from SimulationSettings.
         switch meta.groundMode {
         case GroundMode.freeFlow.rawValue, CFDGroundMode.freeFlow.rawValue:
@@ -639,57 +815,52 @@ struct ComputationalDomain: Equatable, Codable, Sendable {
 }
 
 enum DomainCalculator {
+    /// Wind-tunnel box around the body. Along the flow the upstream and
+    /// downstream factors scale the streamwise extent (inlet behind the flow
+    /// arrow, outlet in front of its tip); across it the side factor scales
+    /// the span (the axis normal to flow and up) and the vertical factor the
+    /// height along `upDirection`. With a ground the floor lies at the body's
+    /// lowest point along up and the ceiling `groundTopFactor` heights above it.
     static func calculate(
         for boundingBox: STLBoundingBox,
         flowDirection: CFDFlowDirection,
+        upDirection: CFDUpDirection? = nil,
         groundMode: CFDGroundMode,
         sizing: CFDDomainSizing = .standard
     ) -> ComputationalDomain {
-        let length = max(boundingBox.length, 1)
-        let width = max(boundingBox.width, 1)
-        let height = max(boundingBox.height, 1)
+        let frame = CFDFlowFrame(flowDirection: flowDirection, upDirection: upDirection)
+        var low = [boundingBox.minX, boundingBox.minY, boundingBox.minZ]
+        var high = [boundingBox.maxX, boundingBox.maxY, boundingBox.maxZ]
+        let extent = (0..<3).map { max(high[$0] - low[$0], 1) }
 
-        let upstream = max(0, sizing.upstreamFactor)
-        let downstream = max(0, sizing.downstreamFactor)
-        let side = max(0, sizing.sideFactor)
-        var minX = boundingBox.minX - side * length
-        var maxX = boundingBox.maxX + side * length
-        var minY = boundingBox.minY - side * width
-        var maxY = boundingBox.maxY + side * width
-        let vertical = max(0, sizing.verticalFactor)
-        var minZ = boundingBox.minZ - vertical * height
-        var maxZ = boundingBox.maxZ + vertical * height
-
-        switch flowDirection {
-        case .plusX:
-            minX = boundingBox.minX - upstream * length
-            maxX = boundingBox.maxX + downstream * length
-        case .minusX:
-            minX = boundingBox.minX - downstream * length
-            maxX = boundingBox.maxX + upstream * length
-        case .plusY:
-            minY = boundingBox.minY - upstream * width
-            maxY = boundingBox.maxY + downstream * width
-        case .minusY:
-            minY = boundingBox.minY - downstream * width
-            maxY = boundingBox.maxY + upstream * width
-        case .plusZ:
-            minZ = boundingBox.minZ - upstream * height
-            maxZ = boundingBox.maxZ + downstream * height
-        case .minusZ:
-            minZ = boundingBox.minZ - downstream * height
-            maxZ = boundingBox.maxZ + upstream * height
+        // Streamwise: inlet side gets the upstream clearance.
+        let s = frame.streamAxis, ls = extent[s]
+        let upstream = max(0, sizing.upstreamFactor) * ls
+        let downstream = max(0, sizing.downstreamFactor) * ls
+        if frame.streamSign > 0 {
+            low[s] -= upstream; high[s] += downstream
+        } else {
+            low[s] -= downstream; high[s] += upstream
         }
 
-        if groundMode != .freeFlow {
-            minZ = boundingBox.minZ
-            maxZ = boundingBox.maxZ + max(0, sizing.groundTopFactor) * height
+        // Span (sides): symmetric width clearance.
+        let t = frame.spanAxis, side = max(0, sizing.sideFactor) * extent[t]
+        low[t] -= side; high[t] += side
+
+        // Up axis: free stream symmetric, ground at the body's underside.
+        let n = frame.normalAxis, ln = extent[n]
+        if groundMode == .freeFlow {
+            let vertical = max(0, sizing.verticalFactor) * ln
+            low[n] -= vertical; high[n] += vertical
+        } else {
+            let top = max(0, sizing.groundTopFactor) * ln
+            if frame.normalSign > 0 { high[n] += top } else { low[n] -= top }
         }
 
         return ComputationalDomain(
-            minX: minX, maxX: maxX,
-            minY: minY, maxY: maxY,
-            minZ: minZ, maxZ: maxZ
+            minX: low[0], maxX: high[0],
+            minY: low[1], maxY: high[1],
+            minZ: low[2], maxZ: high[2]
         )
     }
 }
@@ -708,28 +879,27 @@ enum ReferenceAreaCalculator {
         }
     }
 
-    /// Area seen along the lift direction (m²). Lift is +Z for horizontal flow
-    /// and +Y for flow along Z, matching the forceCoeffs `liftDir`.
-    static func planformArea(for boundingBox: STLBoundingBox, flowDirection: CFDFlowDirection) -> Double {
-        let lengthM = boundingBox.length / 1000
-        let widthM = boundingBox.width / 1000
-        let heightM = boundingBox.height / 1000
-
-        switch flowDirection {
-        case .plusX, .minusX, .plusY, .minusY: return max(lengthM * widthM, 1e-6)
-        case .plusZ, .minusZ: return max(lengthM * heightM, 1e-6)
-        }
+    /// Area seen along the lift (up) direction (m²): streamwise × span
+    /// extent, matching the forceCoeffs `liftDir`.
+    static func planformArea(
+        for boundingBox: STLBoundingBox, flowDirection: CFDFlowDirection, upDirection: CFDUpDirection? = nil
+    ) -> Double {
+        let up = (upDirection ?? .automatic(for: flowDirection)).resolved(for: flowDirection)
+        let extents = [boundingBox.length, boundingBox.width, boundingBox.height].map { $0 / 1000 }
+        let span = 3 - flowDirection.axis - up.axis
+        return max(extents[flowDirection.axis] * extents[span], 1e-6)
     }
 
     static func area(
         mode: CFDReferenceAreaMode,
         customSquareMetres: Double,
         boundingBox: STLBoundingBox,
-        flowDirection: CFDFlowDirection
+        flowDirection: CFDFlowDirection,
+        upDirection: CFDUpDirection? = nil
     ) -> Double {
         switch mode {
         case .frontal: return estimatedArea(for: boundingBox, flowDirection: flowDirection)
-        case .planform: return planformArea(for: boundingBox, flowDirection: flowDirection)
+        case .planform: return planformArea(for: boundingBox, flowDirection: flowDirection, upDirection: upDirection)
         case .custom: return max(customSquareMetres, 1e-6)
         }
     }

@@ -48,6 +48,8 @@ struct ResultsPreviewView: View {
     var showsFullscreenButton: Bool = true
     /// Set for CFD views: the camera then shows the flow coming from the left.
     var flowDirection: CFDFlowDirection? = nil
+    /// Screen-up for CFD views (floor at the bottom); nil = automatic.
+    var upDirection: CFDUpDirection? = nil
     /// Initial camera distance multiplier for dense detail views.
     var cameraFitScale: CGFloat = 1
     var showMidplane: (() -> Void)? = nil
@@ -86,6 +88,7 @@ struct ResultsPreviewView: View {
                     showExtremaLabels: showExtremaLabels,
                     cameraFitScale: cameraFitScale,
                     flowDirection: flowDirection,
+                    upDirection: upDirection,
                     captureHandle: $captureHandle
                 )
                 .frame(minWidth: minimumViewportSize.width, minHeight: minimumViewportSize.height)
@@ -165,7 +168,7 @@ struct ResultsPreviewView: View {
                 Menu("View") {
                     ForEach(ResultsCameraPreset.allCases, id: \.self) { preset in
                         Button(preset.title) {
-                            captureHandle?.setCamera(preset, mesh: mesh, flowDirection: flowDirection ?? .plusX)
+                            captureHandle?.setCamera(preset, mesh: mesh, flowDirection: flowDirection ?? .plusX, upDirection: upDirection)
                         }
                     }
                     if let showMidplane {
@@ -206,6 +209,7 @@ struct ResultsPreviewView: View {
                     showExtremaLabels: showExtremaLabels,
                     showsFullscreenButton: false,
                     flowDirection: flowDirection,
+                    upDirection: upDirection,
                     cameraFitScale: cameraFitScale,
                     showMidplane: showMidplane,
                     midplaneFaceOn: midplaneFaceOn,
@@ -226,7 +230,7 @@ struct ResultsPreviewView: View {
         }
         .onChange(of: captureHandle != nil) { _, ready in
             if ready && midplaneFaceOn {
-                captureHandle?.setCamera(.side, mesh: mesh, flowDirection: flowDirection ?? .plusX)
+                captureHandle?.setCamera(.side, mesh: mesh, flowDirection: flowDirection ?? .plusX, upDirection: upDirection)
             }
         }
         .onChange(of: companionRegistrationKey, initial: true) { _, _ in registerWithCompanion() }
@@ -444,7 +448,9 @@ final class ResultsPreviewCaptureHandle {
     }
 
     @MainActor
-    fileprivate func setCamera(_ preset: ResultsCameraPreset, mesh: ResultsMeshData, flowDirection: CFDFlowDirection) {
+    fileprivate func setCamera(
+        _ preset: ResultsCameraPreset, mesh: ResultsMeshData, flowDirection: CFDFlowDirection, upDirection: CFDUpDirection? = nil
+    ) {
         guard let view = scnView, let first = mesh.vertices.first else { return }
         var low = first
         var high = first
@@ -459,7 +465,7 @@ final class ResultsPreviewCaptureHandle {
         case .side: flowView = .side
         case .isometric: flowView = .isometric
         }
-        let aligned = PreviewCameraFit.flowAligned(flowView, flow: flowDirection)
+        let aligned = PreviewCameraFit.flowAligned(flowView, flow: flowDirection, up: upDirection)
         PreviewCameraFit.apply(
             to: view, min: SCNVector3(low.x, low.y, low.z), max: SCNVector3(high.x, high.y, high.z),
             direction: aligned.direction, up: aligned.up,
@@ -533,6 +539,7 @@ private struct ResultsPreviewRepresentable: NSViewRepresentable {
     var showExtremaLabels: Bool = true
     var cameraFitScale: CGFloat = 1
     var flowDirection: CFDFlowDirection?
+    var upDirection: CFDUpDirection?
     @Binding var captureHandle: ResultsPreviewCaptureHandle?
 
     @Environment(\.colorScheme) private var colorScheme
@@ -571,6 +578,7 @@ private struct ResultsPreviewRepresentable: NSViewRepresentable {
         }
 
         context.coordinator.pendingFlow = flowDirection
+        context.coordinator.pendingUp = upDirection
         context.coordinator.update(
             in: scn,
             mesh: mesh,
@@ -588,6 +596,7 @@ private struct ResultsPreviewRepresentable: NSViewRepresentable {
             host.applySize(NSSize(width: 420, height: 280))
         }
         context.coordinator.pendingFlow = flowDirection
+        context.coordinator.pendingUp = upDirection
         context.coordinator.update(
             in: host.scnView,
             mesh: mesh,
@@ -626,6 +635,7 @@ private struct ResultsPreviewRepresentable: NSViewRepresentable {
         private var pendingShowExtrema = true
         private var pendingCameraFitScale: CGFloat = 1
         var pendingFlow: CFDFlowDirection?
+        var pendingUp: CFDUpDirection?
         private var lastMeshKey = ""
         private var lastFitKey = ""
         private var lastExtremaKey = ""
@@ -1244,7 +1254,7 @@ private struct ResultsPreviewRepresentable: NSViewRepresentable {
             }
             if let flow = pendingFlow {
                 // CFD: flow from the left, vertical axis up.
-                let aligned = PreviewCameraFit.flowAligned(.isometric, flow: flow)
+                let aligned = PreviewCameraFit.flowAligned(.isometric, flow: flow, up: pendingUp)
                 PreviewCameraFit.apply(to: view, min: minimum, max: maximum,
                                        direction: aligned.direction, up: aligned.up, scale: pendingCameraFitScale)
             } else {

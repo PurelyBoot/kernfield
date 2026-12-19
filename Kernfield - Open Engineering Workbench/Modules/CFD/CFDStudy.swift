@@ -437,7 +437,9 @@ struct CFDMeshStudyEvaluation: Equatable, Sendable {
 /// Pitches the case STL nose-up about its centroid. Freestream, drag and lift
 /// directions stay as they are, so lift and drag remain wind axes.
 enum CFDStudyGeometry {
-    static func rotateCaseSTL(caseURL: URL, angleOfAttackDegrees: Double, flowDirection: CFDFlowDirection) throws {
+    static func rotateCaseSTL(
+        caseURL: URL, angleOfAttackDegrees: Double, flowDirection: CFDFlowDirection, upDirection: CFDUpDirection? = nil
+    ) throws {
         guard angleOfAttackDegrees != 0 else { return }
         // Pitching would move rotating parts off their axes (and drop the STL regions).
         if CFDRotationCaseRecord.load(caseURL: caseURL)?.entries.isEmpty == false {
@@ -451,7 +453,7 @@ enum CFDStudyGeometry {
         for url in files {
             let triangles = try STLIntegrity.readASCII(url)
             guard !triangles.isEmpty else { continue }
-            let rotated = rotate(triangles, angleOfAttackDegrees: angleOfAttackDegrees, flowDirection: flowDirection)
+            let rotated = rotate(triangles, angleOfAttackDegrees: angleOfAttackDegrees, flowDirection: flowDirection, upDirection: upDirection)
             try STLIntegrity.writeASCII(rotated, name: url.deletingPathExtension().lastPathComponent, to: url)
         }
     }
@@ -459,13 +461,14 @@ enum CFDStudyGeometry {
     static func rotate(
         _ triangles: [STLIntegrity.Triangle],
         angleOfAttackDegrees: Double,
-        flowDirection: CFDFlowDirection
+        flowDirection: CFDFlowDirection,
+        upDirection: CFDUpDirection? = nil
     ) -> [STLIntegrity.Triangle] {
-        let axes = CFDPressureSection.Axes(flowDirection: flowDirection)
+        let axes = CFDPressureSection.Axes(flowDirection: flowDirection, upDirection: upDirection)
         var flow = SIMD3<Double>(repeating: 0)
         flow[axes.flow] = axes.flowSign
         var up = SIMD3<Double>(repeating: 0)
-        up[axes.vertical] = 1
+        up[axes.vertical] = axes.verticalSign
         var low = triangles[0].0, high = triangles[0].0
         for (a, b, c) in triangles {
             low = simd_min(low, simd_min(a, simd_min(b, c)))

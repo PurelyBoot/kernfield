@@ -132,7 +132,8 @@ extension WorkbenchModel {
             try CFDStudyGeometry.rotateCaseSTL(
                 caseURL: URL(fileURLWithPath: casePath),
                 angleOfAttackDegrees: angle,
-                flowDirection: cfdSettings.flowDirection
+                flowDirection: cfdSettings.flowDirection,
+                upDirection: cfdSettings.effectiveUpDirection
             )
         }
 

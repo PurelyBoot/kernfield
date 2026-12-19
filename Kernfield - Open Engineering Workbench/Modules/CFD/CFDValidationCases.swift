@@ -64,7 +64,7 @@ enum CFDValidationCases {
         }
         let settings = settings(referenceArea: referenceArea)
         let box = try STLAnalyzer().analyzeSTL(at: stl.path)
-        let domain = DomainCalculator.calculate(for: box, flowDirection: settings.flowDirection, groundMode: settings.groundMode)
+        let domain = DomainCalculator.calculate(for: box, flowDirection: settings.flowDirection, upDirection: settings.effectiveUpDirection, groundMode: settings.groundMode)
         let adapter = OpenFOAMSolverAdapter(compute: model.computeBackend, computeSettings: model.computeSettings)
         let caseURL = try adapter.prepareCase(
             caseName: "Validation_\(name)", stlPath: stl.path, settings: settings, domain: domain, boundingBox: box

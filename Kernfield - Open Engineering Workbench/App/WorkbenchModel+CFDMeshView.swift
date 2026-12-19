@@ -24,7 +24,7 @@ extension WorkbenchModel {
         computeProgress = 0.2
         computeDetail = L("Cutting the mesh (foamPostProcess)…")
         defer { isComputeBusy = false; computeProgress = 0 }
-        let axes = CFDPressureSection.Axes(flowDirection: cfdSettings.flowDirection)
+        let axes = CFDPressureSection.Axes(flowDirection: cfdSettings.flowDirection, upDirection: cfdSettings.effectiveUpDirection)
         do {
             try await runCaseCommand { bootstrap, remote in
                 OpenFOAMMeshViewPipeline.remoteCommand(bootstrap: bootstrap, remoteCase: remote, centre: centre, axes: axes)

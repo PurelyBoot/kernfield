@@ -328,6 +328,23 @@ mode and in the report) is built on the same numbers. Expert mode adds the
 refinement-ratio choice (1.3, √2, 2) and `CFDRichardsonPanel`; a finished mesh
 study also writes `richardson-cellSize.csv` / `richardson-cellCount.csv`.
 
+**Domain orientation (external flow).** The domain step starts with flow
+direction, up direction and ground (`CFDModuleView.flowOrientationBox`), before
+the size factors. `CFDAnalysisSettings.upDirection` (`CFDUpDirection`, ±X/±Y/±Z;
+`effectiveUpDirection` keeps it normal to the flow, default and legacy value
+`CFDUpDirection.automatic` = +Z, or +Y for flow along Z) and the flow direction
+form `CFDFlowFrame` / `CFDPressureSection.Axes`: inlet behind the flow arrow,
+outlet at its tip, floor and ceiling normal to up, sides normal to the span
+axis, so floor, ceiling and sides are always parallel to the flow.
+`DomainCalculator` applies upstream/downstream along the stream axis, the side
+factor along the span and the vertical (or, with a ground, above-ground) factor
+along up; a ground puts the floor (`CFDUpDirection.floorPatch`, written by
+`CaseBuilder.groundPatchName`) at the body's underside. The same frame drives
+the half-model plane (low span face), forceCoeffs `liftDir`/`pitchAxis`, the
+planform area, angle-of-attack pitching, Cp sections, midplane/mesh cuts and
+the preview camera (screen-up = up, ground face drawn brown). `domainPatchRoles`
+labels the six faces for the UI; `kernfield-case.json` stores `upDirection`.
+
 **Half model (external flow).** `CFDAnalysisSettings.usesSymmetryPlane`
 (advanced/expert, Cartesian background mesh only) keeps the +span half of the
 wind tunnel, cut at the body's mid-plane (`CFDSymmetryPlane.halfDomain`, applied

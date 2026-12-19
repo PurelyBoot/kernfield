@@ -121,6 +121,8 @@ struct CFDStepPreviewPanel: View {
                 flowDirection: model.cfdSettings.flowDirection,
                 inletVelocity: model.cfdSettings.inletVelocity,
                 symmetryPatches: model.cfdSettings.symmetryPatchNames,
+                upDirection: model.cfdSettings.effectiveUpDirection,
+                groundPatch: model.cfdSettings.groundPatchName,
                 minimumViewportSize: CGSize(width: 240, height: 150)
             )
             .frame(height: viewportHeight)
@@ -171,6 +173,7 @@ struct CFDStepPreviewPanel: View {
                     backgroundStyle: .adaptive,
                     showExtremaLabels: false,
                     flowDirection: model.cfdSettings.flowDirection,
+                    upDirection: model.cfdSettings.effectiveUpDirection,
                     minimumViewportSize: CGSize(width: 240, height: 150)
                 )
                 .frame(height: viewportHeight + 34)
@@ -188,6 +191,8 @@ struct CFDStepPreviewPanel: View {
                     flowDirection: model.cfdSettings.flowDirection,
                     inletVelocity: model.cfdSettings.inletVelocity,
                     symmetryPatches: model.cfdSettings.symmetryPatchNames,
+                    upDirection: model.cfdSettings.effectiveUpDirection,
+                    groundPatch: model.cfdSettings.groundPatchName,
                     minimumViewportSize: CGSize(width: 240, height: 150)
                 )
                 .frame(height: viewportHeight)

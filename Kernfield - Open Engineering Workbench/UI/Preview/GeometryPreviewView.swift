@@ -18,10 +18,13 @@ enum PreviewCameraFit {
     /// Camera direction (from the target towards the camera) and screen-up
     /// for a body in a flow: the flow always comes from the left, as is usual
     /// in fluid mechanics, with the vertical axis up (Z, or Y for flow along Z).
-    static func flowAligned(_ view: FlowView, flow: CFDFlowDirection) -> (direction: SCNVector3, up: SCNVector3) {
+    static func flowAligned(
+        _ view: FlowView, flow: CFDFlowDirection, up upDirection: CFDUpDirection? = nil
+    ) -> (direction: SCNVector3, up: SCNVector3) {
         let c = flow.unitVector
         let downstream = simd_normalize(SIMD3<Float>(Float(c.0), Float(c.1), Float(c.2)))
-        let vertical: SIMD3<Float> = abs(downstream.z) > 0.9 ? SIMD3(0, 1, 0) : SIMD3(0, 0, 1)
+        let u = (upDirection ?? .automatic(for: flow)).resolved(for: flow).unitVector
+        let vertical = SIMD3<Float>(Float(u.0), Float(u.1), Float(u.2))
         // Seen from this side, downstream points to the right of the screen.
         let side = simd_normalize(simd_cross(downstream, vertical))
         let direction: SIMD3<Float>
@@ -129,6 +132,10 @@ struct GeometryPreviewView: View {
     var inletVelocity: Double = 30
     /// Domain faces (xmin … zmax) drawn as translucent symmetry planes.
     var symmetryPatches: [String] = []
+    /// Up direction of the wind tunnel (screen-up in the CFD view); nil = automatic.
+    var upDirection: CFDUpDirection? = nil
+    /// Domain face drawn as the ground wall (nil in free stream).
+    var groundPatch: String? = nil
     /// When true, orbit is disabled and clicks pick a triangle face.
     var facePickEnabled: Bool = false
     var highlightedTriangleIndices: [Int] = []
@@ -145,6 +152,8 @@ struct GeometryPreviewView: View {
             flowDirection: flowDirection,
             inletVelocity: inletVelocity,
             symmetryPatches: symmetryPatches,
+            upDirection: upDirection,
+            groundPatch: groundPatch,
             facePickEnabled: facePickEnabled,
             highlightedTriangleIndices: highlightedTriangleIndices,
             vectorMarkers: vectorMarkers,
@@ -155,7 +164,8 @@ struct GeometryPreviewView: View {
         .accessibilityElement()
         .accessibilityLabel(L("3D geometry preview: \(URL(fileURLWithPath: stlPath).lastPathComponent)")
             + (domain == nil ? "" : ", " + L("wind-tunnel domain and flow direction \(flowDirection.rawValue)"))
-            + (domain == nil || symmetryPatches.isEmpty ? "" : ", " + L("symmetry planes \(symmetryPatches.joined(separator: ", "))")))
+            + (domain == nil || symmetryPatches.isEmpty ? "" : ", " + L("symmetry planes \(symmetryPatches.joined(separator: ", "))"))
+            + (domain == nil || groundPatch == nil ? "" : ", " + L("ground \(groundPatch ?? "")")))
         .accessibilityAddTraits(.isImage)
         .contentShape(Rectangle())
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -172,6 +182,8 @@ private struct GeometryPreviewRepresentable: NSViewRepresentable {
     let flowDirection: CFDFlowDirection
     let inletVelocity: Double
     let symmetryPatches: [String]
+    let upDirection: CFDUpDirection?
+    let groundPatch: String?
     let facePickEnabled: Bool
     let highlightedTriangleIndices: [Int]
     let vectorMarkers: [GeometryVectorMarker]
@@ -213,6 +225,8 @@ private struct GeometryPreviewRepresentable: NSViewRepresentable {
             flowDirection: flowDirection,
             inletVelocity: inletVelocity,
             symmetryPatches: symmetryPatches,
+            upDirection: upDirection,
+            groundPatch: groundPatch,
             colorScheme: colorScheme,
             facePickEnabled: facePickEnabled,
             highlightedTriangleIndices: highlightedTriangleIndices,
@@ -234,6 +248,8 @@ private struct GeometryPreviewRepresentable: NSViewRepresentable {
             flowDirection: flowDirection,
             inletVelocity: inletVelocity,
             symmetryPatches: symmetryPatches,
+            upDirection: upDirection,
+            groundPatch: groundPatch,
             colorScheme: colorScheme,
             facePickEnabled: facePickEnabled,
             highlightedTriangleIndices: highlightedTriangleIndices,
@@ -258,6 +274,8 @@ private struct GeometryPreviewRepresentable: NSViewRepresentable {
         private var pendingFlow: CFDFlowDirection = .plusX
         private var pendingVelocity = 30.0
         private var pendingSymmetry: [String] = []
+        private var pendingUp: CFDUpDirection?
+        private var pendingGround: String?
         private var pendingScheme: ColorScheme = .light
         private var pendingFacePickEnabled = false
         private var pendingHighlightedTriangles: [Int] = []
@@ -354,6 +372,8 @@ private struct GeometryPreviewRepresentable: NSViewRepresentable {
             flowDirection: CFDFlowDirection,
             inletVelocity: Double,
             symmetryPatches: [String],
+            upDirection: CFDUpDirection?,
+            groundPatch: String?,
             colorScheme: ColorScheme,
             facePickEnabled: Bool,
             highlightedTriangleIndices: [Int],
@@ -366,6 +386,8 @@ private struct GeometryPreviewRepresentable: NSViewRepresentable {
             pendingFlow = flowDirection
             pendingVelocity = inletVelocity
             pendingSymmetry = symmetryPatches
+            pendingUp = upDirection
+            pendingGround = groundPatch
             pendingScheme = colorScheme
             pendingFacePickEnabled = facePickEnabled
             pendingHighlightedTriangles = highlightedTriangleIndices
@@ -418,6 +440,10 @@ private struct GeometryPreviewRepresentable: NSViewRepresentable {
                 for patch in pendingSymmetry {
                     if let plane = makeSymmetryPlane(patch, domain: domain) { domainNode!.addChildNode(plane) }
                 }
+                if let ground = pendingGround,
+                   let plane = makeDomainFace(ground, domain: domain, color: .systemBrown, alpha: 0.35, name: "ground-\(ground)") {
+                    domainNode!.addChildNode(plane)
+                }
                 scene.rootNode.addChildNode(domainNode!)
                 flowNode = makeFlowArrow(domain: domain, direction: pendingFlow, velocity: pendingVelocity)
                 scene.rootNode.addChildNode(flowNode!)
@@ -437,7 +463,7 @@ private struct GeometryPreviewRepresentable: NSViewRepresentable {
             updateHighlight()
             updateVectorMarkers(in: scene)
 
-            let fitKey = "\(pendingPath)|\(String(describing: pendingDomain))|\(pendingFlow.rawValue)|\(Int(view.bounds.width))x\(Int(view.bounds.height))"
+            let fitKey = "\(pendingPath)|\(String(describing: pendingDomain))|\(pendingFlow.rawValue)|\(pendingUp?.rawValue ?? "auto")|\(Int(view.bounds.width))x\(Int(view.bounds.height))"
             if fitKey != lastFitKey {
                 fitCamera(in: view)
                 lastFitKey = fitKey
@@ -584,6 +610,13 @@ private struct GeometryPreviewRepresentable: NSViewRepresentable {
 
         /// Translucent indigo face of the domain box for a symmetry plane.
         private func makeSymmetryPlane(_ patch: String, domain: ComputationalDomain) -> SCNNode? {
+            makeDomainFace(patch, domain: domain, color: .systemIndigo, alpha: 0.3, name: "symmetry-plane-\(patch)")
+        }
+
+        /// Translucent face (xmin … zmax) of the domain box with an outline.
+        private func makeDomainFace(
+            _ patch: String, domain: ComputationalDomain, color: NSColor, alpha: CGFloat, name: String
+        ) -> SCNNode? {
             guard patch.count == 4, let axis = ["x", "y", "z"].firstIndex(of: String(patch.prefix(1))) else { return nil }
             let isMax = patch.hasSuffix("max")
             let low = SIMD3<Float>(Float(domain.minX), Float(domain.minY), Float(domain.minZ))
@@ -601,18 +634,18 @@ private struct GeometryPreviewRepresentable: NSViewRepresentable {
             let fill = SCNGeometryElement(indices: [UInt16(0), 1, 2, 0, 2, 3], primitiveType: .triangles)
             let outline = SCNGeometryElement(indices: [UInt16(0), 1, 1, 2, 2, 3, 3, 0], primitiveType: .line)
             let fillMaterial = SCNMaterial()
-            fillMaterial.diffuse.contents = NSColor.systemIndigo.withAlphaComponent(0.3)
+            fillMaterial.diffuse.contents = color.withAlphaComponent(alpha)
             fillMaterial.lightingModel = .constant
             fillMaterial.isDoubleSided = true
             fillMaterial.writesToDepthBuffer = false
             fillMaterial.blendMode = .alpha
             let lineMaterial = SCNMaterial()
-            lineMaterial.diffuse.contents = NSColor.systemIndigo
+            lineMaterial.diffuse.contents = color
             lineMaterial.lightingModel = .constant
             let geometry = SCNGeometry(sources: [source], elements: [fill, outline])
             geometry.materials = [fillMaterial, lineMaterial]
             let node = SCNNode(geometry: geometry)
-            node.name = "symmetry-plane-\(patch)"
+            node.name = name
             node.renderingOrder = 10
             return node
         }
@@ -777,7 +810,7 @@ private struct GeometryPreviewRepresentable: NSViewRepresentable {
             }
             if pendingDomain != nil {
                 // CFD: flow from the left, vertical axis up.
-                let aligned = PreviewCameraFit.flowAligned(.isometric, flow: pendingFlow)
+                let aligned = PreviewCameraFit.flowAligned(.isometric, flow: pendingFlow, up: pendingUp)
                 PreviewCameraFit.apply(to: view, min: minimum, max: maximum,
                                        direction: aligned.direction, up: aligned.up)
             } else {

@@ -796,12 +796,16 @@ final class WorkbenchModel {
             full = DomainCalculator.calculate(
                 for: geometryBoundingBox,
                 flowDirection: cfdSettings.flowDirection,
+                upDirection: cfdSettings.effectiveUpDirection,
                 groundMode: cfdSettings.groundMode,
                 sizing: cfdSettings.domainSizing
             )
         }
         guard let full, cfdSettings.appliesSymmetryPlane else { return full }
-        return CFDSymmetryPlane.halfDomain(full, body: geometryBoundingBox, flowDirection: cfdSettings.flowDirection)
+        return CFDSymmetryPlane.halfDomain(
+            full, body: geometryBoundingBox, flowDirection: cfdSettings.flowDirection,
+            upDirection: cfdSettings.effectiveUpDirection
+        )
     }
 
     func selectCFDDomainSizingMode(_ mode: CFDDomainSizingMode) {
@@ -810,6 +814,7 @@ final class WorkbenchModel {
             cfdSettings.domainSizing.manualBounds = DomainCalculator.calculate(
                 for: geometryBoundingBox,
                 flowDirection: cfdSettings.flowDirection,
+                upDirection: cfdSettings.effectiveUpDirection,
                 groundMode: cfdSettings.groundMode,
                 sizing: cfdSettings.domainSizing
             )
@@ -844,7 +849,8 @@ final class WorkbenchModel {
             mode: cfdSettings.referenceAreaMode,
             customSquareMetres: cfdSettings.customReferenceAreaSquareMetres,
             boundingBox: geometryBoundingBox,
-            flowDirection: cfdSettings.flowDirection
+            flowDirection: cfdSettings.flowDirection,
+            upDirection: cfdSettings.effectiveUpDirection
         )
     }
 
@@ -2051,6 +2057,7 @@ final class WorkbenchModel {
            let previous = try? prepared.decode(CFDAnalysisSettings.self),
            previous.domainSizing != cfdSettings.domainSizing
             || previous.flowDirection != cfdSettings.flowDirection
+            || previous.effectiveUpDirection != cfdSettings.effectiveUpDirection
             || previous.groundMode != cfdSettings.groundMode
             || previous.cellSizeMillimetres != cfdSettings.cellSizeMillimetres {
             meshStatusText = L("Domain or cell size changed. Create a new CFD case before meshing.")
@@ -3865,14 +3872,16 @@ final class WorkbenchModel {
         let casePath = openFOAMCasePath
         guard let body = OpenFOAMMidplanePipeline.bodyBoundsMetres(casePath: casePath) else { return nil }
         var flow = cfdSettings.flowDirection
+        var up = cfdSettings.effectiveUpDirection
         var inlet = cfdSettings.inletVelocity
         if let meta = OpenFOAMStreamlinesPipeline.loadCaseMetadata(casePath: casePath) {
             var settings = cfdSettings
             settings.applyCaseMetadata(meta)
             flow = settings.flowDirection
+            up = settings.effectiveUpDirection
             inlet = settings.inletVelocity
         }
-        let axes = CFDPressureSection.Axes(flowDirection: flow)
+        let axes = CFDPressureSection.Axes(flowDirection: flow, upDirection: up)
         var centre = (body.min + body.max) / 2
         // A half model's mid-plane is the symmetry boundary itself; cut a
         // hair inside the fluid so the plane meets cells, not boundary faces.

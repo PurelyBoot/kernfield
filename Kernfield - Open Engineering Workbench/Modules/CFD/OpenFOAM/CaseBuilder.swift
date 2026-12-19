@@ -152,7 +152,7 @@ final class CaseBuilder {
         var domain = domain
         if let current = domain, groundPatchName(for: settings) != nil,
            let body = try? STLAnalyzer().analyzeSTL(at: convertedSTL.path),
-           let contact = Self.groundContactDomain(current, bodyMinZ: body.minZ, bodyHeight: body.height, cellSize: settings.cellSize) {
+           let contact = Self.groundContactDomain(current, body: body, up: settings.resolvedUpDirection, cellSize: settings.cellSize) {
             domain = contact.domain
             let note = L("Ground contact: the floor was raised by \(String(format: "%.3g", contact.depth)) mm so the body stands slightly in the ground. A face lying exactly on the floor cannot be meshed cleanly.")
             let logURL = caseURL.appendingPathComponent(Self.geometryCheckFileName)
@@ -180,11 +180,26 @@ final class CaseBuilder {
     static func groundContactDomain(
         _ domain: ComputationalDomain, bodyMinZ: Double, bodyHeight: Double, cellSize: Double
     ) -> (domain: ComputationalDomain, depth: Double)? {
-        guard abs(domain.minZ - bodyMinZ) <= 1e-6 * max(1, abs(bodyMinZ)), bodyHeight > 0 else { return nil }
+        let body = STLBoundingBox(minX: 0, maxX: 0, minY: 0, maxY: 0, minZ: bodyMinZ, maxZ: bodyMinZ + bodyHeight)
+        return groundContactDomain(domain, body: body, up: .plusZ, cellSize: cellSize)
+    }
+
+    /// Same for any up direction: the floor is the domain face below the body
+    /// along `up`; it moves `depth` towards the body.
+    static func groundContactDomain(
+        _ domain: ComputationalDomain, body: STLBoundingBox, up: CFDUpDirection, cellSize: Double
+    ) -> (domain: ComputationalDomain, depth: Double)? {
+        let axis = up.axis
+        let bodyFloor = up.sign > 0 ? body.lower(axis) : body.upper(axis)
+        let floor = up.sign > 0 ? domain.lower(axis) : domain.upper(axis)
+        let bodyHeight = body.upper(axis) - body.lower(axis)
+        guard abs(floor - bodyFloor) <= 1e-6 * max(1, abs(bodyFloor)), bodyHeight > 0 else { return nil }
         let depth = min(max(cellSize, 0.001) / 16, 0.02 * bodyHeight)
-        guard depth > 0, domain.minZ + depth < domain.maxZ else { return nil }
-        var raised = domain
-        raised.minZ += depth
+        guard depth > 0, domain.upper(axis) - domain.lower(axis) > depth else { return nil }
+        var low = [domain.minX, domain.minY, domain.minZ]
+        var high = [domain.maxX, domain.maxY, domain.maxZ]
+        if up.sign > 0 { low[axis] += depth } else { high[axis] -= depth }
+        let raised = ComputationalDomain(minX: low[0], maxX: high[0], minY: low[1], maxY: high[1], minZ: low[2], maxZ: high[2])
         return (raised, depth)
     }
 
@@ -746,7 +761,7 @@ final class CaseBuilder {
             return forceCoefficientDirections(forEffectiveFlow: kurvenfahrt.velocityComponents)
         }
 
-        return forceCoefficientDirections(for: settings.flowDirection)
+        return forceCoefficientDirections(for: settings.flowDirection, up: settings.resolvedUpDirection)
     }
 
     private func forceCoefficientDirections(
@@ -763,47 +778,25 @@ final class CaseBuilder {
         )
     }
 
-    private func forceCoefficientDirections(
-        for flowDirection: SimulationFlowDirection
-    ) -> ForceCoefficientDirections {
-        switch flowDirection {
-        case .plusX:
-            return ForceCoefficientDirections(
-                dragDir: "(1 0 0)",
-                liftDir: "(0 0 1)",
-                pitchAxis: "(0 1 0)"
-            )
-        case .minusX:
-            return ForceCoefficientDirections(
-                dragDir: "(-1 0 0)",
-                liftDir: "(0 0 1)",
-                pitchAxis: "(0 1 0)"
-            )
-        case .plusY:
-            return ForceCoefficientDirections(
-                dragDir: "(0 1 0)",
-                liftDir: "(0 0 1)",
-                pitchAxis: "(1 0 0)"
-            )
-        case .minusY:
-            return ForceCoefficientDirections(
-                dragDir: "(0 -1 0)",
-                liftDir: "(0 0 1)",
-                pitchAxis: "(1 0 0)"
-            )
-        case .plusZ:
-            return ForceCoefficientDirections(
-                dragDir: "(0 0 1)",
-                liftDir: "(0 1 0)",
-                pitchAxis: "(1 0 0)"
-            )
-        case .minusZ:
-            return ForceCoefficientDirections(
-                dragDir: "(0 0 -1)",
-                liftDir: "(0 1 0)",
-                pitchAxis: "(1 0 0)"
-            )
+    /// Drag along the flow, lift along up, pitch about the positive span axis
+    /// (the axis normal to both; same convention as earlier versions).
+    func forceCoefficientDirections(
+        for flowDirection: SimulationFlowDirection, up: CFDUpDirection
+    ) -> (dragDir: String, liftDir: String, pitchAxis: String) {
+        let flow = CFDFlowDirection(rawValue: flowDirection.rawValue) ?? .plusX
+        let up = up.resolved(for: flow)
+        func text(_ axis: Int, _ sign: Double) -> String {
+            (0..<3).map { $0 == axis ? (sign > 0 ? "1" : "-1") : "0" }.joined(separator: " ")
         }
+        return ("(" + text(flow.axis, flow.sign) + ")", "(" + text(up.axis, up.sign) + ")",
+                "(" + text(3 - flow.axis - up.axis, 1) + ")")
+    }
+
+    private func forceCoefficientDirections(
+        for flowDirection: SimulationFlowDirection, up: CFDUpDirection
+    ) -> ForceCoefficientDirections {
+        let directions: (dragDir: String, liftDir: String, pitchAxis: String) = forceCoefficientDirections(for: flowDirection, up: up)
+        return ForceCoefficientDirections(dragDir: directions.dragDir, liftDir: directions.liftDir, pitchAxis: directions.pitchAxis)
     }
 
     private func normalizedVector(_ components: (x: Double, y: Double, z: Double)) -> (x: Double, y: Double, z: Double) {
@@ -889,11 +882,13 @@ final class CaseBuilder {
         return "\(formatCoefficientComponent(components.x)) \(formatCoefficientComponent(components.y)) \(formatCoefficientComponent(components.z))"
     }
 
-    private func groundPatchName(for settings: SimulationSettings) -> String? {
-        guard settings.groundMode != .freeFlow,
-              inletPatchName(for: settings) != "zmin",
-              outletPatchName(for: settings) != "zmin" else { return nil }
-        return "zmin"
+    /// The floor face below the body along the up direction; never the
+    /// inlet or outlet, because up is always normal to the flow.
+    func groundPatchName(for settings: SimulationSettings) -> String? {
+        guard settings.groundMode != .freeFlow else { return nil }
+        let floor = settings.resolvedUpDirection.floorPatch
+        guard floor != inletPatchName(for: settings), floor != outletPatchName(for: settings) else { return nil }
+        return floor
     }
 
     private func groundVelocityVectorText(
@@ -1541,6 +1536,7 @@ final class CaseBuilder {
             domain: domain,
             body: clamped,
             flowDirection: CFDFlowDirection(rawValue: settings.flowDirection.rawValue) ?? .plusX,
+            upDirection: settings.resolvedUpDirection,
             groundMode: settings.groundMode == .freeFlow ? .freeFlow
                 : (settings.groundMode == .fixedGround ? .fixedGround : .movingGround),
             cellSize: max(settings.cellSize, 0.001),

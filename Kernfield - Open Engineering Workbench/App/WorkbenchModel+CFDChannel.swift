@@ -65,6 +65,7 @@ extension WorkbenchModel {
                 (L("Fluid"), "\(s.fluid.title) · \(s.fluidPropertySummary)"),
                 (L("Inflow"), "\(s.velocityDescription) · \(s.flowDirection.rawValue)"),
                 (L("Ground"), s.groundMode.title),
+                (L("Orientation"), s.orientationSummary),
                 (L("Solver"), "\(s.solver.rawValue) · \(s.turbulenceModel)"),
                 (s.solver.isTransient ? L("Time steps") : L("Iterations"), String(format: "%.0f · write every %.0f", s.endTimeOrIterations, s.writeInterval)),
                 (L("Cell size"), String(format: "%.4g mm", s.cellSizeMillimetres)),
@@ -131,6 +132,11 @@ extension WorkbenchModel {
                 $0.kind != .movingWall || [$0.velocityX, $0.velocityY, $0.velocityZ].allSatisfy(\.isFinite)
             }
             if !movingOK { error(L("Moving-wall velocities must be finite numbers.")) }
+            s.ignoredSideBoundaryOverrides.forEach { warning(L("The boundary setting stored for \($0.patch) is ignored because, with the current flow and up direction, that face is: \($0.role.title).")) }
+            if s.groundMode != .freeFlow, s.domainSizing.mode == .manualBounds,
+               let box = geometryBoundingBox, let gap = s.manualFloorGap(for: box), gap > 1e-6 {
+                warning(L("The ground (\(s.effectiveUpDirection.floorPatch)) lies \(String(format: "%.4g", gap)) mm below the geometry. Use “Use calculated limits” to put the floor at the underside of the body."))
+            }
             if s.turbulenceModel == CFDTurbulenceModel.laminar.rawValue, s.reynoldsNumber > 2300 {
                 warning(L("Laminar selected at Re > 2300."))
             }

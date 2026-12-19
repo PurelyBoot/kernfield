@@ -20,14 +20,17 @@ import simd
 /// the reference area (the solved surface is half the body), and absolute
 /// forces are scaled back with the full area when they are read.
 enum CFDSymmetryPlane {
-    /// Domain face that becomes the symmetry plane (the low span face).
-    static func patchName(flowDirection: CFDFlowDirection) -> String {
-        ["xmin", "ymin", "zmin"][CFDPressureSection.Axes(flowDirection: flowDirection).span]
+    /// Domain face that becomes the symmetry plane: the low face of the span
+    /// axis (normal to flow and up), so it is always parallel to the flow.
+    static func patchName(flowDirection: CFDFlowDirection, upDirection: CFDUpDirection? = nil) -> String {
+        ["xmin", "ymin", "zmin"][CFDPressureSection.Axes(flowDirection: flowDirection, upDirection: upDirection).span]
     }
 
     /// Span coordinate (mm) of the body's mid-plane.
-    static func position(of body: STLBoundingBox, flowDirection: CFDFlowDirection) -> Double {
-        switch CFDPressureSection.Axes(flowDirection: flowDirection).span {
+    static func position(
+        of body: STLBoundingBox, flowDirection: CFDFlowDirection, upDirection: CFDUpDirection? = nil
+    ) -> Double {
+        switch CFDPressureSection.Axes(flowDirection: flowDirection, upDirection: upDirection).span {
         case 0: return (body.minX + body.maxX) / 2
         case 1: return (body.minY + body.maxY) / 2
         default: return (body.minZ + body.maxZ) / 2
@@ -36,11 +39,12 @@ enum CFDSymmetryPlane {
 
     /// Keeps the +span half of `domain`, cut at the body's mid-plane.
     static func halfDomain(
-        _ domain: ComputationalDomain, body: STLBoundingBox, flowDirection: CFDFlowDirection
+        _ domain: ComputationalDomain, body: STLBoundingBox, flowDirection: CFDFlowDirection,
+        upDirection: CFDUpDirection? = nil
     ) -> ComputationalDomain {
-        let cut = position(of: body, flowDirection: flowDirection)
+        let cut = position(of: body, flowDirection: flowDirection, upDirection: upDirection)
         var half = domain
-        switch CFDPressureSection.Axes(flowDirection: flowDirection).span {
+        switch CFDPressureSection.Axes(flowDirection: flowDirection, upDirection: upDirection).span {
         case 0: if cut > half.minX, cut < half.maxX { half.minX = cut }
         case 1: if cut > half.minY, cut < half.maxY { half.minY = cut }
         default: if cut > half.minZ, cut < half.maxZ { half.minZ = cut }
@@ -97,8 +101,10 @@ struct CFDSymmetryAssessment: Equatable, Sendable {
             : L("The two halves of the geometry differ by \(percent). A symmetry plane would mirror the solved half, so Cd and Cl would describe a different body. Use the full domain for this geometry.")
     }
 
-    static func evaluate(mesh: STLMesh, flowDirection: CFDFlowDirection) -> CFDSymmetryAssessment? {
-        let axes = CFDPressureSection.Axes(flowDirection: flowDirection)
+    static func evaluate(
+        mesh: STLMesh, flowDirection: CFDFlowDirection, upDirection: CFDUpDirection? = nil
+    ) -> CFDSymmetryAssessment? {
+        let axes = CFDPressureSection.Axes(flowDirection: flowDirection, upDirection: upDirection)
         let box = mesh.boundingBox
         let low = SIMD3(box.minX, box.minY, box.minZ), high = SIMD3(box.maxX, box.maxY, box.maxZ)
         let size = simd_max(high - low, SIMD3(repeating: 1e-9))

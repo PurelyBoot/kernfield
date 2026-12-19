@@ -46,27 +46,24 @@ enum CFDMeshTopology: String, CaseIterable, Identifiable, Codable, Sendable {
 }
 
 /// Geometric frame of an external-flow domain: streamwise axis `s` (with the
-/// sign of the flow), lift/normal axis `n` and span axis `t`.
+/// sign of the flow), up/lift axis `n` (with the sign of up) and span axis `t`.
+/// Inlet and outlet are normal to `s`; floor and ceiling normal to `n`; the
+/// sides normal to `t`. All faces but inlet and outlet are parallel to the flow.
 struct CFDFlowFrame: Equatable, Sendable {
     let streamAxis: Int
     let streamSign: Double
     let normalAxis: Int
+    let normalSign: Double
     let spanAxis: Int
 
-    init(flowDirection: CFDFlowDirection) {
-        switch flowDirection {
-        case .plusX, .minusX:
-            streamAxis = 0; normalAxis = 2; spanAxis = 1
-        case .plusY, .minusY:
-            streamAxis = 1; normalAxis = 2; spanAxis = 0
-        case .plusZ, .minusZ:
-            // forceCoeffs uses +Y as lift direction for flow along Z.
-            streamAxis = 2; normalAxis = 1; spanAxis = 0
-        }
-        switch flowDirection {
-        case .plusX, .plusY, .plusZ: streamSign = 1
-        case .minusX, .minusY, .minusZ: streamSign = -1
-        }
+    /// `upDirection` nil (or along the flow) uses `CFDUpDirection.automatic`.
+    init(flowDirection: CFDFlowDirection, upDirection: CFDUpDirection? = nil) {
+        let up = (upDirection ?? .automatic(for: flowDirection)).resolved(for: flowDirection)
+        streamAxis = flowDirection.axis
+        streamSign = flowDirection.sign
+        normalAxis = up.axis
+        normalSign = up.sign
+        spanAxis = 3 - streamAxis - normalAxis
     }
 
     static func patchName(axis: Int, isMax: Bool) -> String {
@@ -75,6 +72,10 @@ struct CFDFlowFrame: Equatable, Sendable {
 
     var inletPatch: String { Self.patchName(axis: streamAxis, isMax: streamSign < 0) }
     var outletPatch: String { Self.patchName(axis: streamAxis, isMax: streamSign > 0) }
+    /// Face below the body (the ground with a fixed or moving floor).
+    var floorPatch: String { Self.patchName(axis: normalAxis, isMax: normalSign < 0) }
+    var ceilingPatch: String { Self.patchName(axis: normalAxis, isMax: normalSign > 0) }
+    var sidePatches: [String] { [Self.patchName(axis: spanAxis, isMax: false), Self.patchName(axis: spanAxis, isMax: true)] }
 
     func point(s: Double, n: Double, t: Double) -> SIMD3<Double> {
         var p = SIMD3<Double>(0, 0, 0)
@@ -301,6 +302,7 @@ enum CFDMeshTopologyBuilder {
         var domain: ComputationalDomain
         var body: STLBoundingBox
         var flowDirection: CFDFlowDirection
+        var upDirection: CFDUpDirection? = nil
         var groundMode: CFDGroundMode
         var cellSize: Double
         /// Patch names the case treats as walls (ground, wall side boundaries).
@@ -323,7 +325,7 @@ enum CFDMeshTopologyBuilder {
             }
         case .cGrid:
             result.errors += cGridErrors(input)
-            let frame = CFDFlowFrame(flowDirection: input.flowDirection)
+            let frame = CFDFlowFrame(flowDirection: input.flowDirection, upDirection: input.upDirection)
             let thickness = input.body.upper(frame.normalAxis) - input.body.lower(frame.normalAxis)
             let chord = input.body.upper(frame.streamAxis) - input.body.lower(frame.streamAxis)
             if result.errors.isEmpty, thickness > 0.5 * chord {
@@ -512,7 +514,7 @@ enum CFDMeshTopologyBuilder {
     }
 
     static func cGeometry(_ input: Input) -> CGeometry {
-        let frame = CFDFlowFrame(flowDirection: input.flowDirection)
+        let frame = CFDFlowFrame(flowDirection: input.flowDirection, upDirection: input.upDirection)
         let lo = input.domain.lower(frame.streamAxis), hi = input.domain.upper(frame.streamAxis)
         let front = frame.streamSign > 0 ? lo : hi
         let back = frame.streamSign > 0 ? hi : lo

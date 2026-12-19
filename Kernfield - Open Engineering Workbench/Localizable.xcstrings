@@ -51,6 +51,36 @@
         }
       }
     },
+    "Ceiling" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decke"
+          }
+        }
+      }
+    },
+    "Change…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ändern…"
+          }
+        }
+      }
+    },
+    "Choose these first: the inlet lies behind the flow arrow, the outlet in front of its tip. Floor, ceiling and sides are always parallel to the flow; the floor lies below the body along the up direction." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zuerst festlegen: Der Einlass liegt hinter dem Strömungspfeil, der Auslass vor seiner Spitze. Bodenfläche, Decke und Seiten liegen immer parallel zur Strömung; die Bodenfläche liegt entlang der Hochrichtung unter dem Körper."
+          }
+        }
+      }
+    },
     "Click a cylinder face (shaft, bore) to use its axis, or a flat face for its normal." : {
       "localizations" : {
         "de" : {
@@ -71,12 +101,92 @@
         }
       }
     },
+    "Floor" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bodenfläche"
+          }
+        }
+      }
+    },
+    "Flow direction and floor" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strömungsrichtung und Boden"
+          }
+        }
+      }
+    },
+    "Geometry axis that points up, away from the floor. The opposite domain face becomes the floor (the ground wall when a ground is selected), its counterpart the ceiling. Lift is measured along this direction. Change it when the CAD model is not Z-up, e.g. Y-up exports." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geometrieachse, die nach oben zeigt, weg vom Boden. Die gegenüberliegende Gebietsfläche wird zur Bodenfläche (mit gewähltem Boden zur Bodenwand), ihr Gegenüber zur Decke. Der Auftrieb wird entlang dieser Richtung gemessen. Ändern, wenn das CAD-Modell nicht Z-oben ist, z. B. bei Y-oben-Exporten."
+          }
+        }
+      }
+    },
+    "ground %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boden %@"
+          }
+        }
+      }
+    },
+    "Ground (wall)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boden (Wand)"
+          }
+        }
+      }
+    },
+    "Inflow %@ · up %@ · inlet %@ · outlet %@ · floor %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anströmung %1$@ · oben %2$@ · Einlass %3$@ · Auslass %4$@ · Boden %5$@"
+          }
+        }
+      }
+    },
+    "Multiples of the geometry extent, in the frame chosen above: upstream and downstream along the flow, side across it (the width), height along the up direction. With a ground the floor lies at the underside of the geometry." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vielfache der Geometrieabmessung im oben gewählten System: Stromauf und Stromab entlang der Strömung, Seite quer dazu (Breite), Höhe entlang der Hochrichtung. Mit Boden liegt dieser an der Unterseite der Geometrie."
+          }
+        }
+      }
+    },
     "No axis found on that face. Click a cylinder face or a flat face." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Auf dieser Fläche wurde keine Achse gefunden. Bitte eine Zylinderfläche oder eine ebene Fläche anklicken."
+          }
+        }
+      }
+    },
+    "Orientation" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausrichtung"
           }
         }
       }
@@ -111,12 +221,62 @@
         }
       }
     },
+    "Set in the Computational domain step: the flow direction fixes inlet and outlet, the up direction the floor, ceiling and sides." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird im Schritt Rechengebiet festgelegt: Die Strömungsrichtung bestimmt Ein- und Auslass, die Hochrichtung Bodenfläche, Decke und Seiten."
+          }
+        }
+      }
+    },
     "The axis passes through the centroid of the face." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die Achse verläuft durch den Schwerpunkt der Fläche."
+          }
+        }
+      }
+    },
+    "The boundary setting stored for %@ is ignored because, with the current flow and up direction, that face is: %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die für %1$@ gespeicherte Randbedingung wird ignoriert, denn mit der aktuellen Strömungs- und Hochrichtung ist diese Fläche: %2$@."
+          }
+        }
+      }
+    },
+    "The ground (%@) lies %@ mm below the geometry. Use “Use calculated limits” to put the floor at the underside of the body." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Boden (%1$@) liegt %2$@ mm unter der Geometrie. Mit „Berechnete Grenzen verwenden“ liegt der Boden an der Unterseite des Körpers."
+          }
+        }
+      }
+    },
+    "The inlet and outlet stay prescribed; with a ground the floor face is a wall. Moving walls use tangential X/Y/Z velocity in m/s; the normal component is zero." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein- und Auslass bleiben vorgegeben; mit Boden ist die Bodenfläche eine Wand. Bewegte Wände nutzen eine tangentiale X/Y/Z-Geschwindigkeit in m/s; die Normalkomponente ist null."
+          }
+        }
+      }
+    },
+    "The turbulence model is available in Advanced mode. Flow direction, floor and ground are set in the domain step." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Turbulenzmodell ist im erweiterten Modus verfügbar. Strömungsrichtung, Bodenfläche und Boden werden im Schritt Rechengebiet festgelegt."
           }
         }
       }
@@ -417,6 +577,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gesamtkraft auf alle gewählten Flächen, in eine Richtung oder entlang ihrer Normalen"
+          }
+        }
+      }
+    },
+    "Up %@ · floor %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oben %1$@ · Boden %2$@"
+          }
+        }
+      }
+    },
+    "Up / floor" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oben / Boden"
+          }
+        }
+      }
+    },
+    "Up direction / floor" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hochrichtung / Boden"
           }
         }
       }
@@ -22076,16 +22266,6 @@
         }
       }
     },
-    "Flow direction and turbulence model are available in Advanced mode." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Strömungsrichtung und Turbulenzmodell sind im erweiterten Modus verfügbar."
-          }
-        }
-      }
-    },
     "Flow m/s" : {
       "localizations" : {
         "de" : {
@@ -31430,16 +31610,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mehrere Teile pro Projekt – eines für die Solver aktivieren, andere in Thermik / CFD zuordnen"
-          }
-        }
-      }
-    },
-    "Multiples of the geometry extent along each axis. Upstream and downstream follow the selected flow direction; side scales the width, height the vertical extent. The ground option fixes the floor at the geometry bottom." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vielfache der Geometrieabmessung entlang jeder Achse. Vorne und hinten folgen der gewählten Strömungsrichtung; Seite skaliert die Breite, Höhe die vertikale Ausdehnung. Mit Boden liegt dieser an der Unterkante der Geometrie."
           }
         }
       }
@@ -48674,16 +48844,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Der Index enthält keine Module."
-          }
-        }
-      }
-    },
-    "The inlet and outlet stay prescribed; the ground setting takes priority at zmin. Moving walls use tangential X/Y/Z velocity in m/s; the normal component is zero." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ein- und Auslass bleiben vorgegeben; an zmin hat die Bodeneinstellung Vorrang. Bewegte Wände nutzen eine tangentiale X/Y/Z-Geschwindigkeit in m/s; die Normalkomponente ist null."
           }
         }
       }

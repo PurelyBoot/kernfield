@@ -117,6 +117,7 @@ enum AeroVariantPipeline {
             let domain = DomainCalculator.calculate(
                 for: prepared[index].boundingBox,
                 flowDirection: cfd.flowDirection,
+                upDirection: cfd.effectiveUpDirection,
                 groundMode: cfd.groundMode,
                 sizing: cfd.domainSizing)
             let caseURL = try caseBuilder.createCase(
@@ -130,7 +131,8 @@ enum AeroVariantPipeline {
                 try CFDStudyGeometry.rotateCaseSTL(
                     caseURL: caseURL,
                     angleOfAttackDegrees: study.angleOfAttackDegrees,
-                    flowDirection: cfd.flowDirection)
+                    flowDirection: cfd.flowDirection,
+                    upDirection: cfd.effectiveUpDirection)
             }
             prepared[index].caseURL = caseURL
         }

@@ -27,21 +27,26 @@ struct CFDPressureSection: Equatable, Sendable {
         var flow: Int
         var flowSign: Double
         var vertical: Int
+        /// +1 when up points along +`vertical`, -1 when against it.
+        var verticalSign: Double = 1
         var span: Int
 
-        /// Vertical is Z (ground normal) unless the flow runs along Z.
-        init(flowDirection: CFDFlowDirection) {
-            let (x, y, z) = flowDirection.unitVector
-            flow = x != 0 ? 0 : (y != 0 ? 1 : 2)
-            flowSign = x + y + z
-            vertical = flow == 2 ? 1 : 2
+        /// Vertical follows `upDirection` (default: Z, or Y when the flow runs along Z).
+        init(flowDirection: CFDFlowDirection, upDirection: CFDUpDirection? = nil) {
+            let up = (upDirection ?? .automatic(for: flowDirection)).resolved(for: flowDirection)
+            flow = flowDirection.axis
+            flowSign = flowDirection.sign
+            vertical = up.axis
+            verticalSign = up.sign
             span = 3 - flow - vertical
         }
     }
 
     /// `spanFraction` 0…1 across the body's span extent.
-    static func compute(mesh: ResultsMeshData, flowDirection: CFDFlowDirection, spanFraction: Double) -> CFDPressureSection? {
-        let axes = Axes(flowDirection: flowDirection)
+    static func compute(
+        mesh: ResultsMeshData, flowDirection: CFDFlowDirection, upDirection: CFDUpDirection? = nil, spanFraction: Double
+    ) -> CFDPressureSection? {
+        let axes = Axes(flowDirection: flowDirection, upDirection: upDirection)
         guard mesh.scalars.count == mesh.vertices.count, mesh.indices.count >= 3 else { return nil }
         let spans = mesh.vertices.map { Double($0[axes.span]) }
         guard let low = spans.min(), let high = spans.max(), high > low else { return nil }
@@ -61,7 +66,7 @@ struct CFDPressureSection: Equatable, Sendable {
                 let w = sa / (sa - sb)
                 let point = p[a] + (p[b] - p[a]) * w
                 let cp = Double(mesh.scalars[ids[a]]) * (1 - w) + Double(mesh.scalars[ids[b]]) * w
-                raw.append((point[axes.flow] * axes.flowSign, cp, normal[axes.vertical] > 0))
+                raw.append((point[axes.flow] * axes.flowSign, cp, normal[axes.vertical] * axes.verticalSign > 0))
             }
         }
         guard let lead = raw.map(\.flow).min(), let trail = raw.map(\.flow).max(), trail > lead else { return nil }
@@ -76,10 +81,11 @@ struct CFDPressureSection: Equatable, Sendable {
 struct CFDPressureSectionView: View {
     let mesh: ResultsMeshData
     let flowDirection: CFDFlowDirection
+    var upDirection: CFDUpDirection? = nil
     @State private var spanFraction = 0.5
 
     var body: some View {
-        let section = CFDPressureSection.compute(mesh: mesh, flowDirection: flowDirection, spanFraction: spanFraction)
+        let section = CFDPressureSection.compute(mesh: mesh, flowDirection: flowDirection, upDirection: upDirection, spanFraction: spanFraction)
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("Span position")
