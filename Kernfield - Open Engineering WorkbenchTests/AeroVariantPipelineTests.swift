@@ -164,6 +164,34 @@ final class AeroVariantPipelineTests: XCTestCase {
         XCTAssertFalse(filled.paretoFront().isEmpty)
     }
 
+    func testHalfModelVariantDomainIsCutAtTheBodyMidPlane() {
+        let body = STLBoundingBox(minX: 0, maxX: 400, minY: -100, maxY: 100, minZ: 0, maxZ: 150)
+        var settings = CFDAnalysisSettings.standard
+        settings.caseKind = .externalFlow
+        settings.setFlowDirection(.plusX)
+        settings.upDirection = .plusZ
+        let full = AeroVariantPipeline.variantDomain(for: body, settings: settings)
+        XCTAssertLessThan(full.minY, -100)
+
+        settings.usesSymmetryPlane = true
+        XCTAssertEqual(CFDSymmetryPlane.patchName(flowDirection: .plusX, upDirection: .plusZ), "ymin")
+        let half = AeroVariantPipeline.variantDomain(for: body, settings: settings)
+        XCTAssertEqual(half.minY, 0, accuracy: 1e-9, "symmetry face must lie on the body mid-plane")
+        XCTAssertEqual(half.maxY, full.maxY, accuracy: 1e-9)
+        XCTAssertEqual(half.minX, full.minX, accuracy: 1e-9)
+        XCTAssertEqual(half.maxZ, full.maxZ, accuracy: 1e-9)
+
+        // Same cut as the CFD module for flow along Z with +Y up (span X).
+        settings.setFlowDirection(.minusZ)
+        settings.upDirection = .plusY
+        let fullZ = DomainCalculator.calculate(
+            for: body, flowDirection: .minusZ, upDirection: .plusY,
+            groundMode: settings.groundMode, sizing: settings.domainSizing)
+        XCTAssertEqual(AeroVariantPipeline.variantDomain(for: body, settings: settings),
+                       settings.solvedDomain(fullZ, body: body))
+        XCTAssertEqual(AeroVariantPipeline.variantDomain(for: body, settings: settings).minX, 200, accuracy: 1e-9)
+    }
+
     func testCFDSettingsMapStudyFlowOntoTemplate() {
         let study = plateStudy(variants: [])
         let settings = AeroVariantPipeline.cfdSettings(from: study)

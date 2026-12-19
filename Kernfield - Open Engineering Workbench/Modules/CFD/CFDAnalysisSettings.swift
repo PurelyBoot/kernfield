@@ -481,6 +481,14 @@ struct CFDAnalysisSettings: Equatable, Codable, Sendable {
         return up.sign > 0 ? body.lower(up.axis) - d.lower(up.axis) : d.upper(up.axis) - body.upper(up.axis)
     }
 
+    /// Domain actually meshed: `full` cut at the body's mid-plane when the
+    /// half model applies (its symmetry face then lies on the cut), else `full`.
+    func solvedDomain(_ full: ComputationalDomain, body: STLBoundingBox) -> ComputationalDomain {
+        guard appliesSymmetryPlane else { return full }
+        return CFDSymmetryPlane.halfDomain(
+            full, body: body, flowDirection: flowDirection, upDirection: effectiveUpDirection)
+    }
+
     /// Sets the flow direction and keeps the up direction normal to it.
     mutating func setFlowDirection(_ flow: CFDFlowDirection) {
         flowDirection = flow

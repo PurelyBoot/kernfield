@@ -801,11 +801,7 @@ final class WorkbenchModel {
                 sizing: cfdSettings.domainSizing
             )
         }
-        guard let full, cfdSettings.appliesSymmetryPlane else { return full }
-        return CFDSymmetryPlane.halfDomain(
-            full, body: geometryBoundingBox, flowDirection: cfdSettings.flowDirection,
-            upDirection: cfdSettings.effectiveUpDirection
-        )
+        return full.map { cfdSettings.solvedDomain($0, body: geometryBoundingBox) }
     }
 
     func selectCFDDomainSizingMode(_ mode: CFDDomainSizingMode) {

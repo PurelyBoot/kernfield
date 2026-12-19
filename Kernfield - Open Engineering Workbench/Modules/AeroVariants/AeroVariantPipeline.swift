@@ -98,6 +98,20 @@ enum AeroVariantPipeline {
         return prepared
     }
 
+    /// Wind-tunnel box of one variant. With the half model it is cut at the
+    /// body's mid-plane, as in the CFD module: the case marks that face as a
+    /// symmetry plane and halves the reference area, so meshing the full box
+    /// would solve the whole body against half the area (doubled Cd/Cl).
+    static func variantDomain(for body: STLBoundingBox, settings cfd: CFDAnalysisSettings) -> ComputationalDomain {
+        let full = DomainCalculator.calculate(
+            for: body,
+            flowDirection: cfd.flowDirection,
+            upDirection: cfd.effectiveUpDirection,
+            groundMode: cfd.groundMode,
+            sizing: cfd.domainSizing)
+        return cfd.solvedDomain(full, body: body)
+    }
+
     /// Builds an OpenFOAM case per prepared STL. Applies study AoA to the case body.
     static func createCFDCases(
         prepared: inout [AeroVariantPreparedCase],
@@ -114,12 +128,7 @@ enum AeroVariantPipeline {
             }
             let caseName = CaseNameUtility.sanitizedCaseName(
                 "\(study.name)_\(prepared[index].variantName)")
-            let domain = DomainCalculator.calculate(
-                for: prepared[index].boundingBox,
-                flowDirection: cfd.flowDirection,
-                upDirection: cfd.effectiveUpDirection,
-                groundMode: cfd.groundMode,
-                sizing: cfd.domainSizing)
+            let domain = variantDomain(for: prepared[index].boundingBox, settings: cfd)
             let caseURL = try caseBuilder.createCase(
                 caseName: caseName,
                 macOpenFOAMPath: macOpenFOAMPath,

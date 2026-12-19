@@ -347,8 +347,9 @@ labels the six faces for the UI; `kernfield-case.json` stores `upDirection`.
 
 **Half model (external flow).** `CFDAnalysisSettings.usesSymmetryPlane`
 (advanced/expert, Cartesian background mesh only) keeps the +span half of the
-wind tunnel, cut at the body's mid-plane (`CFDSymmetryPlane.halfDomain`, applied
-in `WorkbenchModel.currentComputationalDomain`). `SimulationSettings.symmetryPatch`
+wind tunnel, cut at the body's mid-plane (`CFDSymmetryPlane.halfDomain` via
+`CFDAnalysisSettings.solvedDomain`, used by `WorkbenchModel.currentComputationalDomain`
+and `AeroVariantPipeline.variantDomain`, so variant cases are halved too). `SimulationSettings.symmetryPatch`
 makes `CaseBuilder` write that face as `symmetryPlane` in blockMeshDict and every
 field (it overrides a stored side boundary) and write half the reference area,
 so forceCoeffs reports full-body Cd/Cl. The case files decide afterwards:
