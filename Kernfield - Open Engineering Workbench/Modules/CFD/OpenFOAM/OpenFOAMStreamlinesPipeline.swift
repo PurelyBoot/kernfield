@@ -43,7 +43,7 @@ enum CFDStreamlineSeedMode: String, CaseIterable, Identifiable, Sendable {
     var help: String {
         switch self {
         case .rake:
-            return L("Vertical seed line upstream of the body (one rake). Shift sideways across the flow.")
+            return L("Seed rake upstream of the body over its full width and height. Shift sideways across the flow.")
         case .probe:
             return L("Circular seed disk — shift, resize, and densify to inspect local flow.")
         }
@@ -314,12 +314,13 @@ struct OpenFOAMStreamlinesPipeline {
         let rawSeeds: [SIMD3<Float>]
         switch seedMode {
         case .rake:
-            // Five vertical rakes span the body instead of concentrating every
-            // path on one column; the integrator distributes them across cores.
+            // A full rake over the whole body width and height (12 × 14
+            // paths); the integrator distributes them across cores.
             rawSeeds = seedPlaneThroughBody(
                 body: body,
                 flow: flow,
-                lateralCount: 5,
+                upDirection: analysis.effectiveUpDirection,
+                lateralCount: 12,
                 verticalCount: 14,
                 rakeLateralShift: rakeShiftBodyLengths
             )
@@ -847,92 +848,51 @@ struct OpenFOAMStreamlinesPipeline {
         }
     }
 
-    /// Vertical seed line upstream of the body (single rake column).
-    /// `lateralCount` > 1 is kept for tests / experimental multi-rakes but defaults to a line.
+    /// Seed rake upstream of the body: a grid normal to the flow that spans
+    /// the whole body width (`spanFraction` × the extent across the flow and
+    /// up direction, centred on the body, moved by `rakeLateralShift` half
+    /// widths) and its height along `upDirection`, from just above the
+    /// underside (ground clearance) to a little above the top. With
+    /// `lateralCount == 1` it is a single vertical line.
     static func seedPlaneThroughBody(
         body: (min: SIMD3<Double>, max: SIMD3<Double>),
         flow: CFDFlowDirection,
+        upDirection: CFDUpDirection? = nil,
         lateralCount: Int = 1,
         verticalCount: Int = 36,
-        rakeLateralShift: Double = 0
+        rakeLateralShift: Double = 0,
+        spanFraction: Double = 1.1
     ) -> [SIMD3<Float>] {
-        let cx = 0.5 * (body.min.x + body.max.x)
-        let cy = 0.5 * (body.min.y + body.max.y)
-        let cz = 0.5 * (body.min.z + body.max.z)
-        let dx = max(body.max.x - body.min.x, 1e-4)
-        let dy = max(body.max.y - body.min.y, 1e-4)
-        let dz = max(body.max.z - body.min.z, 1e-4)
+        let up = (upDirection ?? .automatic(for: flow)).resolved(for: flow)
+        let s = flow.axis, n = up.axis, t = 3 - s - n
+        let low = [body.min.x, body.min.y, body.min.z]
+        let high = [body.max.x, body.max.y, body.max.z]
+        let size = (0..<3).map { max(high[$0] - low[$0], 1e-4) }
         let lateral = min(1, max(-1, rakeLateralShift))
-        let upstream = 0.55
         let nL = max(1, lateralCount)
         let nV = max(4, verticalCount)
-        // Near-zero lateral span → a vertical line; multi-rake only if lateralCount > 1.
-        let halfSpan = nL == 1 ? 0.0 : 0.04
-        let halfH = 0.82 * dz
+
+        // Streamwise: 0.55 body lengths in front of the leading face.
+        let streamCoordinate = flow.sign > 0 ? low[s] - 0.55 * size[s] : high[s] + 0.55 * size[s]
+        // Span: whole width (plus a margin), shifted sideways on request.
+        let spanCentre = 0.5 * (low[t] + high[t]) + lateral * 0.5 * size[t]
+        let halfSpan = nL == 1 ? 0 : 0.5 * max(spanFraction, 0.05) * size[t]
+        // Height along up: from just above the underside to above the top.
+        let bottom = up.sign > 0 ? low[n] + 0.03 * size[n] : high[n] - 0.03 * size[n]
+        let top = up.sign > 0 ? high[n] + 0.2 * size[n] : low[n] - 0.2 * size[n]
 
         var seeds: [SIMD3<Float>] = []
         seeds.reserveCapacity(nL * nV)
-
-        func appendPlane(origin: SIMD3<Double>, u: SIMD3<Double>, v: SIMD3<Double>) {
-            for j in 0..<nL {
-                let tj = nL == 1 ? 0.5 : Double(j) / Double(nL - 1)
-                for i in 0..<nV {
-                    let ti = nV == 1 ? 0.5 : Double(i) / Double(nV - 1)
-                    let p = origin + u * (tj - 0.5) + v * (ti - 0.5)
-                    seeds.append(SIMD3(Float(p.x), Float(p.y), Float(p.z)))
-                }
+        for j in 0..<nL {
+            let tj = nL == 1 ? 0.5 : Double(j) / Double(nL - 1)
+            for i in 0..<nV {
+                let ti = Double(i) / Double(nV - 1)
+                var p = [0.0, 0.0, 0.0]
+                p[s] = streamCoordinate
+                p[t] = spanCentre + (tj - 0.5) * 2 * halfSpan
+                p[n] = bottom + (top - bottom) * ti
+                seeds.append(SIMD3(Float(p[0]), Float(p[1]), Float(p[2])))
             }
-        }
-
-        switch flow {
-        case .plusX:
-            let x = body.min.x - upstream * dx
-            let y0 = cy + lateral * 0.5 * dy
-            appendPlane(
-                origin: SIMD3(x, y0, cz),
-                u: SIMD3(0, dy * 2 * halfSpan, 0),
-                v: SIMD3(0, 0, 2 * halfH)
-            )
-        case .minusX:
-            let x = body.max.x + upstream * dx
-            let y0 = cy + lateral * 0.5 * dy
-            appendPlane(
-                origin: SIMD3(x, y0, cz),
-                u: SIMD3(0, dy * 2 * halfSpan, 0),
-                v: SIMD3(0, 0, 2 * halfH)
-            )
-        case .plusY:
-            let y = body.min.y - upstream * dy
-            let x0 = cx + lateral * 0.5 * dx
-            appendPlane(
-                origin: SIMD3(x0, y, cz),
-                u: SIMD3(dx * 2 * halfSpan, 0, 0),
-                v: SIMD3(0, 0, 2 * halfH)
-            )
-        case .minusY:
-            let y = body.max.y + upstream * dy
-            let x0 = cx + lateral * 0.5 * dx
-            appendPlane(
-                origin: SIMD3(x0, y, cz),
-                u: SIMD3(dx * 2 * halfSpan, 0, 0),
-                v: SIMD3(0, 0, 2 * halfH)
-            )
-        case .plusZ:
-            let z = body.min.z - upstream * dz
-            let x0 = cx + lateral * 0.5 * dx
-            appendPlane(
-                origin: SIMD3(x0, cy, z),
-                u: SIMD3(dx * 2 * halfSpan, 0, 0),
-                v: SIMD3(0, dy * 2 * halfSpan, 0)
-            )
-        case .minusZ:
-            let z = body.max.z + upstream * dz
-            let x0 = cx + lateral * 0.5 * dx
-            appendPlane(
-                origin: SIMD3(x0, cy, z),
-                u: SIMD3(dx * 2 * halfSpan, 0, 0),
-                v: SIMD3(0, dy * 2 * halfSpan, 0)
-            )
         }
         return seeds
     }

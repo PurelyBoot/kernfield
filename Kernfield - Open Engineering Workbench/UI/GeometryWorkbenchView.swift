@@ -45,14 +45,30 @@ struct GeometryWorkbenchView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .sheet(isPresented: $model.isPresentingSTEPImportSheet, onDismiss: {
-            if model.pendingSTEPImport != nil, !model.isSTEPTessellationBusy {
+            if model.stepImportJob?.stage == .preview {
+                model.cancelSTEPImportJob()
+            } else if model.pendingSTEPImport != nil, !model.isSTEPTessellationBusy {
                 model.cancelPendingSTEPImport()
             }
         }) {
             if let pending = model.pendingSTEPImport {
                 STEPImportSheet(pending: pending)
                     .environment(model)
+            } else if let job = model.stepImportJob {
+                STEPImportPreviewProgressSheet(job: job)
+                    .environment(model)
             }
+        }
+        .alert(
+            "STEP import failed",
+            isPresented: Binding(
+                get: { model.stepImportFailure != nil },
+                set: { if !$0 { model.stepImportFailure = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) { model.stepImportFailure = nil }
+        } message: {
+            Text(model.stepImportFailure ?? "")
         }
         .onAppear { openRequestedCADStudio() }
         .onChange(of: model.cadStudioRequested) { _, _ in openRequestedCADStudio() }
@@ -353,6 +369,11 @@ private struct STEPImportSheet: View {
                     Text("Preview mesh is intentionally coarse. The work mesh is generated only after you confirm scale and quality.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                    if pending?.isLargeAssembly == true {
+                        Label("Large assembly: quality starts at Medium, and CAD-face selection is skipped to keep memory in bounds. Fine or Ultra on a whole vehicle can take very long.", systemImage: "exclamationmark.triangle")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -476,10 +497,11 @@ private struct STEPImportSheet: View {
         .frame(minWidth: 900, minHeight: 560)
         .disabled(model.isSTEPTessellationBusy)
         .overlay {
-            if model.isSTEPTessellationBusy {
+            if let job = model.stepImportJob {
                 ZStack {
                     Color.black.opacity(0.12)
-                    ProgressView("Tessellating…")
+                    STEPImportProgressPanel(job: job)
+                        .frame(width: 420)
                         .padding(24)
                         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
                 }
@@ -503,6 +525,73 @@ private struct STEPImportSheet: View {
         pending.preset = preset
         pending.characteristicLengthMaxMillimetres = max(clmaxMillimetres, 1e-6)
         model.pendingSTEPImport = pending
+    }
+}
+
+// MARK: - STEP import progress
+
+/// Sheet content while the coarse preview of a STEP is being built.
+private struct STEPImportPreviewProgressSheet: View {
+    let job: STEPImportJobState
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("STEP import")
+                .font(.title2.weight(.semibold))
+            Text(job.fileName)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            STEPImportProgressPanel(job: job)
+        }
+        .padding(24)
+        .frame(width: 520)
+    }
+}
+
+/// Phase, elapsed time, memory and a cancel button for a running Gmsh step.
+struct STEPImportProgressPanel: View {
+    @Environment(WorkbenchModel.self) private var model
+    let job: STEPImportJobState
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(job.title)
+                .font(.headline)
+            if let fraction = job.progress.fraction {
+                ProgressView(value: fraction) { Text(job.progress.phase.title) }
+            } else {
+                ProgressView { Text(job.progress.phase.title) }
+                    .progressViewStyle(.linear)
+            }
+            TimelineView(.periodic(from: job.startedAt, by: 1)) { context in
+                Text(statusLine(now: context.date))
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+            if let note = job.sizeNote {
+                Text(note)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            HStack {
+                Spacer()
+                Button(job.isCancelling ? "Cancelling…" : "Cancel import", role: .cancel) {
+                    model.cancelSTEPImportJob()
+                }
+                .keyboardShortcut(.cancelAction)
+                .disabled(job.isCancelling)
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private func statusLine(now: Date) -> String {
+        let elapsed = Duration.seconds(max(0, now.timeIntervalSince(job.startedAt)))
+            .formatted(.time(pattern: .minuteSecond))
+        let detail = job.progress.detail
+        return detail.isEmpty
+            ? String(format: L("Elapsed %@"), elapsed)
+            : String(format: L("Elapsed %@ · %@"), elapsed, detail)
     }
 }
 
@@ -557,8 +646,12 @@ private struct STEPRetessellatePanel: View {
                 .disabled(model.isSTEPTessellationBusy)
             }
 
-            if model.isSTEPTessellationBusy {
-                ProgressView(model.stepImportStatusText.isEmpty ? L("Re-tessellating…") : model.stepImportStatusText)
+            if let job = model.stepImportJob, job.stage == .retessellation {
+                STEPImportProgressPanel(job: job)
+            } else if !model.stepImportStatusText.isEmpty, !model.isSTEPTessellationBusy {
+                Text(model.stepImportStatusText)
+                    .font(.caption)
+                    .foregroundStyle(.orange)
             }
         }
     }

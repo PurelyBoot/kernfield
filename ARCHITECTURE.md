@@ -106,6 +106,43 @@ A project is a directory `Name.kernfield` containing `project.json`,
 
 - The manifest has a schema version (currently 4) and preserves configurations
   from modules that this version does not understand.
+- STEP import is a background job (`WorkbenchModel+STEPImport`,
+  `STEPImportJobState`): coarse preview (`STEPTessellationOptions.importPreview`,
+  element size = bounding-box diagonal of the solids / 60, because
+  `General.MinX…` can stay at ±1e100 for vehicle assemblies) → scale/quality
+  sheet → work mesh, each step cancellable through `STEPImportCancellation`,
+  which terminates the attached Gmsh process. `GmshSTEPConverter` polls the
+  process every 0.1 s: cancel, time limit (`STEPImportLimits.tessellationTimeout`,
+  10 min + 4 s/MB), memory limit (physical footprint via `proc_pid_rusage`,
+  60 % of RAM) and progress parsed from the growing `-v 4` log
+  (`GmshLogProgressMonitor`: label lines = parts read, `[ x%] Meshing curve /
+  surface`). The .geo skips XDE labels (`Geometry.OCCImportLabels = 0`; a
+  400 MB vehicle STEP reads in ~3 min instead of more than 12) and saves a
+  binary STL; Gmsh stays single-threaded (its parallel 2D mesher crashed with
+  SIGSEGV on damaged faces of that assembly; a crash is reported as
+  `GmshSTEPConverterError.crashed` with the number of damaged faces). From
+  100 MB (`STEPImportLimits.largeAssemblyBytes`) `OCCSTEPTessellator` takes
+  over when Homebrew's OpenCASCADE `DRAWEXE` exists (installed with Gmsh):
+  a generated Tcl script (`kernfield-occ-<UUID>.tcl`, `KERNFIELD_PHASE`
+  markers for progress, stdin `/dev/null` so a Tcl error cannot hang batch
+  mode) reads the STEP, applies the unit scale (`tscale`), meshes with
+  `incmesh -parallel` (preview 4 mm / 30°, presets: linear deflection =
+  max edge / 5, angle = 360° / elements per 2π) and writes a binary STL; faces
+  OCC cannot triangulate are skipped instead of crashing. Same vehicle: 95 s and
+  4.6 M triangles for the preview, 103 s and 15.5 M triangles at Medium, ~9 GB
+  peak; Gmsh single-threaded needed more than 16 min for the coarse preview.
+  Fused bodies and the CAD-face catalog still need Gmsh. The orphan cleanup
+  at launch/quit (`KernfieldOrphanProcessCleanup`) also covers
+  `DRAWEXE … kernfield-occ-*.tcl`, and stops only matching jobs whose parent is
+  gone (ppid 1 via `proc_pidinfo`); before, every launch `pkill`ed the running
+  STEP jobs of any other Kernfield instance or parallel test host. From 100 MB the topology `.msh`
+  and face catalog are skipped (also above 2.5 M triangles);
+  work meshes above 40 M triangles are refused (`GeometryImportError.meshTooLarge`).
+  A cancelled or failed preview removes the copied master again. Failures
+  surface as an alert in Geometry; `GeometryPreviewView` parses STLs off the
+  main thread, shows load errors in the view and draws meshes above 2 M
+  triangles through `STLPreviewDecimator` (vertex clustering, display only;
+  picks use the full mesh, highlights of a simplified mesh are an overlay).
 - Geometry references have stable IDs. A STEP import keeps the STEP file as the
   master and an STL as the work mesh; G-code imports add a voxel sidecar. A new
   STEP work mesh also has a hash-bound `.faces.json` sidecar, generated from the
@@ -204,7 +241,11 @@ It falls back to the shared mount when the VM disk is short. Setting:
 `KERNFIELD_WORKING_COPY=0|1` overrides it.
 
 **Result files.** New cases write fields and meshes in binary. The volume
-VTK for streamlines is exported in binary (ASCII fallback); surface patches
+VTK for streamlines is exported in binary (ASCII fallback). The streamline
+"Full rake" (`OpenFOAMStreamlinesPipeline.seedPlaneThroughBody`) is a 12 × 14
+grid 0.55 body lengths upstream that spans 1.1 × the body width and its height
+along the case's up direction (from just above the underside to 20 % above the
+top); it was 8 % of the width wide and fixed to Z before. surface patches
 stay ASCII. `VTKLegacyScanner` reads both encodings directly from bytes, and
 the last parsed volume field is cached by path, size and date.
 
@@ -232,7 +273,12 @@ starts `forceConvergenceWatcher` on fresh runs of cases with
 `kernfield-convergence` — a VM-side loop in the folder the solver runs in
 (working copy included) that applies `forceConvergenceAwk` to
 `postProcessing/forceCoeffs1/*/forceCoeffs.dat`, sets `stopAt writeNow`,
-writes `log.kernfieldConvergence` and restores `stopAt endTime` afterwards;
+writes `log.kernfieldConvergence` and restores `stopAt endTime` afterwards
+(with `CFDAnalysisSettings.runUntilConverged`, steady only, the run start sets
+`endTime` to `iterationLimits.maximum` and rewrites the watcher's
+`minIterations` to the set count via `CaseBuilder.updateForceConvergenceMinimum`,
+so the count is a minimum and the cap the end; the final status says whether
+the forces settled or the cap was hit);
 continued runs use `reuseDecompositionFragment` (`decomposePar -fields
 -latestTime` when `processor*` match the rank count and are newer than the
 mesh, else a full decomposition). `run` restarts a fresh run once after a NaN

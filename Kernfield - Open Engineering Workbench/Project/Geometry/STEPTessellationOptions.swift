@@ -19,6 +19,21 @@ struct STEPTessellationOptions: Equatable, Sendable {
     /// Boolean union of all solids before meshing: touching or overlapping
     /// bodies become one closed shell without internal faces (for CFD).
     var fuseBodies = false
+    /// When set, the maximum element size is the assembly's bounding-box
+    /// diagonal divided by this number instead of
+    /// `characteristicLengthMaxMillimetres`. Used for the import preview,
+    /// whose unit scale is still unknown.
+    var relativeSizeDivisions: Double? = nil
+
+    /// Coarse first look at any STEP, from a bracket to a whole vehicle: about
+    /// 1/60 of the diagonal, few elements on curved faces, parallel meshing.
+    static let importPreview = STEPTessellationOptions(
+        unitScale: 1,
+        characteristicLengthMaxMillimetres: 25,
+        meshSizeFactor: 1,
+        minimumElementsPerTwoPi: 6,
+        relativeSizeDivisions: 60
+    )
 
     static let draft = STEPTessellationOptions(
         unitScale: 1,
@@ -56,6 +71,12 @@ struct STEPTessellationOptions: Equatable, Sendable {
         // Already looking like millimetres of a full car / wing.
         if longest > 200 { return 1 }
         return 1
+    }
+
+    /// Default quality for the work mesh: Fine on a whole vehicle assembly
+    /// yields tens of millions of triangles, so large files start at Medium.
+    static func suggestedPreset(forSTEPBytes bytes: Int64) -> STEPTessellationPreset {
+        bytes >= STEPImportLimits.largeAssemblyBytes ? .medium : .fine
     }
 }
 

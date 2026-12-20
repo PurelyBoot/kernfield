@@ -107,10 +107,24 @@ final class CFDPressureCoefficientTests: XCTestCase {
         XCTAssertEqual(seeds.count, 40)
         let ys = seeds.map(\.y)
         let zs = seeds.map(\.z)
-        // Narrow ribbon: span is only ~12% of body width (dy=0.03 → ~3.6 mm).
-        XCTAssertLessThan((ys.max() ?? 0) - (ys.min() ?? 0), 0.01)
+        // Full rake: spans the whole body width (dy = 0.03 → 1.1 × 0.03).
+        XCTAssertEqual(Double((ys.max() ?? 0) - (ys.min() ?? 0)), 0.033, accuracy: 1e-6)
         XCTAssertGreaterThan((zs.max() ?? 0) - (zs.min() ?? 0), 0.04)
+        XCTAssertGreaterThan(zs.min() ?? -1, Float(body.min.z), "starts above the underside")
         XCTAssertTrue(seeds.allSatisfy { $0.x < Float(body.min.x) })
+    }
+
+    func testRakeFollowsUpDirectionForYUpCar() {
+        // 3 m long car along X, 1.5 m wide along Z, 1.2 m tall along +Y.
+        let body = (min: SIMD3<Double>(0, 0, -0.75), max: SIMD3<Double>(3, 1.2, 0.75))
+        let seeds = OpenFOAMStreamlinesPipeline.seedPlaneThroughBody(
+            body: body, flow: .plusX, upDirection: .plusY, lateralCount: 12, verticalCount: 14)
+        XCTAssertEqual(seeds.count, 168)
+        let ys = seeds.map(\.y), zs = seeds.map(\.z)
+        XCTAssertGreaterThan((zs.max() ?? 0) - (zs.min() ?? 0), 1.5, "spans the width across the flow")
+        XCTAssertGreaterThan(ys.min() ?? -1, 0, "above the floor")
+        XCTAssertGreaterThan(ys.max() ?? 0, 1.2, "reaches over the roof")
+        XCTAssertTrue(seeds.allSatisfy { $0.x < 0 })
     }
 
     func testFullRakeIsVerticalLine() {

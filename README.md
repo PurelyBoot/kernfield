@@ -57,6 +57,27 @@ in a small panel:
 
 ## Features in detail
 
+### Geometry import
+
+- STEP files stay in the project as the exact master; Kernfield derives an STL
+  work mesh with Gmsh. The import runs in the background: a sheet shows the
+  phase (reading the assembly, meshing edges/surfaces, loading), parts read,
+  elapsed time and Gmsh's memory, with **Cancel import** at every stage.
+- Large assemblies (a whole vehicle, several hundred MB) work: a coarse preview
+  comes first, then you choose unit scale and quality. From 100 MB Kernfield
+  tessellates with OpenCASCADE's own mesher (installed together with Gmsh by
+  Homebrew), which reads and meshes a 400 MB vehicle assembly in about
+  1.5 minutes and skips damaged faces instead of crashing. These files start at
+  *Medium*; CAD-face selection is left out for them (picks fall back to
+  triangle regions), and fusing all bodies into one shell for CFD still runs
+  through Gmsh, which takes much longer for such files.
+- Limits instead of an empty view: Gmsh stops above 60 % of the Mac's memory or
+  after a time limit that grows with the file (10 min + 4 s per MB), work meshes
+  above 40 million triangles are refused, and every failure ends in a message
+  that says what to change. The 3D view loads meshes in the background and
+  shows meshes above 2 million triangles as a simplified preview (picks and
+  solvers keep the full mesh).
+
 ### CAD studio
 
 - Fusion-style workflow: pick edges, faces or a profile first, then set the
@@ -114,7 +135,10 @@ in a small panel:
     corrector with `limited corrected 0.33`) with second-order
     `linearUpwind` for U on limited gradients.
   - A steady run stops on its own once Cd and Cl stay within ±0.25 % over 100
-    iterations (after at least 200); the solver then writes that iteration.
+    iterations; the solver then writes that iteration. With **Run until
+    converged** (default) the set iteration count is a minimum: the run goes on
+    past it until the forces have settled, up to a maximum (automatic: 4× the
+    count, at least +1000). Off: it ends at the count, or earlier after 200.
     Benchy test 19 (195k cells, 9 ranks): stopped at iteration 301 after 22 s;
     the old settings ran all 1000 iterations in 65 s. Cd changed by only
     0.01 % when the stopped run was continued to 1000.

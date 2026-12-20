@@ -260,7 +260,6 @@ private struct GeometryPreviewRepresentable: NSViewRepresentable {
     }
 
     final class Coordinator {
-        private let analyzer = STLAnalyzer()
         private var loadedPath = ""
         private var modelNode: SCNNode?
         private var originalModelGeometry: SCNGeometry?
@@ -286,6 +285,11 @@ private struct GeometryPreviewRepresentable: NSViewRepresentable {
         private var cachedMesh: STLMesh?
         private var lastFitKey = ""
         private var lastHighlightKey = ""
+        /// Increments per requested STL so a slow load cannot replace a newer one.
+        private var loadGeneration = 0
+        /// The displayed geometry is a simplified copy of `cachedMesh`.
+        private var isDisplayDecimated = false
+        private var highlightOverlayNode: SCNNode?
 
         func setup(in view: SCNView) {
             let cameraNode = SCNNode()
@@ -421,14 +425,12 @@ private struct GeometryPreviewRepresentable: NSViewRepresentable {
                 vectorMarkersNode = nil
                 lastVectorMarkers = []
                 cachedMesh = nil
+                isDisplayDecimated = false
+                highlightOverlayNode?.removeFromParentNode()
+                highlightOverlayNode = nil
                 lastHighlightKey = ""
                 loadedPath = pendingPath
-                if !pendingPath.isEmpty, let mesh = try? analyzer.parseSTL(at: pendingPath), let node = makeModelNode(mesh: mesh) {
-                    cachedMesh = mesh
-                    modelNode = node
-                    originalModelGeometry = node.geometry
-                    scene.rootNode.addChildNode(node)
-                }
+                loadModel(path: pendingPath, in: view)
             }
 
             domainNode?.removeFromParentNode()
@@ -472,6 +474,58 @@ private struct GeometryPreviewRepresentable: NSViewRepresentable {
             }
         }
 
+        /// Parses (and for huge meshes simplifies) the STL off the main thread.
+        /// A vehicle work mesh takes seconds; a failure is shown in the view
+        /// instead of leaving it empty.
+        private func loadModel(path: String, in view: SCNView) {
+            loadGeneration += 1
+            let generation = loadGeneration
+            let host = view.superview as? PreviewHostNSView
+            guard !path.isEmpty else {
+                host?.showStatus(nil)
+                return
+            }
+            host?.showStatus(.loading(URL(fileURLWithPath: path).lastPathComponent))
+            Task.detached(priority: .userInitiated) { [weak self, weak view] in
+                let outcome: Result<(full: STLMesh, display: STLMesh), Error>
+                do {
+                    let mesh = try STLAnalyzer().parseSTL(at: path)
+                    let display = STLPreviewDecimator.decimate(mesh, maximumTriangles: STEPImportLimits.previewTriangleBudget)
+                    outcome = .success((mesh, display))
+                } catch {
+                    outcome = .failure(error)
+                }
+                await MainActor.run {
+                    guard let self, let view, self.loadGeneration == generation, self.loadedPath == path else { return }
+                    self.finishLoading(outcome, in: view)
+                }
+            }
+        }
+
+        private func finishLoading(_ outcome: Result<(full: STLMesh, display: STLMesh), Error>, in view: SCNView) {
+            let host = view.superview as? PreviewHostNSView
+            switch outcome {
+            case .success(let meshes):
+                guard let node = makeModelNode(mesh: meshes.display) else {
+                    host?.showStatus(.failed(STLAnalyzerError.emptyMesh.localizedDescription))
+                    return
+                }
+                cachedMesh = meshes.full
+                isDisplayDecimated = meshes.display.triangleCount != meshes.full.triangleCount
+                modelNode = node
+                originalModelGeometry = node.geometry
+                view.scene?.rootNode.addChildNode(node)
+                host?.showStatus(isDisplayDecimated
+                    ? .simplified(shown: meshes.display.triangleCount, total: meshes.full.triangleCount)
+                    : nil)
+            case .failure(let error):
+                host?.showStatus(.failed(error.localizedDescription))
+            }
+            lastFitKey = ""
+            lastHighlightKey = ""
+            apply(in: view)
+        }
+
         private func updateHighlight() {
             // Never join all triangle IDs into a string — large aircraft picks can be
             // tens of thousands of indices and freeze the MainActor for minutes.
@@ -479,6 +533,10 @@ private struct GeometryPreviewRepresentable: NSViewRepresentable {
             guard key != lastHighlightKey else { return }
             lastHighlightKey = key
             guard let modelNode, let originalModelGeometry else { return }
+            if isDisplayDecimated {
+                updateHighlightOverlay(on: modelNode)
+                return
+            }
             guard let mesh = cachedMesh, !pendingHighlightedTriangles.isEmpty else {
                 modelNode.geometry = originalModelGeometry
                 return
@@ -515,6 +573,35 @@ private struct GeometryPreviewRepresentable: NSViewRepresentable {
                     modelNode.geometry = geometry
                 }
             }
+        }
+
+        /// A simplified display mesh has other triangles than the picked full
+        /// mesh: the picked triangles are drawn on top as their own geometry.
+        private func updateHighlightOverlay(on modelNode: SCNNode) {
+            highlightOverlayNode?.removeFromParentNode()
+            highlightOverlayNode = nil
+            guard let mesh = cachedMesh, !pendingHighlightedTriangles.isEmpty else { return }
+            var vertices: [Float] = []
+            var indices: [UInt32] = []
+            for triangle in pendingHighlightedTriangles where triangle >= 0 && triangle < mesh.triangleCount {
+                for corner in 0..<3 {
+                    let vertex = Int(mesh.indices[triangle * 3 + corner]) * 3
+                    indices.append(UInt32(vertices.count / 3))
+                    vertices.append(contentsOf: mesh.vertices[vertex..<(vertex + 3)])
+                }
+            }
+            guard !indices.isEmpty,
+                  let overlay = makeModelNode(mesh: STLMesh(boundingBox: mesh.boundingBox, vertices: vertices, indices: indices)) else { return }
+            let material = SCNMaterial()
+            material.diffuse.contents = NSColor.systemYellow
+            material.lightingModel = .constant
+            material.isDoubleSided = true
+            material.readsFromDepthBuffer = false
+            overlay.geometry?.materials = [material]
+            overlay.renderingOrder = 10
+            overlay.name = "stl-highlight"
+            modelNode.parent?.addChildNode(overlay)
+            highlightOverlayNode = overlay
         }
 
         private static func triangleElement(_ indices: [UInt32]) -> SCNGeometryElement {
@@ -920,14 +1007,72 @@ final class PreviewSCNView: SCNView {
     }
 }
 
+/// What the preview shows over the 3D view while or instead of a model.
+enum GeometryPreviewLoadStatus: Equatable {
+    case loading(String)
+    case failed(String)
+    case simplified(shown: Int, total: Int)
+
+    var message: String {
+        switch self {
+        case .loading(let name):
+            return String(format: L("Loading %@…"), name)
+        case .failed(let detail):
+            return String(format: L("Geometry could not be displayed: %@"), detail)
+        case .simplified(let shown, let total):
+            return String(format: L("Simplified preview: %@ of %@ triangles"), shown.formatted(), total.formatted())
+        }
+    }
+}
+
 final class PreviewHostNSView: NSView {
     let scnView = PreviewSCNView()
+    private let statusLabel = NSTextField(wrappingLabelWithString: "")
+    private let spinner = NSProgressIndicator()
+    private let badge = NSTextField(labelWithString: "")
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         scnView.autoresizingMask = [.width, .height]
         scnView.frame = bounds
         addSubview(scnView)
+
+        spinner.style = .spinning
+        spinner.controlSize = .small
+        spinner.isDisplayedWhenStopped = false
+        statusLabel.alignment = .center
+        statusLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        statusLabel.textColor = .secondaryLabelColor
+        badge.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        badge.textColor = .secondaryLabelColor
+        for view in [spinner, statusLabel, badge] as [NSView] {
+            view.isHidden = true
+            addSubview(view)
+        }
+    }
+
+    func showStatus(_ status: GeometryPreviewLoadStatus?) {
+        spinner.stopAnimation(nil)
+        statusLabel.isHidden = true
+        badge.isHidden = true
+        switch status {
+        case .loading:
+            statusLabel.stringValue = status?.message ?? ""
+            statusLabel.textColor = .secondaryLabelColor
+            statusLabel.isHidden = false
+            spinner.startAnimation(nil)
+        case .failed:
+            statusLabel.stringValue = status?.message ?? ""
+            statusLabel.textColor = .systemOrange
+            statusLabel.isHidden = false
+        case .simplified:
+            badge.stringValue = status?.message ?? ""
+            badge.isHidden = false
+        case nil:
+            break
+        }
+        setAccessibilityValue(status?.message)
+        needsLayout = true
     }
 
     @available(*, unavailable)
@@ -936,6 +1081,12 @@ final class PreviewHostNSView: NSView {
     override func layout() {
         super.layout()
         scnView.frame = bounds
+        let width = max(bounds.width - 40, 40)
+        let labelHeight = statusLabel.sizeThatFits(NSSize(width: width, height: 200)).height
+        statusLabel.frame = NSRect(x: 20, y: bounds.midY - labelHeight / 2 - 12, width: width, height: labelHeight)
+        spinner.frame = NSRect(x: bounds.midX - 8, y: bounds.midY + 4, width: 16, height: 16)
+        badge.sizeToFit()
+        badge.frame.origin = NSPoint(x: 10, y: isFlipped ? bounds.height - badge.frame.height - 8 : 8)
     }
 
     func applySize(_ size: NSSize) {

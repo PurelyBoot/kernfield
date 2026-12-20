@@ -8,6 +8,9 @@ import Foundation
 enum GmshSTEPConverterError: LocalizedError {
     case gmshNotFound
     case failed(String)
+    case timedOut(minutes: Int)
+    case memoryLimitExceeded(limitBytes: UInt64)
+    case crashed(signal: Int32, problems: Int)
 
     var errorDescription: String? {
         switch self {
@@ -15,6 +18,18 @@ enum GmshSTEPConverterError: LocalizedError {
             return L("Gmsh is required to tessellate STEP files. Install with `brew install gmsh`, or ensure Multipass VM “kernfield” has gmsh and the Mac mount is configured in Settings.")
         case .failed(let output):
             return output.isEmpty ? L("Gmsh could not tessellate the STEP file.") : output
+        case .timedOut(let minutes):
+            return String(format: L("Gmsh STEP tessellation exceeded %d minutes and was stopped. Try coarser tessellation or simplify/repair the CAD model."), minutes)
+        case .crashed(let signal, let problems):
+            return String(
+                format: L("Gmsh crashed while meshing (signal %d) after reporting %d damaged surfaces or edges in the CAD model. Try another quality, or repair the model or export fewer parts."),
+                signal, problems
+            )
+        case .memoryLimitExceeded(let limit):
+            return String(
+                format: L("Gmsh needed more than %@ of memory and was stopped so the Mac stays usable. Choose a coarser quality, or export only the parts you need (e.g. without fasteners and welding jigs) as a smaller STEP."),
+                ByteCountFormatter.string(fromByteCount: Int64(limit), countStyle: .memory)
+            )
         }
     }
 }
@@ -23,15 +38,19 @@ enum GmshSTEPConverterError: LocalizedError {
 /// current preview, CFD and voxel-FEM pipelines.
 enum GmshSTEPConverter {
     /// A STEP import is interactive work. A stalled OCC tessellation should not
-    /// consume a core indefinitely or survive a force-quit as an orphan.
-    private static let localTessellationTimeout: TimeInterval = 10 * 60
-
+    /// consume a core indefinitely or survive a force-quit as an orphan; the
+    /// limit grows with the file because reading a vehicle assembly alone
+    /// takes minutes (`STEPImportLimits.tessellationTimeout`).
     static func tessellate(
         masterURL: URL,
         outputSTL: URL,
         topologyMeshURL: URL? = nil,
-        options: STEPTessellationOptions = .fine
+        options: STEPTessellationOptions = .fine,
+        cancellation: STEPImportCancellation? = nil,
+        progress: (@Sendable (STEPImportProgress) -> Void)? = nil,
+        memoryLimitBytes: UInt64 = STEPImportLimits.gmshMemoryLimitBytes()
     ) throws {
+        try cancellation?.throwIfCancelled()
         let executable = try gmshExecutable()
         let geoURL = try writeGeoScript(masterURL: masterURL, outputSTL: outputSTL, topologyMeshURL: topologyMeshURL, options: options)
         defer { try? FileManager.default.removeItem(at: geoURL) }
@@ -51,20 +70,39 @@ enum GmshSTEPConverter {
         }
         try process.run()
         KernfieldManagedProcessRegistry.shared.register(process)
-        defer { KernfieldManagedProcessRegistry.shared.unregister(process) }
-        let finished = waitForLocalTessellation(process, timeout: localTessellationTimeout)
+        cancellation?.attach(process)
+        defer {
+            cancellation?.detach()
+            KernfieldManagedProcessRegistry.shared.unregister(process)
+        }
+        let timeout = STEPImportLimits.tessellationTimeout(forSTEPBytes: STEPImportLimits.fileSize(masterURL))
+        let outcome = waitForLocalTessellation(
+            process, timeout: timeout, logURL: logURL, memoryLimitBytes: memoryLimitBytes,
+            cancellation: cancellation, progress: progress
+        )
         try? logHandle.synchronize()
-        let output = String(data: (try? Data(contentsOf: logURL)) ?? Data(), encoding: .utf8) ?? ""
-        guard finished else {
-            throw GmshSTEPConverterError.failed(
-                L("Gmsh STEP tessellation exceeded \(Int(localTessellationTimeout / 60)) minutes and was stopped. Try coarser tessellation or simplify/repair the CAD model.")
-            )
+        let output = Self.logTail(logURL)
+        switch outcome.result {
+        case .finished: break
+        case .cancelled:
+            try? FileManager.default.removeItem(at: outputSTL)
+            throw GeometryImportError.cancelled
+        case .timedOut:
+            try? FileManager.default.removeItem(at: outputSTL)
+            throw GmshSTEPConverterError.timedOut(minutes: Int(timeout / 60))
+        case .memoryLimitExceeded:
+            try? FileManager.default.removeItem(at: outputSTL)
+            throw GmshSTEPConverterError.memoryLimitExceeded(limitBytes: memoryLimitBytes)
+        }
+        if process.terminationReason == .uncaughtSignal {
+            try? FileManager.default.removeItem(at: outputSTL)
+            throw GmshSTEPConverterError.crashed(signal: process.terminationStatus, problems: outcome.problems)
         }
         guard process.terminationStatus == 0,
               FileManager.default.fileExists(atPath: outputSTL.path) else {
             throw GmshSTEPConverterError.failed(output.trimmingCharacters(in: .whitespacesAndNewlines))
         }
-        lastLog = output
+        lastLog = (outcome.markers + [output]).joined(separator: "\n")
     }
 
     /// Bounding box of a STEP in its own units (no meshing), to find the unit
@@ -76,6 +114,7 @@ enum GmshSTEPConverter {
         let step = masterURL.path.replacingOccurrences(of: "\\", with: "\\\\")
         try """
         SetFactory("OpenCASCADE");
+        Geometry.OCCImportLabels = 0;
         Geometry.OCCScaling = 1;
         Merge "\(step)";
         Printf("KERNFIELD_BBOX %.10g %.10g %.10g %.10g %.10g %.10g", General.MinX, General.MinY, General.MinZ, General.MaxX, General.MaxY, General.MaxZ);
@@ -173,19 +212,37 @@ enum GmshSTEPConverter {
     /// STL itself. `-2 -o` here would mesh a second time after the script and
     /// overwrite the STL with a different triangulation, so the face catalog
     /// built from the .msh would no longer match the work mesh.
+    /// Verbosity 4 prints the "Meshing surface" progress lines the import shows.
     static func tessellationArguments(geoPath: String) -> [String] {
-        [geoPath, "-parse_and_exit", "-v", "3"]
+        [geoPath, "-parse_and_exit", "-v", "4"]
     }
 
     static func tessellatePreferringLocal(
         masterURL: URL,
         outputSTL: URL,
         topologyMeshURL: URL? = nil,
-        options: STEPTessellationOptions
+        options: STEPTessellationOptions,
+        cancellation: STEPImportCancellation? = nil,
+        progress: (@Sendable (STEPImportProgress) -> Void)? = nil
     ) throws {
+        // Vehicle-size assemblies: OpenCASCADE's own mesher is ~10× faster
+        // than Gmsh here and does not crash on damaged faces.
+        if OCCSTEPTessellator.shouldUse(
+            forSTEPBytes: STEPImportLimits.fileSize(masterURL), options: options, topologyRequested: topologyMeshURL != nil
+        ), OCCSTEPTessellator.drawExecutable() != nil {
+            try OCCSTEPTessellator.tessellate(
+                masterURL: masterURL, outputSTL: outputSTL, options: options,
+                cancellation: cancellation, progress: progress
+            )
+            return
+        }
         do {
-            try tessellate(masterURL: masterURL, outputSTL: outputSTL, topologyMeshURL: topologyMeshURL, options: options)
+            try tessellate(
+                masterURL: masterURL, outputSTL: outputSTL, topologyMeshURL: topologyMeshURL, options: options,
+                cancellation: cancellation, progress: progress
+            )
         } catch GmshSTEPConverterError.gmshNotFound {
+            try cancellation?.throwIfCancelled()
             try tessellateInConfiguredVM(masterURL: masterURL, outputSTL: outputSTL, topologyMeshURL: topologyMeshURL, options: options)
         }
     }
@@ -209,7 +266,7 @@ enum GmshSTEPConverter {
     }
 
     /// Gmsh .geo: scale on read, curvature-based sizing, then surface mesh → STL.
-    private static func geoScriptContents(
+    static func geoScriptContents(
         stepPath: String,
         stlPath: String,
         topologyMeshPath: String? = nil,
@@ -226,6 +283,43 @@ enum GmshSTEPConverter {
         let topologySave = topologyMeshPath.map { path in
             "Mesh.SaveAll = 1; Mesh.Binary = 0; Mesh.MshFileVersion = 4.1; Save \"\(path.replacingOccurrences(of: "\\", with: "\\\\"))\";"
         } ?? ""
+        // Sizes relative to the assembly: a draft of a whole vehicle stays a
+        // few hundred thousand triangles whatever unit the CAD file uses.
+        let sizing: String
+        if let divisions = options.relativeSizeDivisions {
+            // General.MinX… stay at ±1e100 for some vehicle assemblies (an
+            // unbounded entity), so the box is taken over the solids.
+            sizing = """
+            kfMin() = {1e300, 1e300, 1e300};
+            kfMax() = {-1e300, -1e300, -1e300};
+            kfVolumes() = Volume{:};
+            For kfI In {0:#kfVolumes()-1}
+              kfBox() = BoundingBox Volume{kfVolumes(kfI)};
+              If (Abs(kfBox(0)) < 1e30 && Abs(kfBox(3)) < 1e30)
+                For kfJ In {0:2}
+                  kfMin(kfJ) = Min(kfMin(kfJ), kfBox(kfJ));
+                  kfMax(kfJ) = Max(kfMax(kfJ), kfBox(kfJ + 3));
+                EndFor
+              EndIf
+            EndFor
+            kfDiagonal = Sqrt((kfMax(0) - kfMin(0))^2 + (kfMax(1) - kfMin(1))^2 + (kfMax(2) - kfMin(2))^2);
+            If (#kfVolumes() == 0 || kfDiagonal <= 0 || kfDiagonal > 1e30)
+              BoundingBox;
+              kfDiagonal = Sqrt((General.MaxX - General.MinX)^2 + (General.MaxY - General.MinY)^2 + (General.MaxZ - General.MinZ)^2);
+            EndIf
+            If (kfDiagonal <= 0 || kfDiagonal > 1e30)
+              kfDiagonal = \(format(clMax * max(divisions, 1)));
+            EndIf
+            Printf("KERNFIELD_DIAGONAL %g", kfDiagonal);
+            Mesh.MeshSizeMax = kfDiagonal / \(format(max(divisions, 1)));
+            Mesh.MeshSizeMin = kfDiagonal / \(format(max(divisions, 1) * 8));
+            """
+        } else {
+            sizing = """
+            Mesh.MeshSizeMax = \(format(clMax));
+            Mesh.MeshSizeMin = \(format(clMin));
+            """
+        }
         let fuse = options.fuseBodies ? """
         v() = Volume{:};
         Printf("KERNFIELD_VOLUMES_BEFORE %g", #v());
@@ -236,9 +330,15 @@ enum GmshSTEPConverter {
         Printf("KERNFIELD_VOLUMES_AFTER %g", #w());
 
         """ : ""
+        // The STL is binary (an ASCII STL of a vehicle is several GB and slow
+        // to parse). Gmsh stays single-threaded: its parallel 2D mesher crashed
+        // (SIGSEGV) on damaged faces of a vehicle assembly. Part names (XDE labels) are
+        // not used by Kernfield, and reading them takes a vehicle assembly from
+        // about 3 to well over 12 minutes, so they are skipped.
         return """
         // Kernfield STEP → STL work mesh
         SetFactory("OpenCASCADE");
+        Geometry.OCCImportLabels = 0;
         Geometry.OCCScaling = \(format(scale));
         Merge "\(step)";
         \(fuse)
@@ -246,12 +346,12 @@ enum GmshSTEPConverter {
         Mesh.MeshSizeFromCurvature = 1;
         Mesh.MinimumElementsPerTwoPi = \(format(perTwoPi));
         Mesh.MeshSizeFactor = \(format(factor));
-        Mesh.MeshSizeMax = \(format(clMax));
-        Mesh.MeshSizeMin = \(format(clMin));
+        \(sizing)
         Mesh.AngleToleranceFacetOverlap = 0.1;
 
         Mesh 2;
         \(topologySave)
+        Mesh.Binary = 1;
         Save "\(stl)";
         """
     }
@@ -260,19 +360,67 @@ enum GmshSTEPConverter {
         String(format: "%.8g", value)
     }
 
-    /// Wait in short intervals so a time limit can terminate the child process.
-    @discardableResult
-    private static func waitForLocalTessellation(_ process: Process, timeout: TimeInterval) -> Bool {
+    enum WaitOutcome: Equatable { case finished, cancelled, timedOut, memoryLimitExceeded }
+
+    /// Waits in short intervals so a cancel, the time limit or the memory
+    /// limit can stop the child process; reports progress from its log.
+    static func waitForLocalTessellation(
+        _ process: Process,
+        timeout: TimeInterval,
+        logURL: URL,
+        memoryLimitBytes: UInt64,
+        cancellation: STEPImportCancellation?,
+        progress: (@Sendable (STEPImportProgress) -> Void)?
+    ) -> (result: WaitOutcome, markers: [String], problems: Int) {
         let deadline = Date().addingTimeInterval(timeout)
+        var monitor = GmshLogProgressMonitor()
+        let reader = try? FileHandle(forReadingFrom: logURL)
+        defer { try? reader?.close() }
+        var lastReport = Date.distantPast
+        func readLog() {
+            if let reader, let data = try? reader.readToEnd(), !data.isEmpty {
+                monitor.consume(String(decoding: data, as: UTF8.self))
+            }
+        }
+        func stop(_ outcome: WaitOutcome) -> (result: WaitOutcome, markers: [String], problems: Int) {
+            if process.isRunning { process.terminate() }
+            process.waitUntilExit()
+            return (outcome, monitor.markers, monitor.problemCount)
+        }
         while process.isRunning {
-            if Date() >= deadline {
-                process.terminate()
-                process.waitUntilExit()
-                return false
+            if cancellation?.isCancelled == true { return stop(.cancelled) }
+            if Date() >= deadline { return stop(.timedOut) }
+            let memory = ProcessMemory.footprint(pid: process.processIdentifier)
+            if memory > memoryLimitBytes { return stop(.memoryLimitExceeded) }
+            if Date().timeIntervalSince(lastReport) >= 0.5 {
+                readLog()
+                var snapshot = monitor.progress
+                snapshot.memoryBytes = memory
+                progress?(snapshot)
+                lastReport = Date()
             }
             Thread.sleep(forTimeInterval: 0.1)
         }
-        return true
+        process.waitUntilExit()
+        readLog()
+        monitor.consume("\n")
+        return (cancellation?.isCancelled == true ? .cancelled : .finished, monitor.markers, monitor.problemCount)
+    }
+
+    /// Last part of a Gmsh log: errors are at its end, and the log of a large
+    /// assembly (one line per part) can be many MB.
+    static func logTail(_ url: URL, maximumBytes: Int = 64 * 1024) -> String {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return "" }
+        defer { try? handle.close() }
+        let size = (try? handle.seekToEnd()) ?? 0
+        try? handle.seek(toOffset: size > UInt64(maximumBytes) ? size - UInt64(maximumBytes) : 0)
+        let data = (try? handle.readToEnd()) ?? Data()
+        let text = String(decoding: data, as: UTF8.self)
+        // Drop the label lines of the parts; they carry no diagnosis.
+        return text.split(whereSeparator: \.isNewline)
+            .filter { !$0.contains(" - Label '") }
+            .suffix(40)
+            .joined(separator: "\n")
     }
 
     private static func run(executable: String, arguments: [String]) -> (status: Int32, output: String) {

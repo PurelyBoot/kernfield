@@ -1956,13 +1956,23 @@ final class CaseBuilder {
     static let forceConvergenceMinIterations = 200
     static let forceConvergenceTolerance = 0.005
 
-    static func forceConvergenceText() -> String {
+    static func forceConvergenceText(minIterations: Int = forceConvergenceMinIterations) -> String {
         """
         window \(forceConvergenceWindow)
-        minIterations \(forceConvergenceMinIterations)
+        minIterations \(max(minIterations, forceConvergenceWindow))
         tolerance \(OpenFOAMNumberFormatting.formatOpenFOAMNumber(forceConvergenceTolerance))
 
         """
+    }
+
+    /// Rewrites the watcher's minimum in an existing case (run start); cases
+    /// without the convergence file (transient, box channel) stay untouched.
+    static func updateForceConvergenceMinimum(casePath: String, minIterations: Int) throws {
+        let url = URL(fileURLWithPath: casePath)
+            .appendingPathComponent("system")
+            .appendingPathComponent(forceConvergenceFileName)
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        try forceConvergenceText(minIterations: minIterations).write(to: url, atomically: true, encoding: .utf8)
     }
 
     /// Linear-solver iteration caps. A diverged pressure solve otherwise runs

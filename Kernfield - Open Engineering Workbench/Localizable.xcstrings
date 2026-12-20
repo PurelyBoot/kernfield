@@ -1,6 +1,66 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ converged: forces settled at iteration %lld." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ konvergiert: Kräfte bei Iteration %2$lld eingeschwungen."
+          }
+        }
+      }
+    },
+    "%@ reached the maximum of %lld iterations without the forces settling. Check the Cd/Cl history or continue the run." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ hat das Maximum von %2$lld Iterationen erreicht, ohne dass sich die Kräfte eingeschwungen haben. Prüfe den Cd/Cl-Verlauf oder setze die Rechnung fort."
+          }
+        }
+      }
+    },
+    "Run until converged" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bis zur Konvergenz rechnen"
+          }
+        }
+      }
+    },
+    "Runs at least %lld and at most %lld iterations; continued runs use the set count." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechnet mindestens %1$lld und höchstens %2$lld Iterationen; Fortsetzungen nutzen die eingestellte Anzahl."
+          }
+        }
+      }
+    },
+    "Seed rake upstream of the body over its full width and height. Shift sideways across the flow." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Startrechen vor dem Körper über seine ganze Breite und Höhe. Seitlich quer zur Strömung verschiebbar."
+          }
+        }
+      }
+    },
+    "The iteration count above becomes a minimum. After it the run continues until Cd and Cl have settled (within ±0.25 % over the last 100 iterations) and stops there, at most at the maximum. Off: the run ends at the set count, or earlier when the forces settle." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Iterationszahl oben wird zum Minimum. Danach rechnet der Lauf weiter, bis sich Cd und Cl eingeschwungen haben (innerhalb ±0,25 % über die letzten 100 Iterationen), und stoppt dort, höchstens beim Maximum. Aus: Der Lauf endet bei der eingestellten Anzahl oder früher, wenn die Kräfte eingeschwungen sind."
+          }
+        }
+      }
+    },
     "Pick wind tunnel or your own box channel. Large buttons keep the first choice simple; other case types appear when the traffic light in the toolbar is yellow or red." : {
       "localizations" : {
         "de" : {
@@ -53176,16 +53236,6 @@
         }
       }
     },
-    "Vertical seed line upstream of the body (one rake). Shift sideways across the flow." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Senkrechte Startlinie stromauf des Körpers (ein Rechen). Seitlich quer zur Strömung verschieben."
-          }
-        }
-      }
-    },
     "Vertical span" : {
       "localizations" : {
         "de" : {
@@ -55507,6 +55557,356 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wartet auf das nächste Zeitfenster"
+          }
+        }
+      }
+    },
+    "%@ STEP: reading a large assembly takes several minutes." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ STEP: Das Einlesen einer großen Baugruppe dauert mehrere Minuten."
+          }
+        }
+      }
+    },
+    "%d parts read" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d Teile gelesen"
+          }
+        }
+      }
+    },
+    "A STEP import is already running." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es läuft bereits ein STEP-Import."
+          }
+        }
+      }
+    },
+    "Building STEP preview" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "STEP-Vorschau wird erstellt"
+          }
+        }
+      }
+    },
+    "Cancel import" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import abbrechen"
+          }
+        }
+      }
+    },
+    "Cancelling STEP import…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "STEP-Import wird abgebrochen …"
+          }
+        }
+      }
+    },
+    "Copying STEP into the project" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "STEP wird ins Projekt kopiert"
+          }
+        }
+      }
+    },
+    "Elapsed %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vergangen: %@"
+          }
+        }
+      }
+    },
+    "Elapsed %@ · %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vergangen: %1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "Generating work mesh" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arbeitsnetz wird erzeugt"
+          }
+        }
+      }
+    },
+    "Geometry could not be displayed: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geometrie kann nicht angezeigt werden: %@"
+          }
+        }
+      }
+    },
+    "Gmsh STEP tessellation exceeded %d minutes and was stopped. Try coarser tessellation or simplify/repair the CAD model." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die STEP-Tessellierung mit Gmsh hat %d Minuten überschritten und wurde gestoppt. Wähle eine gröbere Tessellierung oder vereinfache/repariere das CAD-Modell."
+          }
+        }
+      }
+    },
+    "Gmsh memory %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gmsh-Speicher %@"
+          }
+        }
+      }
+    },
+    "Gmsh needed more than %@ of memory and was stopped so the Mac stays usable. Choose a coarser quality, or export only the parts you need (e.g. without fasteners and welding jigs) as a smaller STEP." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gmsh brauchte mehr als %@ Arbeitsspeicher und wurde gestoppt, damit der Mac bedienbar bleibt. Wähle eine gröbere Qualität oder exportiere nur die benötigten Teile (z. B. ohne Normteile und Schweißvorrichtungen) als kleinere STEP-Datei."
+          }
+        }
+      }
+    },
+    "Large assembly: quality starts at Medium, and CAD-face selection is skipped to keep memory in bounds. Fine or Ultra on a whole vehicle can take very long." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Große Baugruppe: Die Qualität startet bei „Mittel“, und die Auswahl von CAD-Flächen entfällt, damit der Speicherbedarf beherrschbar bleibt. „Fein“ oder „Ultra“ kann bei einem ganzen Fahrzeug sehr lange dauern."
+          }
+        }
+      }
+    },
+    "Loading %@…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ wird geladen …"
+          }
+        }
+      }
+    },
+    "Loading mesh" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Netz wird geladen"
+          }
+        }
+      }
+    },
+    "Mapping CAD faces" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CAD-Flächen werden zugeordnet"
+          }
+        }
+      }
+    },
+    "Meshing edges" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kanten werden vernetzt"
+          }
+        }
+      }
+    },
+    "Meshing surfaces" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flächen werden vernetzt"
+          }
+        }
+      }
+    },
+    "Preparing CAD geometry" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CAD-Geometrie wird vorbereitet"
+          }
+        }
+      }
+    },
+    "Re-tessellating STEP master" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "STEP-Master wird neu tesselliert"
+          }
+        }
+      }
+    },
+    "Re-tessellation cancelled." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neu-Tessellierung abgebrochen."
+          }
+        }
+      }
+    },
+    "Reading CAD assembly" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CAD-Baugruppe wird gelesen"
+          }
+        }
+      }
+    },
+    "Reading STEP and building a coarse preview…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "STEP wird gelesen und eine grobe Vorschau erstellt …"
+          }
+        }
+      }
+    },
+    "STEP import cancelled." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "STEP-Import abgebrochen."
+          }
+        }
+      }
+    },
+    "STEP import failed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "STEP-Import fehlgeschlagen"
+          }
+        }
+      }
+    },
+    "Simplified preview: %@ of %@ triangles" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vereinfachte Vorschau: %1$@ von %2$@ Dreiecken"
+          }
+        }
+      }
+    },
+    "The work mesh would have %@ triangles (limit %@). Choose a coarser quality or a larger max edge length." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Arbeitsnetz hätte %1$@ Dreiecke (Grenze %2$@). Wähle eine gröbere Qualität oder eine größere maximale Kantenlänge."
+          }
+        }
+      }
+    },
+    "Work-mesh generation cancelled." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erzeugung des Arbeitsnetzes abgebrochen."
+          }
+        }
+      }
+    },
+    "Writing mesh" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Netz wird geschrieben"
+          }
+        }
+      }
+    },
+    "skipped above %@ triangles (mesh has %@)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "übersprungen ab %1$@ Dreiecken (Netz hat %2$@)"
+          }
+        }
+      }
+    },
+    "skipped for large assemblies" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "bei großen Baugruppen übersprungen"
+          }
+        }
+      }
+    },
+    "Gmsh crashed while meshing (signal %d) after reporting %d damaged surfaces or edges in the CAD model. Try another quality, or repair the model or export fewer parts." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gmsh ist beim Vernetzen abgestürzt (Signal %1$d), nachdem es %2$d beschädigte Flächen oder Kanten im CAD-Modell gemeldet hatte. Versuche eine andere Qualität, repariere das Modell oder exportiere weniger Teile."
+          }
+        }
+      }
+    },
+    "OpenCASCADE could not tessellate the STEP file." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenCASCADE konnte die STEP-Datei nicht tessellieren."
           }
         }
       }

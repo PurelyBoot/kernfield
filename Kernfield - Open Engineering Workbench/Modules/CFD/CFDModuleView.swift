@@ -752,6 +752,46 @@ struct CFDModuleView: View {
         .disabled(model.geometryBoundingBox == nil)
     }
 
+    /// Steady runs: the iteration count as a minimum, continued until the
+    /// forces have settled, with an upper limit.
+    private func runUntilConvergedControls(model: WorkbenchModel) -> some View {
+        @Bindable var model = model
+        let limits = model.cfdSettings.iterationLimits
+        return VStack(alignment: .leading, spacing: 6) {
+            Toggle(isOn: $model.cfdSettings.runUntilConverged) {
+                FieldInfoLabel(
+                    title: L("Run until converged"),
+                    info: L("The iteration count above becomes a minimum. After it the run continues until Cd and Cl have settled (within ±0.25 % over the last 100 iterations) and stops there, at most at the maximum. Off: the run ends at the set count, or earlier when the forces settle.")
+                )
+            }
+            .accessibilityIdentifier("cfd.run.untilConverged")
+            if model.cfdSettings.runUntilConverged {
+                LabeledContent {
+                    HStack(spacing: 8) {
+                        TextField(
+                            "Maximum iterations",
+                            value: Binding(
+                                get: { limits.maximum },
+                                set: { model.cfdSettings.maximumIterations = max($0, model.cfdSettings.endTimeOrIterations) }
+                            ),
+                            format: .number.precision(.fractionLength(0))
+                        )
+                        .labelsHidden()
+                        .frame(maxWidth: 120)
+                        Button("Automatic") { model.cfdSettings.maximumIterations = 0 }
+                            .disabled(model.cfdSettings.maximumIterations == 0)
+                    }
+                } label: {
+                    Text("Maximum iterations")
+                }
+                Text(L("Runs at least \(Int(limits.minimum)) and at most \(Int(limits.maximum)) iterations; continued runs use the set count."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .disabled(model.isSimulationRunning)
+    }
+
     private func vortexTimeSeries(model: WorkbenchModel) -> ResultsTimeSeries? {
         guard model.cfdPreviewMode == .vortices, !model.cfdVortexFrames.isEmpty else { return nil }
         let frames = model.cfdVortexFrames
@@ -906,6 +946,9 @@ struct CFDModuleView: View {
                         casePath: model.openFOAMCasePath
                     )
                     .disabled(model.isSimulationRunning)
+                    if model.cfdSettings.solver == .simpleFoam {
+                        runUntilConvergedControls(model: model)
+                    }
                     LabeledContent("Write interval") {
                         TextField(
                             "Write interval",

@@ -433,6 +433,11 @@ struct CFDAnalysisSettings: Equatable, Codable, Sendable {
     var flowStartMode: CFDFlowStartMode = .settled
     /// Transient only: vortex frames written during the solve for the time video (0 = off).
     var animationFrameCount: Int = 60
+    /// Steady only: the iteration count is a minimum; the run goes on until
+    /// Cd and Cl have settled (force-convergence watcher), at most
+    /// `maximumIterations` (0 = automatic, see `iterationLimits`).
+    var runUntilConverged: Bool = true
+    var maximumIterations: Double = 0
     /// Block topology of the blockMesh background (external flow only).
     var meshTopology: CFDMeshTopology = .cartesian
     /// Weighted combination of compatible force-coefficient evaluations.
@@ -487,6 +492,26 @@ struct CFDAnalysisSettings: Equatable, Codable, Sendable {
         guard appliesSymmetryPlane else { return full }
         return CFDSymmetryPlane.halfDomain(
             full, body: body, flowDirection: flowDirection, upDirection: effectiveUpDirection)
+    }
+
+    /// Whether a fresh steady run keeps iterating past the set count until converged.
+    var continuesUntilConverged: Bool { runUntilConverged && solver == .simpleFoam }
+
+    /// Automatic cap: four times the minimum, at least 1000 iterations more.
+    static func automaticMaximumIterations(minimum: Double) -> Double {
+        max(minimum * 4, minimum + 1_000)
+    }
+
+    /// (minimum, maximum) outer iterations of a fresh steady run. Without
+    /// `runUntilConverged` the set count is the end and forces may settle
+    /// earlier (after `CaseBuilder.forceConvergenceMinIterations`).
+    var iterationLimits: (minimum: Double, maximum: Double) {
+        let set = max(1, endTimeOrIterations)
+        guard continuesUntilConverged else {
+            return (min(set, Double(CaseBuilder.forceConvergenceMinIterations)), set)
+        }
+        let cap = maximumIterations > 0 ? maximumIterations : Self.automaticMaximumIterations(minimum: set)
+        return (set, max(set, cap))
     }
 
     /// Sets the flow direction and keeps the up direction normal to it.
@@ -597,7 +622,7 @@ struct CFDAnalysisSettings: Equatable, Codable, Sendable {
         case endTimeOrIterations, writeInterval
         case flowConfiguration, openings, bodyParts
         case referenceAreaMode, customReferenceAreaSquareMetres
-        case flowStartMode, animationFrameCount
+        case flowStartMode, animationFrameCount, runUntilConverged, maximumIterations
         case meshTopology, evaluationBlend
         case usesSymmetryPlane, rotatingParts
     }
@@ -684,6 +709,8 @@ struct CFDAnalysisSettings: Equatable, Codable, Sendable {
         customReferenceAreaSquareMetres = try c.decodeIfPresent(Double.self, forKey: .customReferenceAreaSquareMetres) ?? 0.1
         flowStartMode = try c.decodeIfPresent(CFDFlowStartMode.self, forKey: .flowStartMode) ?? .settled
         animationFrameCount = try c.decodeIfPresent(Int.self, forKey: .animationFrameCount) ?? 60
+        runUntilConverged = try c.decodeIfPresent(Bool.self, forKey: .runUntilConverged) ?? true
+        maximumIterations = try c.decodeIfPresent(Double.self, forKey: .maximumIterations) ?? 0
         meshTopology = (try? c.decodeIfPresent(CFDMeshTopology.self, forKey: .meshTopology)) ?? .cartesian
         evaluationBlend = (try? c.decodeIfPresent(CFDEvaluationBlendSettings.self, forKey: .evaluationBlend)) ?? CFDEvaluationBlendSettings()
         usesSymmetryPlane = try c.decodeIfPresent(Bool.self, forKey: .usesSymmetryPlane) ?? false
@@ -720,6 +747,8 @@ struct CFDAnalysisSettings: Equatable, Codable, Sendable {
         try c.encode(customReferenceAreaSquareMetres, forKey: .customReferenceAreaSquareMetres)
         try c.encode(flowStartMode, forKey: .flowStartMode)
         try c.encode(animationFrameCount, forKey: .animationFrameCount)
+        try c.encode(runUntilConverged, forKey: .runUntilConverged)
+        try c.encode(maximumIterations, forKey: .maximumIterations)
         try c.encode(meshTopology, forKey: .meshTopology)
         try c.encode(evaluationBlend, forKey: .evaluationBlend)
         try c.encode(usesSymmetryPlane, forKey: .usesSymmetryPlane)

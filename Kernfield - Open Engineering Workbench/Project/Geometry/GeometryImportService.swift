@@ -13,6 +13,7 @@ enum GeometryImportError: LocalizedError {
     case copyFailed(String)
     case reconstructionFailed(String)
     case stepTessellationUnavailable(String)
+    case meshTooLarge(triangles: Int, limit: Int)
 
     var errorDescription: String? {
         switch self {
@@ -26,6 +27,11 @@ enum GeometryImportError: LocalizedError {
             return L("Toolpath reconstruction failed: \(detail)")
         case .stepTessellationUnavailable(let detail):
             return L("STEP was stored as the master geometry, but its working mesh could not be created: \(detail)")
+        case .meshTooLarge(let triangles, let limit):
+            return String(
+                format: L("The work mesh would have %@ triangles (limit %@). Choose a coarser quality or a larger max edge length."),
+                triangles.formatted(), limit.formatted()
+            )
         }
     }
 }
@@ -59,6 +65,10 @@ struct PendingSTEPImport: Equatable, Sendable {
     var unitScale: Double
     var characteristicLengthMaxMillimetres: Double
     var preset: STEPTessellationPreset
+    /// Size of the STEP master; large assemblies start at a coarser quality.
+    var masterBytes: Int64 = 0
+
+    var isLargeAssembly: Bool { masterBytes >= STEPImportLimits.largeAssemblyBytes }
 
     var options: STEPTessellationOptions {
         var base = preset.options
@@ -77,6 +87,23 @@ struct PendingSTEPImport: Equatable, Sendable {
             box.height * s,
             s
         )
+    }
+}
+
+/// Why a STEP import leaves out the CAD-face catalog (picks then fall back
+/// to triangle regions).
+enum STEPImportFaceCatalogSkip: LocalizedError {
+    case largeAssembly
+    case tooManyTriangles(Int)
+
+    var errorDescription: String? {
+        switch self {
+        case .largeAssembly:
+            return L("skipped for large assemblies")
+        case .tooManyTriangles(let count):
+            return String(format: L("skipped above %@ triangles (mesh has %@)"),
+                          STEPImportLimits.faceCatalogMaximumTriangles.formatted(), count.formatted())
+        }
     }
 }
 
@@ -172,7 +199,9 @@ struct GeometryImportService {
     func importSTEP(
         from sourceURL: URL,
         intoProjectBundle bundleURL: URL?,
-        options: STEPTessellationOptions = .fine
+        options: STEPTessellationOptions = .fine,
+        cancellation: STEPImportCancellation? = nil,
+        progress: (@Sendable (STEPImportProgress) -> Void)? = nil
     ) throws -> ImportedGeometry {
         let ext = sourceURL.pathExtension.lowercased()
         guard ext == "step" || ext == "stp" else { throw GeometryImportError.unsupportedFormat(ext) }
@@ -182,17 +211,27 @@ struct GeometryImportService {
             sourceURL: sourceURL,
             intoProjectBundle: bundleURL,
             options: options,
-            stemHint: sourceURL.deletingPathExtension().lastPathComponent
+            stemHint: sourceURL.deletingPathExtension().lastPathComponent,
+            cancellation: cancellation,
+            progress: progress
         )
     }
 
-    /// Store STEP master and build a draft preview mesh for the scale / quality sheet.
+    /// Store STEP master and build a coarse preview mesh for the scale / quality
+    /// sheet. Runs for minutes on a vehicle assembly: call it off the main
+    /// thread. A cancel or failure removes the master copy again, so an
+    /// aborted import leaves no 400 MB orphan in the project.
     func beginSTEPImport(
         from sourceURL: URL,
-        intoProjectBundle bundleURL: URL?
+        intoProjectBundle bundleURL: URL?,
+        cancellation: STEPImportCancellation? = nil,
+        progress: (@Sendable (STEPImportProgress) -> Void)? = nil,
+        previewOptions: STEPTessellationOptions = .importPreview
     ) throws -> PendingSTEPImport {
         let ext = sourceURL.pathExtension.lowercased()
         guard ext == "step" || ext == "stp" else { throw GeometryImportError.unsupportedFormat(ext) }
+        progress?(STEPImportProgress(phase: .copying))
+        try cancellation?.throwIfCancelled()
         let masterURL = try store(fileAt: sourceURL, intoProjectBundle: bundleURL)
         let directory = try geometryDirectory(bundleURL: bundleURL)
         let stem = ProjectExportNaming.sanitizeStem(sourceURL.deletingPathExtension().lastPathComponent)
@@ -201,13 +240,27 @@ struct GeometryImportService {
             stem: "\(stem)_preview",
             ext: "stl"
         )
-        try GmshSTEPConverter.tessellatePreferringLocal(
-            masterURL: masterURL,
-            outputSTL: previewURL,
-            options: .draft
-        )
-        let mesh = try analyzer.parseSTL(at: previewURL.path)
+        let mesh: STLMesh
+        do {
+            try GmshSTEPConverter.tessellatePreferringLocal(
+                masterURL: masterURL,
+                outputSTL: previewURL,
+                options: previewOptions,
+                cancellation: cancellation,
+                progress: progress
+            )
+            try cancellation?.throwIfCancelled()
+            progress?(STEPImportProgress(phase: .loadingMesh))
+            mesh = try analyzer.parseSTL(at: previewURL.path)
+        } catch {
+            try? fileManager.removeItem(at: previewURL)
+            try? fileManager.removeItem(at: masterURL)
+            if case GeometryImportError.cancelled = error { throw error }
+            throw GeometryImportError.stepTessellationUnavailable(error.localizedDescription)
+        }
         let suggested = STEPTessellationOptions.suggestedUnitScale(for: mesh.boundingBox)
+        let masterBytes = STEPImportLimits.fileSize(masterURL)
+        let preset = STEPTessellationOptions.suggestedPreset(forSTEPBytes: masterBytes)
         return PendingSTEPImport(
             sourceURL: sourceURL,
             masterURL: masterURL,
@@ -217,8 +270,9 @@ struct GeometryImportService {
             previewBoundingBox: mesh.boundingBox,
             previewTriangleCount: mesh.triangleCount,
             unitScale: suggested,
-            characteristicLengthMaxMillimetres: STEPTessellationOptions.fine.characteristicLengthMaxMillimetres,
-            preset: .fine
+            characteristicLengthMaxMillimetres: preset.options.characteristicLengthMaxMillimetres,
+            preset: preset,
+            masterBytes: masterBytes
         )
     }
 
@@ -226,14 +280,18 @@ struct GeometryImportService {
     func finishSTEPImport(
         pending: PendingSTEPImport,
         intoProjectBundle bundleURL: URL?,
-        options: STEPTessellationOptions
+        options: STEPTessellationOptions,
+        cancellation: STEPImportCancellation? = nil,
+        progress: (@Sendable (STEPImportProgress) -> Void)? = nil
     ) throws -> ImportedGeometry {
         let imported = try tessellateSTEPMaster(
             masterURL: pending.masterURL,
             sourceURL: pending.sourceURL,
             intoProjectBundle: bundleURL,
             options: options,
-            stemHint: pending.sourceURL.deletingPathExtension().lastPathComponent
+            stemHint: pending.sourceURL.deletingPathExtension().lastPathComponent,
+            cancellation: cancellation,
+            progress: progress
         )
         // Drop the draft preview STL — the work mesh replaces it in the project.
         try? fileManager.removeItem(at: pending.previewSTLURL)
@@ -245,14 +303,18 @@ struct GeometryImportService {
         masterURL: URL,
         intoProjectBundle bundleURL: URL?,
         displayStem: String,
-        options: STEPTessellationOptions
+        options: STEPTessellationOptions,
+        cancellation: STEPImportCancellation? = nil,
+        progress: (@Sendable (STEPImportProgress) -> Void)? = nil
     ) throws -> ImportedGeometry {
         try tessellateSTEPMaster(
             masterURL: masterURL,
             sourceURL: masterURL,
             intoProjectBundle: bundleURL,
             options: options,
-            stemHint: displayStem
+            stemHint: displayStem,
+            cancellation: cancellation,
+            progress: progress
         )
     }
 
@@ -261,26 +323,47 @@ struct GeometryImportService {
         sourceURL: URL,
         intoProjectBundle bundleURL: URL?,
         options: STEPTessellationOptions,
-        stemHint: String
+        stemHint: String,
+        cancellation: STEPImportCancellation? = nil,
+        progress: (@Sendable (STEPImportProgress) -> Void)? = nil
     ) throws -> ImportedGeometry {
         let directory = try geometryDirectory(bundleURL: bundleURL)
         let stem = ProjectExportNaming.sanitizeStem(stemHint)
         let meshURL = ProjectExportNaming.nextVersionedURL(directory: directory, stem: "\(stem)_work", ext: "stl")
         let topologyURL = FileManager.default.temporaryDirectory.appendingPathComponent("kernfield-topology-\(UUID().uuidString).msh")
         defer { try? fileManager.removeItem(at: topologyURL) }
+        // The ASCII topology mesh of a vehicle assembly is GBs and its face
+        // matching needs minutes: large assemblies get the work mesh only.
+        let wantsFaceCatalog = STEPImportLimits.fileSize(masterURL) < STEPImportLimits.largeAssemblyBytes
         do {
             try GmshSTEPConverter.tessellatePreferringLocal(
                 masterURL: masterURL,
                 outputSTL: meshURL,
-                topologyMeshURL: topologyURL,
-                options: options
+                topologyMeshURL: wantsFaceCatalog ? topologyURL : nil,
+                options: options,
+                cancellation: cancellation,
+                progress: progress
             )
+            try cancellation?.throwIfCancelled()
+            if let triangles = STEPImportLimits.binarySTLTriangleCount(at: meshURL),
+               triangles > STEPImportLimits.maximumWorkMeshTriangles {
+                throw GeometryImportError.meshTooLarge(triangles: triangles, limit: STEPImportLimits.maximumWorkMeshTriangles)
+            }
+            progress?(STEPImportProgress(phase: .loadingMesh))
             let mesh = try analyzer.parseSTL(at: meshURL.path)
+            try cancellation?.throwIfCancelled()
             var faceDetail = ""
             do {
+                guard wantsFaceCatalog else {
+                    throw STEPImportFaceCatalogSkip.largeAssembly
+                }
+                guard mesh.triangleCount <= STEPImportLimits.faceCatalogMaximumTriangles else {
+                    throw STEPImportFaceCatalogSkip.tooManyTriangles(mesh.triangleCount)
+                }
                 guard fileManager.fileExists(atPath: topologyURL.path) else {
                     throw STEPFaceCatalog.MappingError.noFaces
                 }
+                progress?(STEPImportProgress(phase: .mappingFaces))
                 var catalog = try STEPFaceCatalog.build(
                     mshText: String(contentsOf: topologyURL, encoding: .utf8),
                     stlMesh: mesh,
@@ -317,6 +400,8 @@ struct GeometryImportService {
         } catch {
             try? fileManager.removeItem(at: meshURL)
             try? fileManager.removeItem(at: STEPFaceCatalog.sidecarURL(forSTL: meshURL))
+            if case GeometryImportError.cancelled = error { throw error }
+            if case GeometryImportError.meshTooLarge = error { throw error }
             throw GeometryImportError.stepTessellationUnavailable(error.localizedDescription)
         }
     }

@@ -150,6 +150,10 @@ final class WorkbenchModel {
     var isPresentingSTEPImportSheet = false
     var isSTEPTessellationBusy = false
     var stepImportStatusText = ""
+    /// Running STEP preview / work-mesh / re-tessellation (progress + cancel).
+    var stepImportJob: STEPImportJobState?
+    /// Why the last STEP import failed; shown as an alert in Geometry.
+    var stepImportFailure: String?
     var cfdSettings: CFDAnalysisSettings = .standard
     var cfdStep: CFDWorkbenchStep = .caseType
     /// Geometry-free channel case (separate from the external-flow case so
@@ -501,24 +505,16 @@ final class WorkbenchModel {
             return
         }
 
-        let accessed = url.startAccessingSecurityScopedResource()
-        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-
         let ext = url.pathExtension.lowercased()
         if ext == "step" || ext == "stp" {
-            do {
-                statusMessage = L("Reading STEP and building a draft preview…")
-                let pending = try importer.beginSTEPImport(from: url, intoProjectBundle: projectBundleURL)
-                pendingSTEPImport = pending
-                isPresentingSTEPImportSheet = true
-                statusMessage = L("Preview ready — set unit scale and mesh quality, then generate the work mesh.")
-                selection = .geometry
-            } catch {
-                statusMessage = error.localizedDescription
-                geometryAnalysisText = error.localizedDescription
-            }
+            // Minutes for a vehicle assembly: runs in the background with
+            // progress and cancel (WorkbenchModel+STEPImport).
+            startSTEPImport(from: url, projectBundleURL: projectBundleURL)
             return
         }
+
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
 
         do {
             let imported = try importer.importGeometry(from: url, intoProjectBundle: projectBundleURL)
@@ -531,118 +527,6 @@ final class WorkbenchModel {
         } catch {
             statusMessage = error.localizedDescription
             geometryAnalysisText = error.localizedDescription
-        }
-    }
-
-    func cancelPendingSTEPImport() {
-        if let pending = pendingSTEPImport {
-            try? FileManager.default.removeItem(at: pending.previewSTLURL)
-            // Keep the STEP master on disk — user may re-import; leave file in geometry/.
-        }
-        pendingSTEPImport = nil
-        isPresentingSTEPImportSheet = false
-        isSTEPTessellationBusy = false
-        stepImportStatusText = ""
-    }
-
-    func confirmPendingSTEPImport() {
-        guard let pending = pendingSTEPImport, let projectBundleURL else { return }
-        let options = pending.options
-        isSTEPTessellationBusy = true
-        stepImportStatusText = L("Tessellating work mesh (scale ×\(String(format: "%.4g", options.unitScale)), clmax \(String(format: "%.2f", options.characteristicLengthMaxMillimetres)) mm)…")
-        statusMessage = stepImportStatusText
-        let masterURL = pending.masterURL
-        let sourceURL = pending.sourceURL
-        let previewURL = pending.previewSTLURL
-        Task.detached(priority: .userInitiated) {
-            let importer = GeometryImportService()
-            do {
-                let imported = try importer.finishSTEPImport(
-                    pending: pending,
-                    intoProjectBundle: projectBundleURL,
-                    options: options
-                )
-                await MainActor.run {
-                    self.applyImportedGeometry(imported, projectBundleURL: projectBundleURL)
-                    do { try self.saveProject() } catch {
-                        self.statusMessage = error.localizedDescription
-                    }
-                    self.pendingSTEPImport = nil
-                    self.isPresentingSTEPImportSheet = false
-                    self.isSTEPTessellationBusy = false
-                    self.stepImportStatusText = ""
-                    self.statusMessage = imported.detailSummary
-                        ?? L("STEP work mesh ready (\(imported.triangleCount) triangles).")
-                    self.selection = .geometry
-                    self.cfdStep = .domain
-                }
-            } catch {
-                await MainActor.run {
-                    self.isSTEPTessellationBusy = false
-                    self.stepImportStatusText = error.localizedDescription
-                    self.statusMessage = error.localizedDescription
-                    // Restore pending so the sheet stays usable.
-                    self.pendingSTEPImport = PendingSTEPImport(
-                        sourceURL: sourceURL,
-                        masterURL: masterURL,
-                        masterRelativePath: pending.masterRelativePath,
-                        previewSTLURL: previewURL,
-                        previewRelativePath: pending.previewRelativePath,
-                        previewBoundingBox: pending.previewBoundingBox,
-                        previewTriangleCount: pending.previewTriangleCount,
-                        unitScale: options.unitScale,
-                        characteristicLengthMaxMillimetres: options.characteristicLengthMaxMillimetres,
-                        preset: pending.preset
-                    )
-                }
-            }
-        }
-    }
-
-    /// Re-run Gmsh on the active STEP master with new scale / quality.
-    func retessellateActiveSTEP(options: STEPTessellationOptions) {
-        guard let projectBundleURL else {
-            statusMessage = L("Open a project first.")
-            return
-        }
-        guard let reference = project.geometryReferences.first(where: { isActiveGeometryReference($0) }),
-              let masterRel = reference.masterRelativePath else {
-            statusMessage = L("Active part has no STEP master to re-tessellate.")
-            return
-        }
-        let masterURL = projectBundleURL.appendingPathComponent(masterRel)
-        guard FileManager.default.fileExists(atPath: masterURL.path) else {
-            statusMessage = L("STEP master missing: \(masterRel)")
-            return
-        }
-        isSTEPTessellationBusy = true
-        stepImportStatusText = L("Re-tessellating…")
-        statusMessage = stepImportStatusText
-        let stem = reference.displayName
-        Task.detached(priority: .userInitiated) {
-            do {
-                let imported = try GeometryImportService().retessellateSTEPMaster(
-                    masterURL: masterURL,
-                    intoProjectBundle: projectBundleURL,
-                    displayStem: stem,
-                    options: options
-                )
-                await MainActor.run {
-                    self.applyImportedGeometry(imported, projectBundleURL: projectBundleURL)
-                    do { try self.saveProject() } catch {
-                        self.statusMessage = error.localizedDescription
-                    }
-                    self.isSTEPTessellationBusy = false
-                    self.stepImportStatusText = ""
-                    self.statusMessage = imported.detailSummary ?? L("Re-tessellation finished.")
-                }
-            } catch {
-                await MainActor.run {
-                    self.isSTEPTessellationBusy = false
-                    self.stepImportStatusText = error.localizedDescription
-                    self.statusMessage = error.localizedDescription
-                }
-            }
         }
     }
 
@@ -2268,7 +2152,11 @@ final class WorkbenchModel {
         let casePath = openFOAMCasePath
         let stepSeconds = cfdSettings.asSimulationSettings().timeStepSeconds
         let startSteps = resumeTime.map { ($0 / max(stepSeconds, 1e-12)).rounded() } ?? 0
-        let totalSteps = startSteps + endTime
+        // Fresh steady runs with "run until converged": the set count is the
+        // minimum, the watcher stops on settled forces, the cap is the end.
+        let limits = cfdSettings.iterationLimits
+        let untilConverged = resumeTime == nil && cfdSettings.continuesUntilConverged
+        let totalSteps = startSteps + (untilConverged ? limits.maximum : endTime)
         let physicalEndTime = totalSteps * stepSeconds
         let transientTimeStep: Double? = cfdSettings.solver.isTransient
             ? cfdSettings.asSimulationSettings().timeStepSeconds
@@ -2282,6 +2170,7 @@ final class WorkbenchModel {
                 timeStepSeconds: stepSeconds
             )
             try ControlDictPatcher.setStartFrom(casePath: casePath, continuing: resumeTime != nil)
+            try CaseBuilder.updateForceConvergenceMinimum(casePath: casePath, minIterations: Int(limits.minimum))
             try CaseMetadata.updateTiming(
                 casePath: casePath,
                 endTime: totalSteps,
@@ -2337,7 +2226,15 @@ final class WorkbenchModel {
                     self.recordSolverOutcome(moduleID: "cfd.openfoam", status: .completed, configuration: runConfiguration)
                     ComputeTimingStore.record(casePath: casePath, stage: "OpenFOAM solver", startedAt: solverStartedAt, succeeded: true)
                     self.loadForceResults()
-                    self.statusMessage = "\(solver) finished."
+                    if untilConverged {
+                        if let settled = OpenFOAMSolverPipeline.settledIteration(casePath: casePath) {
+                            self.statusMessage = L("\(solver) converged: forces settled at iteration \(settled).")
+                        } else {
+                            self.statusMessage = L("\(solver) reached the maximum of \(Int(limits.maximum)) iterations without the forces settling. Check the Cd/Cl history or continue the run.")
+                        }
+                    } else {
+                        self.statusMessage = "\(solver) finished."
+                    }
                     self.computeProgress = 1
                     self.isSimulationRunning = false
                     self.isComputeBusy = false
