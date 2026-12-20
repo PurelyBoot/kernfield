@@ -18,6 +18,7 @@ struct KernfieldApp: App {
                 .onAppear {
                     appDelegate.model = model
                     CompanionController.shared.attach(model)
+                    StealthModeController.shared.attach(model)
                 }
                 .background(KernfieldMainWindowAccessor())
                 // Module archives (.kfmod / .zip) and .kfmodule folders: double-click or drop.
@@ -234,6 +235,9 @@ final class KernfieldApplicationDelegate: NSObject, NSApplicationDelegate {
         terminationInFlight = true
         let model = model
         Task { @MainActor in
+            // Lift any stealth-mode CPU limit first, so no solver is left
+            // paused or capped while the remaining shutdown runs.
+            await StealthModeController.shared.restoreForTermination()
             await model?.shutdownForApplicationTermination()
             KernfieldManagedProcessRegistry.shared.terminateAll()
             KernfieldOrphanProcessCleanup.terminateOrphanedSTEPJobs()

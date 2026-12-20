@@ -1,6 +1,96 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Pick wind tunnel or your own box channel. Large buttons keep the first choice simple; other case types appear when the traffic light in the toolbar is yellow or red." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle Windkanal oder eigenen Kastenkanal. Große Schaltflächen halten die erste Wahl einfach; weitere Falltypen erscheinen, wenn die Ampel in der Symbolleiste auf Gelb oder Rot steht."
+          }
+        }
+      }
+    },
+    "Click to switch (green basic, yellow advanced, red expert)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Klicken zum Umschalten (grün einfach, gelb erweitert, rot Experte)"
+          }
+        }
+      }
+    },
+    "Experience level" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erfahrungsstufe"
+          }
+        }
+      }
+    },
+    "Ground speed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bodengeschwindigkeit"
+          }
+        }
+      }
+    },
+    "Ground speed [m/s]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bodengeschwindigkeit [m/s]"
+          }
+        }
+      }
+    },
+    "Inflow velocity" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anströmgeschwindigkeit"
+          }
+        }
+      }
+    },
+    "Match inflow" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wie Anströmung"
+          }
+        }
+      }
+    },
+    "Simple mode: sensible defaults are used for everything not shown here. More settings: switch the traffic light in the toolbar to yellow or red." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einfacher Modus: Für alles, was hier nicht angezeigt wird, gelten sinnvolle Vorgaben. Mehr Einstellungen: Ampel in der Symbolleiste auf Gelb oder Rot stellen."
+          }
+        }
+      }
+    },
+    "Speed of the moving floor (rolling road) along the flow direction. Equal to the inflow velocity for a vehicle driving through still air; lower or zero for a wind over a stationary road." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geschwindigkeit des bewegten Bodens (Rollband) in Strömungsrichtung. Gleich der Anströmgeschwindigkeit für ein Fahrzeug, das durch ruhende Luft fährt; kleiner oder null für Wind über einer stehenden Fahrbahn."
+          }
+        }
+      }
+    },
     "%@ · %@ axis" : {
       "localizations" : {
         "de" : {
@@ -55197,6 +55287,226 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "σ_a = Amplitude × σ(Lastfall), σ_m = Mittelwert × σ(Lastfall). Eine rein wechselnde Last hat Amplitude 1 und Mittelwert 0, eine schwellende Last 0 → F hat Amplitude 0,5 und Mittelwert 0,5."
+          }
+        }
+      }
+    },
+    "%@ (minimum %lld)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ (Minimum %2$lld)"
+          }
+        }
+      }
+    },
+    "%lld %%" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld %%"
+          }
+        }
+      }
+    },
+    "%lld rpm" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld U/min"
+          }
+        }
+      }
+    },
+    "A window whose end is before its start runs past midnight. The same start and end time covers the whole day." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Zeitfenster, dessen Ende vor dem Beginn liegt, läuft über Mitternacht. Gleiche Beginn- und Endzeit gilt für den ganzen Tag."
+          }
+        }
+      }
+    },
+    "Active · no calculation running" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiv · keine Rechnung läuft"
+          }
+        }
+      }
+    },
+    "Active · throttling the solvers" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiv · Solver werden gedrosselt"
+          }
+        }
+      }
+    },
+    "Applied limit" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Angewandte Grenze"
+          }
+        }
+      }
+    },
+    "CPU quota %@ CPUs" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPU-Quote %@ CPUs"
+          }
+        }
+      }
+    },
+    "CPU temperature" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPU-Temperatur"
+          }
+        }
+      }
+    },
+    "CPU temperature at which stealth mode starts to back off. While running it learns the temperature at which this Mac's fan actually speeds up and adjusts the limit." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPU-Temperatur, ab der der Stealth-Modus die Solver bremst. Im Betrieb lernt er, bei welcher Temperatur der Lüfter dieses Macs tatsächlich hochdreht, und passt die Grenze an."
+          }
+        }
+      }
+    },
+    "Fan" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lüfter"
+          }
+        }
+      }
+    },
+    "Learned fan threshold" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gelernte Lüfterschwelle"
+          }
+        }
+      }
+    },
+    "Minimum solver share" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mindestanteil für Solver"
+          }
+        }
+      }
+    },
+    "On now" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jetzt an"
+          }
+        }
+      }
+    },
+    "On schedule" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach Zeitplan"
+          }
+        }
+      }
+    },
+    "Runs %lld s, pauses %lld s" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Läuft %1$lld s, pausiert %2$lld s"
+          }
+        }
+      }
+    },
+    "Slows OpenFOAM and CalculiX just enough that the Mac's fan stays at its quiet minimum, for example overnight. Running calculations continue more slowly and are never cancelled." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drosselt OpenFOAM und CalculiX gerade so weit, dass der Mac-Lüfter auf seiner leisen Mindestdrehzahl bleibt, etwa über Nacht. Laufende Rechnungen gehen langsamer weiter und werden nie abgebrochen."
+          }
+        }
+      }
+    },
+    "Solver share" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solver-Anteil"
+          }
+        }
+      }
+    },
+    "Starting temperature limit" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start-Temperaturgrenze"
+          }
+        }
+      }
+    },
+    "Stealth mode" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stealth-Modus"
+          }
+        }
+      }
+    },
+    "The solvers always keep at least this share of the compute environment's CPUs, so a calculation never stands still." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Solver behalten immer mindestens diesen Anteil der CPUs der Rechenumgebung, damit eine Rechnung nie stillsteht."
+          }
+        }
+      }
+    },
+    "Waiting for the next time window" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wartet auf das nächste Zeitfenster"
           }
         }
       }

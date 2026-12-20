@@ -64,6 +64,10 @@ struct WorkbenchRootView: View {
             }
 
             ToolbarItem(placement: .primaryAction) {
+                ExperienceLevelToolbarButton(settings: model.experienceSettings)
+            }
+
+            ToolbarItem(placement: .primaryAction) {
                 Button {
                     model.commandPalette.toggle()
                 } label: {

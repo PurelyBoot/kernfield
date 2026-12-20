@@ -37,7 +37,7 @@ struct CFDCaseTypePage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(isSimple
-                 ? L("Pick wind tunnel or your own box channel. Large buttons keep the first choice simple; other case types stay under Show all settings.")
+                 ? L("Pick wind tunnel or your own box channel. Large buttons keep the first choice simple; other case types appear when the traffic light in the toolbar is yellow or red.")
                  : L("What do you want to simulate? The case type decides which geometry, setup inputs and pipeline the following steps show. Settings of the other case types stay saved."))
                 .foregroundStyle(.secondary)
             if isSimple {

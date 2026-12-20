@@ -29,6 +29,8 @@ private enum ResultsCameraPreset: String, CaseIterable {
 struct ResultsTimeSeries {
     let times: [Double]
     let load: @Sendable (Int) -> ResultsMeshData
+    /// Inlet speed over time (CFD); drawn as a small chart in exported videos.
+    var inflow: CFDInflowHistory? = nil
 
     var count: Int { times.count }
 }
@@ -364,6 +366,7 @@ struct ResultsPreviewView: View {
                     frameIndex = index
                     exportStatus = L("Rendering frame \(index + 1) of \(series.count)…")
                 },
+                inflow: series.inflow,
                 suggestedName: exportBaseName + "-time",
                 exportDirectory: exportDirectoryURL
             )
@@ -408,6 +411,7 @@ final class ResultsPreviewCaptureHandle {
         times: [Double],
         loadFrame: (Int) async -> ResultsMeshData,
         onFrame: (Int) -> Void,
+        inflow: CFDInflowHistory? = nil,
         fps: Int = 12,
         suggestedName: String,
         exportDirectory: URL? = nil
@@ -421,7 +425,10 @@ final class ResultsPreviewCaptureHandle {
             applyOverlays?([frame])
             scnView.rendersContinuously = true
             await Task.yield()
-            images.append(Self.stamp(scnView.snapshot(), text: String(format: "t = %.4f s", time)))
+            let range = (times.min() ?? 0)...(times.max() ?? 0)
+            images.append(Self.stamp(
+                scnView.snapshot(), text: String(format: "t = %.4f s", time),
+                legend: ResultsVideoOverlay.legend(of: frame), inflow: inflow, time: time, timeRange: range))
         }
         return try await PreviewCapture.writeMP4(
             frames: images,
@@ -431,7 +438,11 @@ final class ResultsPreviewCaptureHandle {
         )
     }
 
-    private static func stamp(_ image: NSImage, text: String) -> NSImage {
+    private static func stamp(
+        _ image: NSImage, text: String,
+        legend: ResultsVideoOverlay.Legend? = nil, inflow: CFDInflowHistory? = nil,
+        time: Double = 0, timeRange: ClosedRange<Double> = 0...0
+    ) -> NSImage {
         let size = image.size
         let result = NSImage(size: size)
         result.lockFocus()
@@ -443,6 +454,7 @@ final class ResultsPreviewCaptureHandle {
             .backgroundColor: NSColor(calibratedWhite: 1, alpha: 0.75)
         ]
         (" " + text + " " as NSString).draw(at: NSPoint(x: fontSize * 0.8, y: fontSize * 0.8), withAttributes: attributes)
+        ResultsVideoOverlay.draw(in: size, legend: legend, inflow: inflow, time: time, timeRange: timeRange)
         result.unlockFocus()
         return result
     }

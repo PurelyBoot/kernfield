@@ -65,6 +65,7 @@ struct SettingsView: View {
             CompanionSettingsSection().id(SettingsSectionID.companion.rawValue)
             UserModulesSettingsSection(model: model).id(SettingsSectionID.modules.rawValue)
             ValidationSettingsSection(model: model).id(SettingsSectionID.validation.rawValue)
+            StealthModeSettingsSection()
             Section("Compute backend") {
                 Picker("Provider", selection: Binding(get: { computeSettings.provider }, set: { model.selectComputeProvider($0) })) {
                     ForEach(ComputeProvider.allCases) { provider in Text(provider.title).tag(provider) }

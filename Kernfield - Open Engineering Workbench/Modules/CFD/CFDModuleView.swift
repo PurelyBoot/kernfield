@@ -642,6 +642,9 @@ struct CFDModuleView: View {
                     Picker("Ground", selection: Binding(
                         get: { model.cfdSettings.groundMode },
                         set: { ground in
+                            if ground == .movingGround, model.cfdSettings.groundMode != .movingGround {
+                                model.cfdSettings.groundVelocity = model.cfdSettings.inletVelocity
+                            }
                             model.cfdSettings.groundMode = ground
                             if ground != .freeFlow, model.cfdSettings.meshTopology == .cGrid {
                                 model.cfdSettings.meshTopology = .hGrid
@@ -655,6 +658,22 @@ struct CFDModuleView: View {
                     .accessibilityIdentifier("cfd.domain.ground")
                 } label: {
                     FieldInfoLabel(title: L("Ground"), info: L("Whether the domain floor is a wall (ground effect) or a slip / symmetry-style boundary."))
+                }
+                if settings.groundMode == .movingGround {
+                    LabeledContent {
+                        HStack(spacing: 8) {
+                            TextField("Ground speed", value: $model.cfdSettings.groundVelocity, format: .number.precision(.fractionLength(2)))
+                                .frame(width: 90)
+                                .accessibilityIdentifier("cfd.domain.groundVelocity")
+                            Text(verbatim: "m/s").foregroundStyle(.secondary)
+                            Button("Match inflow") {
+                                model.cfdSettings.groundVelocity = model.cfdSettings.inletVelocity
+                            }
+                            .disabled(abs(settings.groundVelocity - settings.inletVelocity) < 1e-9)
+                        }
+                    } label: {
+                        FieldInfoLabel(title: L("Ground speed [m/s]"), info: L("Speed of the moving floor (rolling road) along the flow direction. Equal to the inflow velocity for a vehicle driving through still air; lower or zero for a wind over a stationary road."))
+                    }
                 }
                 Text(verbatim: settings.domainPatchRoles.map { "\($0.patch): \($0.role.title)" }.joined(separator: " · "))
                     .font(.caption.monospaced())
@@ -736,9 +755,11 @@ struct CFDModuleView: View {
     private func vortexTimeSeries(model: WorkbenchModel) -> ResultsTimeSeries? {
         guard model.cfdPreviewMode == .vortices, !model.cfdVortexFrames.isEmpty else { return nil }
         let frames = model.cfdVortexFrames
-        return ResultsTimeSeries(times: frames.map(\.time)) { index in
+        var series = ResultsTimeSeries(times: frames.map(\.time)) { index in
             OpenFOAMVortexPipeline.readFrame(frames[index])
         }
+        series.inflow = model.openFOAMCasePath.isEmpty ? nil : CFDInflowHistory.fromCase(at: model.openFOAMCasePath)
+        return series
     }
 
     private func domainFactorField(_ title: String, value: Binding<Double>) -> some View {

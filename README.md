@@ -148,7 +148,8 @@ in a small panel:
   - Force coefficients, time-averaged for transient runs, with a Cd/Cl history
     chart.
   - Surface, streamlines, midplane and vortex (Q-criterion) views, with a
-    time-lapse video of the vortices. The midplane is cut by OpenFOAM through
+    time-lapse video of the vortices (with colour scale and an inflow-speed-over-time
+    chart in every frame). The midplane is cut by OpenFOAM through
     the real cells (Cpt from p and U), so the body appears exactly where the
     mesh has no fluid.
   - All CFD views open with the flow coming from the left (side, top and
@@ -369,6 +370,19 @@ need a pointer. Details: [docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md).
 
 Kernfield stops the compute VM and container when it quits (Settings →
 Compute backend; can be turned off).
+
+**Stealth mode** (Settings → Stealth mode) keeps long calculations quiet, for
+example overnight. Switch it on now, or set a time window for each weekday
+(by default Saturday and Sunday 01:00–08:00). While it is active, Kernfield
+reads the CPU temperature and fan speed every 10 seconds and gives OpenFOAM and
+CalculiX only as much CPU as keeps the fan at its minimum speed. It learns the
+temperature at which your Mac's fan starts to speed up. With Docker Desktop or
+Colima, Kernfield sets a live CPU quota on its container. With Multipass, the
+solver processes in the VM pause and resume every few seconds. Calculations
+are never cancelled and always keep a minimum share (5 % by default). The
+limit is removed when the window ends and when Kernfield quits. Temperature
+and fan values come from undocumented Apple SMC keys. On Macs that do not
+expose them, stealth mode falls back to a fixed 25 % share.
 
 ## Requirements
 

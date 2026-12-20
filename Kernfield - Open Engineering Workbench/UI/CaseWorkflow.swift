@@ -658,8 +658,12 @@ struct CaseActionTile: View {
 }
 
 /// Note shown in basic mode: defaults are used, all settings stay one click away.
+/// Hint in basic mode. The level itself is switched with the traffic light
+/// in the window toolbar (`ExperienceLevelToolbarButton`), so the note no
+/// longer carries its own "show all settings" button; `onShowAll` is kept
+/// for source compatibility and ignored.
 struct CaseSimpleModeNote: View {
-    var text: String = L("Simple mode: sensible defaults are used for everything not shown here.")
+    var text: String = L("Simple mode: sensible defaults are used for everything not shown here. More settings: switch the traffic light in the toolbar to yellow or red.")
     var onShowAll: (() -> Void)?
 
     var body: some View {
@@ -671,10 +675,6 @@ struct CaseSimpleModeNote: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
-            if let onShowAll {
-                Button(L("Show all settings"), action: onShowAll)
-                    .buttonStyle(.link)
-            }
         }
         .padding(10)
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.accentColor.opacity(0.06)))

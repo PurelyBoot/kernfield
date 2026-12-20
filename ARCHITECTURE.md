@@ -76,7 +76,7 @@ flowchart TB
 | Extensibility | Script modules from `module.json` (form, runner, results), trust bound to the manifest hash; sharing as `.kfmodule.zip` and a gallery index with SHA-256 check | `ScriptModuleManifest`, `ScriptModuleRunner`, `ScriptModule` |
 | Airfoils | Profile families, bundled coordinates, panel method, wing loft; sketch parameters drive them | `Project/Geometry/Airfoils/`, `CADAirfoilDesigner` |
 | Editing | Snapshot undo/redo of module inputs, ⌘K command registry | `UI/CommandPalette*` |
-| Case workflow UI | Shared step-by-step layout for solver modules: status-aware step bar (pending / done / warning / blocked), preview pinned above every step, per-step input checklist, uniform back/continue footer, direction-aware page transitions (fade only with Reduce Motion). Modules supply the step enum, checks and preview content. Used by FEM, Thermal, Topology optimisation, Generative design, Propulsion, Gear sizing, Formula Student, Optimization and user modules; each page renders from the step it is given so outgoing pages stay intact during the transition. CFD still uses its own `CFDStepPreviewPanel` and `WorkflowStepStrip`, which shares the step bar look (`StepBarLayout`, `StepBarItem`); its step marks come from `cfdStepStatus` (the former preview progress chips) and its footer (`CFDStepFooter`) renders `CaseStepFooter`. Back/continue lives only in the scaffold footer: module pages carry no own navigation buttons. Step bars never scroll: when the full bar does not fit, unselected steps collapse to their number; only the current step is filled, completed steps show a check ring. Basic experience level (`WorkbenchExperienceLevel.usesSimpleChoices`): large described choice buttons (`CaseChoiceGrid`, `CaseActionTile`, `CaseSimpleModeNote` with a link to all settings) replace detail fields; presets write the regular settings, so advanced values and saved cases stay untouched (FEM: `FEMSimpleMaterialChoice`, `FEMMeshFineness`, `FEMGravityChoice`; other modules: `ModuleSimpleModeChoices`). Step checks: a step that has not run yet is pending (neutral), never a warning; a check belongs only to the step whose inputs it judges (Rocket's cycle step does not repeat engine-input warnings). Launch summary: modules pass `checks`, `launchStep` and `launchSummary` to the scaffold; the launch step then opens with `CaseLaunchSummaryCard` – readiness headline, every failed/doubtful check of the earlier steps (`CaseLaunchReadiness`, each check id once, in workflow order) and the key facts of the case. Clicking an entry jumps to its step, scrolls to the input tagged with `caseInputAnchor(_:)` (anchor = `CaseStepCheck.focus ?? id`) and briefly outlines it; `app.*` anchors (`CaseExternalInput`) open Geometry, Materials or FEM instead. Used by FEM (Solve), Thermal, Topology optimisation, Generative design, Optimization, user modules (Run), Propulsion (Jet) and Formula Student (Simulations); Gear sizing computes live and has no launch step. | `UI/CaseWorkflow.swift` (`CaseWorkflowScaffold`, `CaseWorkflowStepBar`, `CaseWorkflowPreviewPanel`, `CaseStepChecklist`, `CaseStepFooter`, `CaseChoiceGrid`, `CaseLaunchReadiness`, `CaseLaunchSummaryCard`), `Modules/Core/ModuleSimpleModeChoices.swift` |
+| Case workflow UI | Shared step-by-step layout for solver modules: status-aware step bar (pending / done / warning / blocked), preview pinned above every step, per-step input checklist, uniform back/continue footer, direction-aware page transitions (fade only with Reduce Motion). Modules supply the step enum, checks and preview content. Used by FEM, Thermal, Topology optimisation, Generative design, Propulsion, Gear sizing, Formula Student, Optimization and user modules; each page renders from the step it is given so outgoing pages stay intact during the transition. CFD still uses its own `CFDStepPreviewPanel` and `WorkflowStepStrip`, which shares the step bar look (`StepBarLayout`, `StepBarItem`); its step marks come from `cfdStepStatus` (the former preview progress chips) and its footer (`CFDStepFooter`) renders `CaseStepFooter`. Back/continue lives only in the scaffold footer: module pages carry no own navigation buttons. Step bars never scroll: when the full bar does not fit, unselected steps collapse to their number; only the current step is filled, completed steps show a check ring. The level is switched with the traffic light in the window toolbar (`ExperienceLevelToolbarButton`: a click steps green basic → yellow advanced → red expert, its menu picks one directly; also in Settings). Basic experience level (`WorkbenchExperienceLevel.usesSimpleChoices`): large described choice buttons (`CaseChoiceGrid`, `CaseActionTile`, `CaseSimpleModeNote`, a plain hint) replace detail fields; presets write the regular settings, so advanced values and saved cases stay untouched (FEM: `FEMSimpleMaterialChoice`, `FEMMeshFineness`, `FEMGravityChoice`; other modules: `ModuleSimpleModeChoices`). Step checks: a step that has not run yet is pending (neutral), never a warning; a check belongs only to the step whose inputs it judges (Rocket's cycle step does not repeat engine-input warnings). Launch summary: modules pass `checks`, `launchStep` and `launchSummary` to the scaffold; the launch step then opens with `CaseLaunchSummaryCard` – readiness headline, every failed/doubtful check of the earlier steps (`CaseLaunchReadiness`, each check id once, in workflow order) and the key facts of the case. Clicking an entry jumps to its step, scrolls to the input tagged with `caseInputAnchor(_:)` (anchor = `CaseStepCheck.focus ?? id`) and briefly outlines it; `app.*` anchors (`CaseExternalInput`) open Geometry, Materials or FEM instead. Used by FEM (Solve), Thermal, Topology optimisation, Generative design, Optimization, user modules (Run), Propulsion (Jet) and Formula Student (Simulations); Gear sizing computes live and has no launch step. | `UI/CaseWorkflow.swift` (`CaseWorkflowScaffold`, `CaseWorkflowStepBar`, `CaseWorkflowPreviewPanel`, `CaseStepChecklist`, `CaseStepFooter`, `CaseChoiceGrid`, `CaseLaunchReadiness`, `CaseLaunchSummaryCard`), `Modules/Core/ModuleSimpleModeChoices.swift` |
 | Onboarding | Introduction, guided tutorials with sample geometry | `TutorialCatalog`, `TutorialSample`, `TutorialPanel` |
 
 ## Modules and maturity
@@ -274,6 +274,49 @@ while 3N + 9E equations stay below `directSolverEquationLimit(memoryGiB:)`
 rewrites plain `*STATIC` / `*FREQUENCY` to `SOLVER=PASTIX|PARDISO`. Tests:
 `SolverStabilityAndSpeedTests` (incl. a real C3D8I cantilever `.frd` fixture).
 
+**Stealth mode** (`Compute/Stealth/`). Throttles the solvers so the Mac's fan
+stays at its quiet floor, e.g. overnight. `StealthModeSettings` holds the mode
+(off / on now / on schedule), a `StealthSchedule` of one window per weekday
+(minutes after midnight; end < start runs past midnight into the next day,
+end = start is the whole day; default Sat/Sun 01:00–08:00), a starting
+temperature ceiling and a minimum CPU share. `StealthModeController.shared`
+(attached in `KernfieldApp`) ticks every 10 s. It acts only inside an active
+window and only while a Kernfield calculation runs (`isSimulationRunning`,
+`isFEMSimulationRunning`, `isComputeBusy`).
+
+- Sensors: `StealthSensorReader` reads the Apple SMC without privileges. It
+  averages the `flt` `Tp…`/`Te…` CPU temperatures and reads fan speed `F<n>Ac`,
+  fan target `F<n>Tg` and fan minimum `F<n>Mn`. ProcessInfo provides the
+  thermal state. The approach comes from the MIT-licensed SoCMetrics library;
+  Kernfield packs the 80-byte `SMCKeyData_t`
+  request itself and needs no bridging header.
+- Regulator: `StealthRegulator` is a pure value type and returns a CPU share in
+  [minimum, 1]. The fan counts as started when target or speed exceeds the SMC
+  minimum by 100 rpm, or any speed at all on Macs whose fan can stop. Then the
+  share is multiplied by 0.6, and the temperature ceiling is learned at 1.5 °C
+  below the current temperature. The ceiling never drops below 50 °C. A
+  temperature at or above the ceiling, or thermal state `fair`, lowers the
+  share by 0.10. `serious` multiplies it by 0.5. After each back-off the
+  regulator waits 6 ticks. While the temperature is more than 3 °C below the
+  ceiling, the share rises by 0.05 per tick. While the fan stays calm, the
+  ceiling creeps up 0.2 °C per tick, but never above 90 °C. Without any sensor
+  the share is fixed at 0.25.
+- Throttle (`StealthThrottle.swift`): with Docker Desktop and Colima, the
+  solvers get a live CFS quota on `kernfield-compute` (`docker update --cpus`,
+  share × original `NanoCpus` or the engine's CPUs). With Multipass, solver
+  ranks inside the VM run a 10 s duty cycle of `pkill -STOP`/`-CONT`, using the
+  process names in `StealthThrottlePlan.solverProcessPattern`. MPI launchers
+  are never paused. Neither path restarts or kills anything.
+- Restore: the throttle is lifted when the window ends, when no calculation
+  runs and before quit (`restoreForTermination`, called first in
+  `applicationShouldTerminate`). For a crash, a `StealthPendingRestore` record
+  in UserDefaults is undone on the next launch. An originally unlimited
+  container gets `--cpus <engine CPUs>` and then `--cpu-quota -1`, because
+  `--cpus 0` would keep the last limit. A stopped Multipass VM is not booted.
+- UI: `StealthModeSettingsSection` in Settings shows the per-weekday rows and a
+  live status: temperature, fan, share, learned threshold and applied limit.
+- Tests: `StealthModeTests` (schedule, regulator, throttle plan).
+
 `MockComputeBackend` supports tests and previews.
 
 ## Localization
@@ -361,6 +404,16 @@ the imported surface is not mirror-symmetric (area, mean distance and
 centroids of both halves, triangles split at the plane; tolerance 2 %).
 Surface, streamline and vortex views then show the solved half.
 
+**Moving ground and time videos (external flow).** With `CFDGroundMode.movingGround`
+the domain step shows the belt speed (`CFDAnalysisSettings.groundVelocity`, set to
+the inflow when the mode is chosen, "Match inflow" resets it); `CaseBuilder` writes
+it along the flow on the floor patch. Time-series videos (`ResultsPreviewCaptureHandle.exportTimeSeriesVideo`)
+stamp every frame via `ResultsVideoOverlay`: the colour scale of the shown field
+(label, unit, the shared min/max of all frames) at the right edge and a small
+inlet-speed-over-time chart at the top left with the current instant marked.
+The curve is read from the case's `0/U` (`CFDInflowHistory`: constant `fixedValue`
+or the `uniformFixedValue` ramp of a start from rest), not from the current settings.
+
 **Symmetry faces (external flow and box channel).** Besides the half-model
 mid-plane, every side face of the wind tunnel (not inlet, outlet or a ground
 wall) can be set to `CFDSideBoundaryKind.symmetry` under "Side boundaries and
@@ -419,6 +472,7 @@ exist yet (see `Tools/kernfield-skill/README.md`).
 | Gmsh (runtime, Mac and Linux env) | STEP tessellation, OpenCASCADE B-rep, tet meshing | GPL-2.0-or-later |
 | OpenFOAM 13 (runtime, Linux env) | CFD solver | GPL-3.0 |
 | CalculiX ccx (runtime, Linux env) | FEM solver | GPL-2.0 |
+| SoCMetrics (approach only, reimplemented in `StealthSensorReader`) | SMC temperature and fan reading for stealth mode | MIT |
 
 Kernfield itself is licensed under GPL-3.0-or-later.
 
