@@ -91,7 +91,9 @@ extension WorkbenchModel {
             }
             pendingSTEPImport = pending
             isPresentingSTEPImportSheet = true
-            statusMessage = L("Preview ready — set unit scale and mesh quality, then generate the work mesh.")
+            statusMessage = pending.assembly?.isAssembly == true
+                ? String(format: L("Assembly read: %d parts. Leave out what does not belong in the mesh, then generate the work mesh."), pending.assembly?.partCount ?? 0)
+                : L("Preview ready — set unit scale and mesh quality, then generate the work mesh.")
         case .failure(let error):
             pendingSTEPImport = nil
             isPresentingSTEPImportSheet = false
@@ -206,6 +208,7 @@ extension WorkbenchModel {
         stepImportStatusText = L("Re-tessellating…")
         statusMessage = stepImportStatusText
         let stem = reference.displayName
+        let stepSelection = reference.stepAssemblySelection
         let jobID = job.id
         let cancellation = job.cancellation
         let report = stepImportProgressReporter(jobID: jobID)
@@ -214,7 +217,7 @@ extension WorkbenchModel {
             do {
                 result = .success(try GeometryImportService().retessellateSTEPMaster(
                     masterURL: masterURL, intoProjectBundle: projectBundleURL, displayStem: stem, options: options,
-                    cancellation: cancellation, progress: report
+                    selection: stepSelection, cancellation: cancellation, progress: report
                 ))
             } catch {
                 result = .failure(error)

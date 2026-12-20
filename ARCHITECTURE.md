@@ -64,7 +64,7 @@ flowchart TB
 | UI | Window shell: `NavigationSplitView` with a native source-list sidebar grouped by workflow stage (Project · Model · Simulate · Optimize · Applications · My Modules, `SidebarGroup`), one compute row in the sidebar footer with a detail popover (`ComputeStatusStyle` holds the one wording/colour per compute state), a three-item toolbar (Run, Report, Search ⌘K) and a one-line status bar. Menus carry the full command set: File (New, Open, Open Recent, Save — asks for a location while untitled, Show in Finder ⌥⌘R, Import Geometry ⇧⌘I, Export Report), Go (every destination in sidebar order, ⌘1 … ⌘9), Compute (Run current module, Start/Stop, Refresh), CAD (Open CAD Studio ⇧⌘C; Create Sketch ⇧⌘K, Sketch on XY/XZ/YZ, Measure ⌥⌘M, Cancel ⌘. while the studio is open). Keyboard focus: clicking empty detail space ends text editing through a background tap target, so clicks into text fields keep focus; CAD sketch tool shortcuts use Control-Shift (⌃⇧L/R/C/A/D/F/⌫) so plain letter/Delete keys stay available for name fields (`KeyboardShortcutUITests`). Project overview: header, workflow strip (Model → Simulate → Optimize with what each holds), case list (paths and hashes in the context menu), report, timeline. Every GroupBox in the detail area uses `KernfieldGroupBoxStyle` (headline label, hairline container; nested boxes drop the container). Design rules in `PRODUCT.md` / `DESIGN.md`. All UI state on the main actor | `WorkbenchModel`, `WorkbenchRootView`, `UI/WorkbenchSidebar.swift`, `ProjectOverviewView`, `SettingsView` |
 | Localization | English source strings, German catalog, in-app language switch | `KernfieldLanguage`, `L()`, `Localizable.xcstrings` |
 | Project | Portable `.kernfield` bundle, schema migration, recent projects; MissionPlanning and AeroVariants persistence via `WorkbenchProjectSettings` | `EngineeringProject`, `ProjectStore`, `ProjectModuleConfiguration`, `WorkbenchProjectSettings` |
-| Geometry | STL analysis, STEP tessellation via Gmsh, G-code/BGCode reconstruction, voxel sidecars, parametric CAD document | `GeometryImportService`, `GmshSTEPConverter`, `GCodeToolpathReconstructor`, `VoxelSolidStore`, `CADPartDocument`; CAD studio fixes: sketch plane offset in 3D preview (`CADSceneView`), pan gesture held until release (`CADStudioView`), origin snap, keyboard shortcuts (⌃⇧⌫ for sketch delete) |
+| Geometry | STL analysis, STEP assembly tree with part selection and mirror plane before tessellation (OpenCASCADE), STEP tessellation via Gmsh/OpenCASCADE, G-code/BGCode reconstruction, voxel sidecars, parametric CAD document | `GeometryImportService`, `GmshSTEPConverter`, `GCodeToolpathReconstructor`, `VoxelSolidStore`, `CADPartDocument`; CAD studio fixes: sketch plane offset in 3D preview (`CADSceneView`), pan gesture held until release (`CADStudioView`), origin snap, keyboard shortcuts (⌃⇧⌫ for sketch delete) |
 | Provenance | Geometry identity, per-geometry drafts, prepared and solved inputs | `GeometryFingerprint`, `AnalysisRecord`, `WorkbenchAnalysisState` |
 | Modules | Registered tools with title, maturity and root view; solver adapters | `WorkbenchModule`, `ModuleMaturity`, `ModuleRegistry`, `SolverAdapter` |
 | Case workspace | Keeps active solver cases on local disk, archives verified copies | `ManagedCaseWorkspace`, `CaseDirectoryAllocator` |
@@ -138,6 +138,31 @@ A project is a directory `Name.kernfield` containing `project.json`,
   STEP jobs of any other Kernfield instance or parallel test host. From 100 MB the topology `.msh`
   and face catalog are skipped (also above 2.5 M triangles);
   work meshes above 40 M triangles are refused (`GeometryImportError.meshTooLarge`).
+- STEP part selection before tessellation (`STEPAssemblyStructure.swift`,
+  `UI/STEPAssemblySelectionPanel.swift`): when `DRAWEXE` exists, the import
+  preview is a structure pass (`OCCSTEPTessellator.readStructure`): XDE
+  `ReadStep`, one coarse `incmesh` (1/250 of the diagonal, 30°), then a
+  depth-first walk over the label tree (`XLabelInfo` Assembly/Component,
+  `Children`, `XGetReferredShape`) in step with `explode` of the located
+  shapes, writing `structure.tsv` (`A|P path name`) and one STL per part;
+  Swift merges them into the preview STL in tree order. Paths such as
+  `1.3.2` identify instances and are stable between OpenCASCADE reads. The
+  sheet shows the tree (check box = include, search, "Parent"), a 3D view of
+  only the included parts plus mirrored copies (`STEPAssemblyPreviewMesh`
+  rewrites a visible STL; a click maps the triangle back to its part, or
+  leaves it out), a mirror plane (YZ/XZ/XY at a position in mm after scale)
+  and a name-based suggestion of helper bodies (`helperBodyNamePatterns`:
+  envelopes, clearances, rule templates, `BAURAUM`, a manikin's
+  `PERIPHERAL` vision field and `REACH_ENV`). `STEPAssemblySelection`
+  (excluded / mirrored paths, plane in file units) goes into the work-mesh
+  run: OCC path → `selectionReadingScript` walks the tree again, opens only
+  ancestors of changed nodes, skips excluded ones, adds `tcopy` + `tmirror`
+  copies and meshes the compound `kf_sel`; Gmsh path (CAD faces, fused
+  bodies) → OCC first writes the selection as a temporary STEP
+  (`writeSelectedSTEP`). The selection is stored on `GeometryReference`
+  (`stepAssemblySelection`) so a re-tessellation keeps it. Without
+  `DRAWEXE`, or if the structure pass fails, the old Gmsh preview without
+  selection is used.
   A cancelled or failed preview removes the copied master again. Failures
   surface as an alert in Geometry; `GeometryPreviewView` parses STLs off the
   main thread, shows load errors in the view and draws meshes above 2 M

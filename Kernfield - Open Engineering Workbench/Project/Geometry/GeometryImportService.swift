@@ -14,6 +14,7 @@ enum GeometryImportError: LocalizedError {
     case reconstructionFailed(String)
     case stepTessellationUnavailable(String)
     case meshTooLarge(triangles: Int, limit: Int)
+    case emptySTEPSelection
 
     var errorDescription: String? {
         switch self {
@@ -32,6 +33,8 @@ enum GeometryImportError: LocalizedError {
                 format: L("The work mesh would have %@ triangles (limit %@). Choose a coarser quality or a larger max edge length."),
                 triangles.formatted(), limit.formatted()
             )
+        case .emptySTEPSelection:
+            return L("No part of the STEP assembly is selected for the work mesh.")
         }
     }
 }
@@ -51,6 +54,8 @@ struct ImportedGeometry: Sendable {
     var voxelRelativePath: String? = nil
     /// Exact CAD source retained in the project; nil for STL/toolpath imports.
     var masterRelativePath: String? = nil
+    /// Parts left out / mirrored when the work mesh was built from the STEP.
+    var stepAssemblySelection: STEPAssemblySelection? = nil
 }
 
 /// In-flight STEP import: master stored, draft preview tessellated, awaiting scale/quality.
@@ -67,6 +72,11 @@ struct PendingSTEPImport: Equatable, Sendable {
     var preset: STEPTessellationPreset
     /// Size of the STEP master; large assemblies start at a coarser quality.
     var masterBytes: Int64 = 0
+    /// Assembly tree read by OpenCASCADE; `previewSTLURL` then holds one
+    /// coarse mesh per part in tree order. Nil without OpenCASCADE.
+    var assembly: STEPAssemblyStructure? = nil
+    /// Parts the user leaves out or mirrors before the work mesh is built.
+    var selection = STEPAssemblySelection()
 
     var isLargeAssembly: Bool { masterBytes >= STEPImportLimits.largeAssemblyBytes }
 
@@ -241,14 +251,31 @@ struct GeometryImportService {
             ext: "stl"
         )
         let mesh: STLMesh
+        var assembly: STEPAssemblyStructure?
         do {
-            try GmshSTEPConverter.tessellatePreferringLocal(
-                masterURL: masterURL,
-                outputSTL: previewURL,
-                options: previewOptions,
-                cancellation: cancellation,
-                progress: progress
-            )
+            // OpenCASCADE reads the product structure with a coarse mesh per
+            // part, so parts can be left out before the work mesh is built.
+            if OCCSTEPTessellator.drawExecutable() != nil {
+                do {
+                    assembly = try OCCSTEPTessellator.readStructure(
+                        masterURL: masterURL, previewSTL: previewURL,
+                        cancellation: cancellation, progress: progress
+                    )
+                } catch GeometryImportError.cancelled {
+                    throw GeometryImportError.cancelled
+                } catch {
+                    assembly = nil
+                }
+            }
+            if assembly == nil {
+                try GmshSTEPConverter.tessellatePreferringLocal(
+                    masterURL: masterURL,
+                    outputSTL: previewURL,
+                    options: previewOptions,
+                    cancellation: cancellation,
+                    progress: progress
+                )
+            }
             try cancellation?.throwIfCancelled()
             progress?(STEPImportProgress(phase: .loadingMesh))
             mesh = try analyzer.parseSTL(at: previewURL.path)
@@ -272,7 +299,8 @@ struct GeometryImportService {
             unitScale: suggested,
             characteristicLengthMaxMillimetres: preset.options.characteristicLengthMaxMillimetres,
             preset: preset,
-            masterBytes: masterBytes
+            masterBytes: masterBytes,
+            assembly: assembly
         )
     }
 
@@ -289,6 +317,7 @@ struct GeometryImportService {
             sourceURL: pending.sourceURL,
             intoProjectBundle: bundleURL,
             options: options,
+            selection: pending.assembly == nil ? nil : pending.selection,
             stemHint: pending.sourceURL.deletingPathExtension().lastPathComponent,
             cancellation: cancellation,
             progress: progress
@@ -304,6 +333,7 @@ struct GeometryImportService {
         intoProjectBundle bundleURL: URL?,
         displayStem: String,
         options: STEPTessellationOptions,
+        selection: STEPAssemblySelection? = nil,
         cancellation: STEPImportCancellation? = nil,
         progress: (@Sendable (STEPImportProgress) -> Void)? = nil
     ) throws -> ImportedGeometry {
@@ -312,6 +342,7 @@ struct GeometryImportService {
             sourceURL: masterURL,
             intoProjectBundle: bundleURL,
             options: options,
+            selection: selection,
             stemHint: displayStem,
             cancellation: cancellation,
             progress: progress
@@ -323,6 +354,7 @@ struct GeometryImportService {
         sourceURL: URL,
         intoProjectBundle bundleURL: URL?,
         options: STEPTessellationOptions,
+        selection: STEPAssemblySelection? = nil,
         stemHint: String,
         cancellation: STEPImportCancellation? = nil,
         progress: (@Sendable (STEPImportProgress) -> Void)? = nil
@@ -335,15 +367,40 @@ struct GeometryImportService {
         // The ASCII topology mesh of a vehicle assembly is GBs and its face
         // matching needs minutes: large assemblies get the work mesh only.
         let wantsFaceCatalog = STEPImportLimits.fileSize(masterURL) < STEPImportLimits.largeAssemblyBytes
+        let activeSelection = selection.flatMap { $0.isEmpty ? nil : $0 }
+        let selectedSTEPURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("kernfield-selection-\(UUID().uuidString).step")
+        defer { try? fileManager.removeItem(at: selectedSTEPURL) }
         do {
-            try GmshSTEPConverter.tessellatePreferringLocal(
-                masterURL: masterURL,
-                outputSTL: meshURL,
-                topologyMeshURL: wantsFaceCatalog ? topologyURL : nil,
-                options: options,
-                cancellation: cancellation,
-                progress: progress
-            )
+            if let activeSelection, OCCSTEPTessellator.drawExecutable() != nil,
+               OCCSTEPTessellator.shouldUse(
+                   forSTEPBytes: STEPImportLimits.fileSize(masterURL), options: options, topologyRequested: wantsFaceCatalog
+               ) {
+                // Large assembly: OpenCASCADE drops / mirrors and meshes in one run.
+                try OCCSTEPTessellator.tessellate(
+                    masterURL: masterURL, outputSTL: meshURL, options: options, selection: activeSelection,
+                    cancellation: cancellation, progress: progress
+                )
+            } else {
+                var tessellationMaster = masterURL
+                if let activeSelection {
+                    // Gmsh path (CAD faces, fused bodies): it gets a STEP of
+                    // the selected parts that OpenCASCADE writes first.
+                    try OCCSTEPTessellator.writeSelectedSTEP(
+                        masterURL: masterURL, selection: activeSelection, to: selectedSTEPURL,
+                        cancellation: cancellation, progress: progress
+                    )
+                    tessellationMaster = selectedSTEPURL
+                }
+                try GmshSTEPConverter.tessellatePreferringLocal(
+                    masterURL: tessellationMaster,
+                    outputSTL: meshURL,
+                    topologyMeshURL: wantsFaceCatalog ? topologyURL : nil,
+                    options: options,
+                    cancellation: cancellation,
+                    progress: progress
+                )
+            }
             try cancellation?.throwIfCancelled()
             if let triangles = STEPImportLimits.binarySTLTriangleCount(at: meshURL),
                triangles > STEPImportLimits.maximumWorkMeshTriangles {
@@ -394,16 +451,30 @@ struct GeometryImportService {
                     mesh.triangleCount,
                     scaleNote,
                     options.characteristicLengthMaxMillimetres
-                ) + faceDetail,
-                masterRelativePath: relativePath(of: masterURL, bundleURL: bundleURL)
+                ) + faceDetail + selectionDetail(activeSelection),
+                masterRelativePath: relativePath(of: masterURL, bundleURL: bundleURL),
+                stepAssemblySelection: activeSelection
             )
         } catch {
             try? fileManager.removeItem(at: meshURL)
             try? fileManager.removeItem(at: STEPFaceCatalog.sidecarURL(forSTL: meshURL))
             if case GeometryImportError.cancelled = error { throw error }
             if case GeometryImportError.meshTooLarge = error { throw error }
+            if case GeometryImportError.emptySTEPSelection = error { throw error }
             throw GeometryImportError.stepTessellationUnavailable(error.localizedDescription)
         }
+    }
+
+    private func selectionDetail(_ selection: STEPAssemblySelection?) -> String {
+        guard let selection else { return "" }
+        var parts: [String] = []
+        if !selection.excludedPaths.isEmpty {
+            parts.append(String(format: L("%d assembly nodes left out"), selection.excludedPaths.count))
+        }
+        if !selection.mirroredPaths.isEmpty {
+            parts.append(String(format: L("%d mirrored across %@"), selection.mirroredPaths.count, selection.mirrorPlane.axis.planeTitle))
+        }
+        return parts.isEmpty ? "" : " · " + parts.joined(separator: " · ")
     }
 
     func importSTL(

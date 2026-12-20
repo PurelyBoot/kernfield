@@ -1,6 +1,296 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%d assembly nodes left out" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d Baugruppenknoten weggelassen"
+          }
+        }
+      }
+    },
+    "%d mirrored across %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$d gespiegelt an %2$@"
+          }
+        }
+      }
+    },
+    "%d nodes mirrored." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d Knoten gespiegelt."
+          }
+        }
+      }
+    },
+    "%d of %d parts included" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$d von %2$d Teilen übernommen"
+          }
+        }
+      }
+    },
+    "Applying part selection and mirror plane" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teileauswahl und Spiegelebene anwenden"
+          }
+        }
+      }
+    },
+    "Assembly" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Baugruppe"
+          }
+        }
+      }
+    },
+    "Assembly read: %d parts. Leave out what does not belong in the mesh, then generate the work mesh." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Baugruppe gelesen: %d Teile. Lass weg, was nicht ins Netz gehört, und erzeuge dann das Arbeitsnetz."
+          }
+        }
+      }
+    },
+    "Body %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Körper %@"
+          }
+        }
+      }
+    },
+    "Click in the view" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Klick in die Ansicht"
+          }
+        }
+      }
+    },
+    "Don't mirror" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht spiegeln"
+          }
+        }
+      }
+    },
+    "Include" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übernehmen"
+          }
+        }
+      }
+    },
+    "Include at least one part." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übernimm mindestens ein Teil."
+          }
+        }
+      }
+    },
+    "Leave out" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weglassen"
+          }
+        }
+      }
+    },
+    "Leave out %d likely helper bodies" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d vermutliche Hilfskörper weglassen"
+          }
+        }
+      }
+    },
+    "Leaves the part out" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lässt das Teil weg"
+          }
+        }
+      }
+    },
+    "Mirrored across the mirror plane" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An der Spiegelebene gespiegelt"
+          }
+        }
+      }
+    },
+    "No part is mirrored yet: select one in the list and choose “Mirror”." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch nichts gespiegelt: Wähle ein Teil in der Liste und dann „Spiegeln“."
+          }
+        }
+      }
+    },
+    "No part of the STEP assembly is selected for the work mesh." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Teil der STEP-Baugruppe ist für das Arbeitsnetz ausgewählt."
+          }
+        }
+      }
+    },
+    "OpenCASCADE could not read the assembly structure." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenCASCADE konnte die Baugruppenstruktur nicht lesen."
+          }
+        }
+      }
+    },
+    "OpenCASCADE could not write the selected parts." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenCASCADE konnte die ausgewählten Teile nicht schreiben."
+          }
+        }
+      }
+    },
+    "Parts marked “Mirror” are added a second time on the other side of this plane, e.g. a half-modelled car." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit „Spiegeln“ markierte Teile kommen ein zweites Mal auf die andere Seite dieser Ebene, z. B. bei einem nur halb modellierten Auto."
+          }
+        }
+      }
+    },
+    "Plane" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ebene"
+          }
+        }
+      }
+    },
+    "Position" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Position"
+          }
+        }
+      }
+    },
+    "Preview of the included parts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorschau der übernommenen Teile"
+          }
+        }
+      }
+    },
+    "Rule templates, clearance envelopes, view cones and similar construction bodies, found by name. Check the list." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Regelwerks-Templates, Freiraum-Hüllen, Sichtkegel und ähnliche Konstruktionskörper, am Namen erkannt. Prüfe die Liste."
+          }
+        }
+      }
+    },
+    "Search parts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teile suchen"
+          }
+        }
+      }
+    },
+    "Select the assembly this part belongs to" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Baugruppe auswählen, zu der dieses Teil gehört"
+          }
+        }
+      }
+    },
+    "Selects the part" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wählt das Teil aus"
+          }
+        }
+      }
+    },
+    "The preview is coarse and in the file's own units. Mirrored copies are shown already." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Vorschau ist grob und in den Einheiten der Datei. Gespiegelte Kopien werden schon angezeigt."
+          }
+        }
+      }
+    },
     "%@ converged: forces settled at iteration %lld." : {
       "localizations" : {
         "de" : {

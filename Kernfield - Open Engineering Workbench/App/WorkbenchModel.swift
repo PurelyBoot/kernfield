@@ -561,13 +561,14 @@ final class WorkbenchModel {
         }
         geometryAnalysisText = analysis
 
-        let reference = GeometryReference(
+        var reference = GeometryReference(
             displayName: imported.storedURL.lastPathComponent,
             relativePath: imported.relativePath,
             formatHint: imported.formatHint,
             masterRelativePath: imported.masterRelativePath,
             voxelRelativePath: imported.voxelRelativePath
         )
+        reference.stepAssemblySelection = imported.stepAssemblySelection
 
         var updated = project
         // Keep prior geometries; only replace an entry that maps to the same path/name.

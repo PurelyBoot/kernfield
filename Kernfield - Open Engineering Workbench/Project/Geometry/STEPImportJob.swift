@@ -55,12 +55,13 @@ final class STEPImportCancellation: @unchecked Sendable {
 }
 
 enum STEPImportPhase: String, Equatable, Sendable {
-    case copying, readingCAD, healing, meshingCurves, meshingSurfaces, writingMesh, loadingMesh, mappingFaces
+    case copying, readingCAD, selectingParts, healing, meshingCurves, meshingSurfaces, writingMesh, loadingMesh, mappingFaces
 
     var title: String {
         switch self {
         case .copying: return L("Copying STEP into the project")
         case .readingCAD: return L("Reading CAD assembly")
+        case .selectingParts: return L("Applying part selection and mirror plane")
         case .healing: return L("Preparing CAD geometry")
         case .meshingCurves: return L("Meshing edges")
         case .meshingSurfaces: return L("Meshing surfaces")
@@ -162,6 +163,8 @@ struct GmshLogProgressMonitor: Sendable {
             // OCC (DRAWEXE) script phases; it prints no percentages.
             if line.contains("KERNFIELD_PHASE read") {
                 progress.phase = .readingCAD
+            } else if line.contains("KERNFIELD_PHASE select") {
+                progress.phase = .selectingParts
             } else if line.contains("KERNFIELD_PHASE mesh") {
                 progress.phase = .meshingSurfaces
                 progress.fraction = nil

@@ -48,19 +48,159 @@ enum OCCSTEPTessellator {
     }
 
     /// DRAW (Tcl) script: read, scale, mesh, write a binary STL. The
-    /// `KERNFIELD_PHASE` lines drive the progress display.
-    static func scriptContents(stepPath: String, stlPath: String, options: STEPTessellationOptions) -> String {
+    /// `KERNFIELD_PHASE` lines drive the progress display. With a selection
+    /// the assembly is read with its structure (XDE), left-out parts are
+    /// dropped and mirrored parts added before meshing.
+    static func scriptContents(
+        stepPath: String,
+        stlPath: String,
+        options: STEPTessellationOptions,
+        selection: STEPAssemblySelection? = nil
+    ) -> String {
         let (linear, angular) = deflection(for: options)
         let scale = max(options.unitScale, 1e-12)
-        let scaling = abs(scale - 1) < 1e-12 ? "" : "tscale s 0 0 0 \(format(scale))\n"
-        return """
-        pload MODELING DATAEXCHANGE
-        puts "KERNFIELD_PHASE read"
-        testreadstep {\(stepPath)} s
+        let reading: String
+        let shape: String
+        if let selection, !selection.isEmpty {
+            reading = selectionReadingScript(stepPath: stepPath, selection: selection)
+            shape = "kf_sel"
+        } else {
+            reading = "pload MODELING DATAEXCHANGE\nputs \"KERNFIELD_PHASE read\"\ntestreadstep {\(stepPath)} s\n"
+            shape = "s"
+        }
+        let scaling = abs(scale - 1) < 1e-12 ? "" : "tscale \(shape) 0 0 0 \(format(scale))\n"
+        return reading + """
         \(scaling)puts "KERNFIELD_PHASE mesh"
-        incmesh s \(format(linear)) -a \(format(angular)) -parallel
+        incmesh \(shape) \(format(linear)) -a \(format(angular)) -parallel
         puts "KERNFIELD_PHASE write"
-        writestl s {\(stlPath)} 1
+        writestl \(shape) {\(stlPath)} 1
+        puts "KERNFIELD_PHASE done"
+        exit
+
+        """
+    }
+
+    /// Reads the STEP with XDE and walks its instance tree in the same
+    /// depth-first order as the structure script, collecting the shapes of
+    /// the selection into the compound `kf_sel` (file units, located).
+    static func selectionReadingScript(stepPath: String, selection: STEPAssemblySelection) -> String {
+        func tclList(_ paths: Set<String>) -> String { paths.sorted().joined(separator: " ") }
+        let plane = selection.mirrorPlane
+        var normal = [0, 0, 0]
+        normal[plane.axis.index] = 1
+        var point = [0.0, 0.0, 0.0]
+        point[plane.axis.index] = plane.offset
+        let mirror = "\(format(point[0])) \(format(point[1])) \(format(point[2])) \(normal[0]) \(normal[1]) \(normal[2])"
+        return """
+        pload MODELING DATAEXCHANGE OCAF XDE
+        puts "KERNFIELD_PHASE read"
+        ReadStep D {\(stepPath)}
+        puts "KERNFIELD_PHASE select"
+        array set kf_excl {}
+        foreach p {\(tclList(selection.excludedPaths))} { set kf_excl($p) 1 }
+        array set kf_mir {}
+        foreach p {\(tclList(selection.mirroredPaths))} { set kf_mir($p) 1 }
+        array set kf_desc {}
+        foreach p {\(tclList(selection.pathsToDescend))} { set kf_desc($p) 1 }
+        \(rootsScript)
+        set kf_list {}
+        set kf_m 0
+        while {[llength $kf_stack] > 0} {
+          lassign [lindex $kf_stack end] L shp path nm mir
+          set kf_stack [lrange $kf_stack 0 end-1]
+          if {[info exists kf_excl($path)]} continue
+          if {[info exists kf_mir($path)]} { set mir 1 }
+          if {[info exists kf_desc($path)] && [string first "Assembly" [XLabelInfo D $L]] >= 0} {
+            explode $shp
+            set kids {}
+            set i 0
+            foreach c [Children D $L] {
+              if {[string first "Component" [XLabelInfo D $c]] < 0} continue
+              incr i
+              lappend kids [list [string trim [XGetReferredShape D $c]] ${shp}_$i $path.$i "" $mir]
+            }
+            set kf_stack [concat $kf_stack [lreverse $kids]]
+          } else {
+            lappend kf_list $shp
+            if {$mir} {
+              incr kf_m
+              tcopy $shp kf_m$kf_m
+              tmirror kf_m$kf_m \(mirror)
+              lappend kf_list kf_m$kf_m
+            }
+          }
+        }
+        puts "KERNFIELD_SELECTED [llength $kf_list]"
+        if {[llength $kf_list] == 0} { puts "KERNFIELD_EMPTY_SELECTION"; exit }
+        eval compound $kf_list kf_sel
+
+        """
+    }
+
+    /// Free top-level shapes of the XDE document as the walk's start stack.
+    private static let rootsScript = """
+    set kf_roots {}
+    foreach l [XGetTopLevelShapes D] { if {[string first "don't used" [XLabelInfo D $l]] >= 0} { lappend kf_roots $l } }
+    set kf_stack {}
+    set kf_i 0
+    foreach r $kf_roots {
+      incr kf_i
+      XGetShape kfs$kf_i D $r
+      set nm ""
+      catch {set nm [GetName D $r]}
+      lappend kf_stack [list $r kfs$kf_i $kf_i $nm 0]
+    }
+    set kf_stack [lreverse $kf_stack]
+    """
+
+    /// Structure script: reads the assembly tree, meshes it coarsely (1/250
+    /// of the diagonal, 30°) and writes one binary STL per part plus the
+    /// listing `structure.tsv` (`A path name` / `P path name index`).
+    static func structureScriptContents(stepPath: String, outputDirectory: String) -> String {
+        """
+        pload MODELING DATAEXCHANGE OCAF XDE
+        puts "KERNFIELD_PHASE read"
+        ReadStep D {\(stepPath)}
+        puts "KERNFIELD_PHASE mesh"
+        XGetOneShape kf_all D
+        set kf_bb [bounding kf_all]
+        set kf_dx [expr {[lindex $kf_bb 3] - [lindex $kf_bb 0]}]
+        set kf_dy [expr {[lindex $kf_bb 4] - [lindex $kf_bb 1]}]
+        set kf_dz [expr {[lindex $kf_bb 5] - [lindex $kf_bb 2]}]
+        set kf_diag [expr {sqrt($kf_dx*$kf_dx + $kf_dy*$kf_dy + $kf_dz*$kf_dz)}]
+        if {$kf_diag <= 0} { set kf_diag 1 }
+        incmesh kf_all [expr {$kf_diag / 250.0}] -a 30 -parallel
+        puts "KERNFIELD_PHASE write"
+        set kf_out [open [file join {\(outputDirectory)} structure.tsv] w]
+        fconfigure $kf_out -encoding utf-8
+        \(rootsScript)
+        set kf_part 0
+        while {[llength $kf_stack] > 0} {
+          lassign [lindex $kf_stack end] L shp path nm mir
+          set kf_stack [lrange $kf_stack 0 end-1]
+          if {[string first "Assembly" [XLabelInfo D $L]] >= 0} {
+            puts $kf_out "A\t$path\t$nm"
+            explode $shp
+            set kids {}
+            set i 0
+            foreach c [Children D $L] {
+              if {[string first "Component" [XLabelInfo D $c]] < 0} continue
+              incr i
+              set ref [string trim [XGetReferredShape D $c]]
+              set cn ""
+              catch {set cn [GetName D $c]}
+              if {$cn eq "" || [string match "=>*" $cn]} { set cn ""; catch {set cn [GetName D $ref]} }
+              lappend kids [list $ref ${shp}_$i $path.$i $cn 0]
+            }
+            set kf_stack [concat $kf_stack [lreverse $kids]]
+          } else {
+            incr kf_part
+            puts $kf_out "P\t$path\t$nm\t$kf_part"
+            catch {writestl $shp [file join {\(outputDirectory)} p$kf_part.stl] 1}
+            catch {unset $shp}
+          }
+        }
+        close $kf_out
         puts "KERNFIELD_PHASE done"
         exit
 
@@ -71,16 +211,121 @@ enum OCCSTEPTessellator {
         masterURL: URL,
         outputSTL: URL,
         options: STEPTessellationOptions,
+        selection: STEPAssemblySelection? = nil,
         cancellation: STEPImportCancellation? = nil,
         progress: (@Sendable (STEPImportProgress) -> Void)? = nil,
         memoryLimitBytes: UInt64 = STEPImportLimits.gmshMemoryLimitBytes()
     ) throws {
+        try? FileManager.default.removeItem(at: outputSTL)
+        do {
+            let markers = try run(
+                script: scriptContents(stepPath: masterURL.path, stlPath: outputSTL.path, options: options, selection: selection),
+                masterURL: masterURL, cancellation: cancellation, progress: progress, memoryLimitBytes: memoryLimitBytes
+            )
+            if markers.contains(where: { $0.contains("KERNFIELD_EMPTY_SELECTION") }) {
+                throw GeometryImportError.emptySTEPSelection
+            }
+            guard STEPImportLimits.binarySTLTriangleCount(at: outputSTL).map({ $0 > 0 }) == true else {
+                throw GmshSTEPConverterError.failed(L("OpenCASCADE could not tessellate the STEP file."))
+            }
+        } catch {
+            try? FileManager.default.removeItem(at: outputSTL)
+            throw error
+        }
+    }
+
+    /// Writes the selected parts (mirrored copies included) as a new STEP
+    /// for the Gmsh path, which needs a STEP to build the CAD-face catalog
+    /// or to fuse bodies. Unscaled: Gmsh applies the unit scale itself.
+    static func writeSelectedSTEP(
+        masterURL: URL,
+        selection: STEPAssemblySelection,
+        to outputURL: URL,
+        cancellation: STEPImportCancellation? = nil,
+        progress: (@Sendable (STEPImportProgress) -> Void)? = nil
+    ) throws {
+        try? FileManager.default.removeItem(at: outputURL)
+        let script = selectionReadingScript(stepPath: masterURL.path, selection: selection) + """
+        puts "KERNFIELD_PHASE write"
+        XNewDoc kf_doc
+        XAddShape kf_doc kf_sel 0
+        WriteStep kf_doc {\(outputURL.path)}
+        puts "KERNFIELD_PHASE done"
+        exit
+
+        """
+        let markers = try run(script: script, masterURL: masterURL, cancellation: cancellation, progress: progress)
+        if markers.contains(where: { $0.contains("KERNFIELD_EMPTY_SELECTION") }) {
+            throw GeometryImportError.emptySTEPSelection
+        }
+        guard STEPImportLimits.fileSize(outputURL) > 0 else {
+            throw GmshSTEPConverterError.failed(L("OpenCASCADE could not write the selected parts."))
+        }
+    }
+
+    /// Reads the assembly tree and a coarse mesh per part. The parts are
+    /// merged into `previewSTL` (in tree order); the per-part files go away.
+    static func readStructure(
+        masterURL: URL,
+        previewSTL: URL,
+        cancellation: STEPImportCancellation? = nil,
+        progress: (@Sendable (STEPImportProgress) -> Void)? = nil
+    ) throws -> STEPAssemblyStructure {
+        let fileManager = FileManager.default
+        let work = fileManager.temporaryDirectory.appendingPathComponent("kernfield-occ-structure-\(UUID().uuidString)", isDirectory: true)
+        try fileManager.createDirectory(at: work, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: work) }
+        _ = try run(
+            script: structureScriptContents(stepPath: masterURL.path, outputDirectory: work.path),
+            masterURL: masterURL, cancellation: cancellation, progress: progress
+        )
+        let listingURL = work.appendingPathComponent("structure.tsv")
+        guard let listing = try? String(contentsOf: listingURL, encoding: .utf8), !listing.isEmpty else {
+            throw GmshSTEPConverterError.failed(L("OpenCASCADE could not read the assembly structure."))
+        }
+        progress?(STEPImportProgress(phase: .loadingMesh))
+        let partLines = listing.split(whereSeparator: \.isNewline).filter { $0.hasPrefix("P\t") }
+        var counts: [Int] = []
+        counts.reserveCapacity(partLines.count)
+        var body = Data()
+        for index in 1...max(partLines.count, 1) where !partLines.isEmpty {
+            try cancellation?.throwIfCancelled()
+            let url = work.appendingPathComponent("p\(index).stl")
+            guard let data = try? Data(contentsOf: url), data.count >= 84,
+                  let count = STEPImportLimits.binarySTLTriangleCount(at: url) else {
+                counts.append(0)
+                continue
+            }
+            counts.append(count)
+            body.append(data.subdata(in: 84..<(84 + count * 50)))
+        }
+        let total = counts.reduce(0, +)
+        guard total > 0 else {
+            throw GmshSTEPConverterError.failed(L("OpenCASCADE could not tessellate the STEP file."))
+        }
+        var header = Data(count: 80)
+        header.replaceSubrange(0..<9, with: Data("kernfield".utf8))
+        var littleEndian = UInt32(total).littleEndian
+        header.append(Data(bytes: &littleEndian, count: 4))
+        try (header + body).write(to: previewSTL, options: .atomic)
+        return STEPAssemblyStructure.parse(listing: listing, triangleCounts: counts, previewSTLURL: previewSTL)
+    }
+
+    /// Runs one DRAW script with progress, cancel, memory and time limits.
+    /// Returns the `KERNFIELD_` marker lines of a run that reached its end.
+    @discardableResult
+    static func run(
+        script: String,
+        masterURL: URL,
+        cancellation: STEPImportCancellation?,
+        progress: (@Sendable (STEPImportProgress) -> Void)?,
+        memoryLimitBytes: UInt64 = STEPImportLimits.gmshMemoryLimitBytes()
+    ) throws -> [String] {
         try cancellation?.throwIfCancelled()
         guard let executable = drawExecutable() else { throw GmshSTEPConverterError.gmshNotFound }
         let scriptURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("kernfield-occ-\(UUID().uuidString).tcl")
-        try scriptContents(stepPath: masterURL.path, stlPath: outputSTL.path, options: options)
-            .write(to: scriptURL, atomically: true, encoding: .utf8)
+        try script.write(to: scriptURL, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: scriptURL) }
         let logURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("kernfield-occ-\(UUID().uuidString).log")
@@ -90,7 +335,6 @@ enum OCCSTEPTessellator {
             try? logHandle.close()
             try? FileManager.default.removeItem(at: logURL)
         }
-        try? FileManager.default.removeItem(at: outputSTL)
 
         let process = Process()
         process.executableURL = executable
@@ -117,28 +361,26 @@ enum OCCSTEPTessellator {
         switch outcome.result {
         case .finished: break
         case .cancelled:
-            try? FileManager.default.removeItem(at: outputSTL)
             throw GeometryImportError.cancelled
         case .timedOut:
-            try? FileManager.default.removeItem(at: outputSTL)
             throw GmshSTEPConverterError.timedOut(minutes: Int(timeout / 60))
         case .memoryLimitExceeded:
-            try? FileManager.default.removeItem(at: outputSTL)
             throw GmshSTEPConverterError.memoryLimitExceeded(limitBytes: memoryLimitBytes)
         }
         if process.terminationReason == .uncaughtSignal {
-            try? FileManager.default.removeItem(at: outputSTL)
             throw GmshSTEPConverterError.crashed(signal: process.terminationStatus, problems: outcome.problems)
         }
-        guard outcome.markers.contains(where: { $0.contains("KERNFIELD_PHASE done") }),
-              STEPImportLimits.binarySTLTriangleCount(at: outputSTL).map({ $0 > 0 }) == true else {
-            try? FileManager.default.removeItem(at: outputSTL)
+        GmshSTEPConverter.lastLog = (outcome.markers + [output]).joined(separator: "\n")
+        if outcome.markers.contains(where: { $0.contains("KERNFIELD_EMPTY_SELECTION") }) {
+            return outcome.markers
+        }
+        guard outcome.markers.contains(where: { $0.contains("KERNFIELD_PHASE done") }) else {
             let detail = output.trimmingCharacters(in: .whitespacesAndNewlines)
             throw GmshSTEPConverterError.failed(
                 detail.isEmpty ? L("OpenCASCADE could not tessellate the STEP file.") : detail
             )
         }
-        GmshSTEPConverter.lastLog = (outcome.markers + [output]).joined(separator: "\n")
+        return outcome.markers
     }
 
     private static func format(_ value: Double) -> String {

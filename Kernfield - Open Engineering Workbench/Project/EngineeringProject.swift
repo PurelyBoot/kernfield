@@ -123,6 +123,9 @@ struct GeometryReference: Codable, Equatable, Identifiable, Sendable {
     var voxelRelativePath: String?
     /// Geometry-specific draft settings; project-wide modules stay on the document.
     var moduleConfigurations: [String: ProjectModuleConfiguration]?
+    /// STEP assembly parts left out or mirrored for the work mesh; a
+    /// re-tessellation of the master applies the same choice.
+    var stepAssemblySelection: STEPAssemblySelection?
 
     init(
         id: UUID = UUID(),

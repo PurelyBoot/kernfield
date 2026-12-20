@@ -315,6 +315,8 @@ private struct STEPImportSheet: View {
     @State private var preset: STEPTessellationPreset
     @State private var clmaxMillimetres: Double
     @State private var scaleText: String
+    @State private var selectedAssemblyPath: String?
+    @State private var leaveOutOnClick = false
 
     init(pending: PendingSTEPImport) {
         _unitScale = State(initialValue: pending.unitScale)
@@ -359,6 +361,21 @@ private struct STEPImportSheet: View {
             Divider()
 
             HStack(alignment: .top, spacing: 20) {
+                if let assembly = pending?.assembly, assembly.isAssembly {
+                    STEPAssemblyTreePanel(structure: assembly, selectedPath: $selectedAssemblyPath)
+                        .frame(width: 320)
+                    VStack(alignment: .leading, spacing: 8) {
+                        STEPAssemblyPreviewPane(
+                            structure: assembly, selectedPath: $selectedAssemblyPath, leaveOutOnClick: $leaveOutOnClick
+                        )
+                        if pending?.isLargeAssembly == true {
+                            Label("Large assembly: quality starts at Medium, and CAD-face selection is skipped to keep memory in bounds. Fine or Ultra on a whole vehicle can take very long.", systemImage: "exclamationmark.triangle")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Draft preview (coarse — for scale only)")
                         .font(.headline)
@@ -376,8 +393,13 @@ private struct STEPImportSheet: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                }
 
+                ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
+                    if pending?.assembly?.isAssembly == true {
+                        STEPMirrorPlaneBox(unitScale: unitScale)
+                    }
                     GroupBox("Unit scale") {
                         VStack(alignment: .leading, spacing: 10) {
                             Text("Kernfield work meshes are in millimetres. If the CAD file is in metres, set scale to 1000.")
@@ -487,14 +509,24 @@ private struct STEPImportSheet: View {
                             model.confirmPendingSTEPImport()
                         }
                         .buttonStyle(.borderedProminent)
-                        .disabled(model.isSTEPTessellationBusy || unitScale <= 0 || clmaxMillimetres <= 0)
+                        .disabled(model.isSTEPTessellationBusy || unitScale <= 0 || clmaxMillimetres <= 0 || nothingIncluded)
+                    }
+                    if nothingIncluded {
+                        Text("Include at least one part.")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
                     }
                 }
                 .frame(width: 340, alignment: .topLeading)
+                }
+                .frame(width: 350)
             }
             .padding(20)
         }
-        .frame(minWidth: 900, minHeight: 560)
+        .frame(
+            minWidth: pending?.assembly?.isAssembly == true ? 1240 : 900,
+            minHeight: pending?.assembly?.isAssembly == true ? 720 : 560
+        )
         .disabled(model.isSTEPTessellationBusy)
         .overlay {
             if let job = model.stepImportJob {
@@ -507,6 +539,11 @@ private struct STEPImportSheet: View {
                 }
             }
         }
+    }
+
+    private var nothingIncluded: Bool {
+        guard let pending, let assembly = pending.assembly, assembly.isAssembly else { return false }
+        return !pending.selection.partStates(in: assembly).contains(where: \.included)
     }
 
     private func commitScaleText() {

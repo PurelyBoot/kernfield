@@ -59,6 +59,9 @@ in a small panel:
 
 ### Geometry import
 
+- STEP assemblies open as a tree first: leave out helper bodies (rule
+  templates, clearance envelopes, a driver manikin's view cone), click parts in
+  the 3D preview, mirror one-sided parts across a plane, then tessellate.
 - STEP files stay in the project as the exact master; Kernfield derives an STL
   work mesh with Gmsh. The import runs in the background: a sheet shows the
   phase (reading the assembly, meshing edges/surfaces, loading), parts read,
