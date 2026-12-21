@@ -104,6 +104,13 @@ project overview. New modules default to `alpha`.
 A project is a directory `Name.kernfield` containing `project.json`,
 `geometry/` and optional `exports/`.
 
+- Removing a geometry also moves its files to the Trash
+  (`GeometryFileCleanup`, called by `WorkbenchModel.removeGeometryReference`
+  after the project is saved): work mesh, `.faces.json`, STEP master, voxel
+  solid and G-code copy. Files outside `geometry/` and files that another
+  geometry or an imported CAD body (`CADFeature.sourcePath`) still uses stay,
+  so a STEP master goes with its last work mesh. Solver cases and analysis
+  records are kept for provenance.
 - The manifest has a schema version (currently 4) and preserves configurations
   from modules that this version does not understand.
 - STEP import is a background job (`WorkbenchModel+STEPImport`,

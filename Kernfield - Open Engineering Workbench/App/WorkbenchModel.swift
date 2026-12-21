@@ -215,6 +215,10 @@ final class WorkbenchModel {
     var isRocketJetRunning = false
     /// Latest windowed change of the axis Mach profile during a jet run (fraction).
     var rocketJetLiveChange: Double? = nil
+    /// Moves a removed geometry file away; tests replace it to stay out of the Trash.
+    @ObservationIgnored var disposeGeometryFile: (URL) throws -> Void = {
+        try FileManager.default.trashItem(at: $0, resultingItemURL: nil)
+    }
     @ObservationIgnored private var rocketJetTask: Task<Void, Never>?
     @ObservationIgnored private var rocketJetCancel = RocketJetCancelFlag()
 
@@ -569,6 +573,7 @@ final class WorkbenchModel {
             voxelRelativePath: imported.voxelRelativePath
         )
         reference.stepAssemblySelection = imported.stepAssemblySelection
+        reference.toolpathRelativePath = imported.toolpathRelativePath
 
         var updated = project
         // Keep prior geometries; only replace an entry that maps to the same path/name.
@@ -1330,7 +1335,8 @@ final class WorkbenchModel {
         }
     }
 
-    /// Remove a geometry reference from the project (does not delete the file on disk).
+    /// Removes a geometry from the project and moves its files in `geometry/`
+    /// to the Trash, unless another geometry or a CAD body still uses them.
     func removeGeometryReference(_ reference: GeometryReference) {
         do {
             try ensureProjectCanChange()
@@ -1353,8 +1359,35 @@ final class WorkbenchModel {
                 activateGeometryReference(next)
             }
             try saveProject()
-            statusMessage = L("Removed \(reference.displayName) from project list.")
+            // Files go last: a failed save must not leave a project that
+            // points at missing geometry.
+            statusMessage = removeGeometryFiles(of: reference)
         } catch { statusMessage = error.localizedDescription }
+    }
+
+    /// Returns the status message for the finished removal.
+    private func removeGeometryFiles(of reference: GeometryReference) -> String {
+        guard let projectBundleURL else { return L("Removed \(reference.displayName) from the project.") }
+        let files = GeometryFileCleanup.removableFiles(
+            of: reference,
+            remaining: project.geometryReferences,
+            cadSourcePaths: cadDocument.features.compactMap(\.sourcePath),
+            bundleURL: projectBundleURL
+        )
+        var failed: [String] = []
+        var trashed = 0
+        for url in files {
+            do {
+                try disposeGeometryFile(url)
+                trashed += 1
+            } catch { failed.append(url.lastPathComponent) }
+        }
+        if !failed.isEmpty {
+            return L("Removed \(reference.displayName), but these files could not be moved to the Trash: \(failed.joined(separator: ", "))")
+        }
+        return trashed == 0
+            ? L("Removed \(reference.displayName) from the project.")
+            : L("Removed \(reference.displayName); its files are in the Trash.")
     }
 
     func separateGeometryObjects(_ reference: GeometryReference) {

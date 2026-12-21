@@ -64,6 +64,8 @@ in a small panel:
   clearance envelopes, a driver manikin's view cone, welding jigs) start out
   hidden, click parts to leave them out, mirror one-sided parts across a
   plane, and only then generate the work mesh.
+- Removing a part moves its files in the project's `geometry/` folder to the
+  Trash as well, unless another part still uses them.
 - STEP files stay in the project as the exact master; Kernfield derives an STL
   work mesh with Gmsh. The import runs in the background: a sheet shows the
   phase (reading the assembly, meshing edges/surfaces, loading), parts read,

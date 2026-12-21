@@ -27,6 +27,7 @@ final class AnalysisProvenanceTests: XCTestCase {
 
     private func model() throws -> WorkbenchModel {
         let model = makeModel()
+        model.disposeGeometryFile = { try FileManager.default.removeItem(at: $0) }
         try model.createProject(named: "Provenance", in: root)
         return model
     }

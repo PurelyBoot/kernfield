@@ -78,8 +78,14 @@ final class GeometryImportSyncTests: XCTestCase {
         XCTAssertEqual(model.project.geometryReferences.count, 2, model.statusMessage)
         XCTAssertNotNil(model.project.activeGeometryID)
         let first = try XCTUnwrap(model.project.geometryReferences.first)
+        model.disposeGeometryFile = { try FileManager.default.removeItem(at: $0) }
+        let removedFile = bundle.appendingPathComponent(first.relativePath)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: removedFile.path))
         model.removeGeometryReference(first)
         XCTAssertEqual(model.project.geometryReferences.count, 1, model.statusMessage)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: removedFile.path))
+        let other = try XCTUnwrap(model.project.geometryReferences.first)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: bundle.appendingPathComponent(other.relativePath).path))
     }
 
     func testSeparatingImportedSTLCreatesIndependentRemovableReferences() throws {

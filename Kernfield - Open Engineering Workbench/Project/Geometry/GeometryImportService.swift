@@ -52,6 +52,8 @@ struct ImportedGeometry: Sendable {
     var voxelSolid: VoxelSolid? = nil
     /// Relative path of `.voxels.json` sidecar inside the project bundle.
     var voxelRelativePath: String? = nil
+    /// Copy of the G-code / BGCode the part was reconstructed from.
+    var toolpathRelativePath: String? = nil
     /// Exact CAD source retained in the project; nil for STL/toolpath imports.
     var masterRelativePath: String? = nil
     /// Parts left out / mirrored when the work mesh was built from the STEP.
@@ -557,7 +559,7 @@ struct GeometryImportService {
             stem: sidecarStem,
             ext: ext
         )
-        try? fileManager.copyItem(at: sourceURL, to: sidecar)
+        let keepsToolpath = (try? fileManager.copyItem(at: sourceURL, to: sidecar)) != nil
 
         let relative: String
         let voxelRelative: String?
@@ -592,7 +594,8 @@ struct GeometryImportService {
             triangleCount: reconstructed.mesh.triangleCount,
             detailSummary: summary,
             voxelSolid: reconstructed.solid,
-            voxelRelativePath: voxelRelative
+            voxelRelativePath: voxelRelative,
+            toolpathRelativePath: keepsToolpath ? relativePath(of: sidecar, bundleURL: bundleURL) : nil
         )
     }
 

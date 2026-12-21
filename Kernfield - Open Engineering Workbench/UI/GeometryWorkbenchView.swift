@@ -159,7 +159,7 @@ struct GeometryWorkbenchView: View {
                                         Button("Activate", systemImage: "checkmark.circle") {
                                             model.activateGeometryReference(reference)
                                         }
-                                        Button("Remove from list", role: .destructive) {
+                                        Button("Remove and move files to Trash", role: .destructive) {
                                             model.removeGeometryReference(reference)
                                         }
                                         if reference.formatHint == "step" || reference.formatHint == "stl" {
@@ -181,6 +181,7 @@ struct GeometryWorkbenchView: View {
                                 Button("Remove selected object", role: .destructive) {
                                     model.removeGeometryReference(active)
                                 }
+                                .help("Also moves its files in the project's geometry folder to the Trash, unless another part still uses them")
                                 .disabled(model.isGeometrySplitBusy)
                                 if model.isGeometrySplitBusy { ProgressView().controlSize(.small) }
                             }

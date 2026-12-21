@@ -121,6 +121,8 @@ struct GeometryReference: Codable, Equatable, Identifiable, Sendable {
     var masterRelativePath: String?
     /// Optional voxel solid sidecar (relative to bundle), e.g. from bgcode reconstruction.
     var voxelRelativePath: String?
+    /// Copy of the G-code / BGCode the part was reconstructed from.
+    var toolpathRelativePath: String?
     /// Geometry-specific draft settings; project-wide modules stay on the document.
     var moduleConfigurations: [String: ProjectModuleConfiguration]?
     /// STEP assembly parts left out or mirrored for the work mesh; a

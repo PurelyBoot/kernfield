@@ -40587,16 +40587,6 @@
         }
       }
     },
-    "Remove from list" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aus Liste entfernen"
-          }
-        }
-      }
-    },
     "Remove from the study" : {
       "localizations" : {
         "de" : {
@@ -40747,12 +40737,52 @@
         }
       }
     },
-    "Removed %@ from project list." : {
+    "Removed %@ from the project." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ aus der Projektliste entfernt."
+            "value" : "%@ aus dem Projekt entfernt."
+          }
+        }
+      }
+    },
+    "Removed %@; its files are in the Trash." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ entfernt; die Dateien liegen im Papierkorb."
+          }
+        }
+      }
+    },
+    "Removed %@, but these files could not be moved to the Trash: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ entfernt, aber diese Dateien ließen sich nicht in den Papierkorb legen: %2$@"
+          }
+        }
+      }
+    },
+    "Remove and move files to Trash" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entfernen und Dateien in den Papierkorb legen"
+          }
+        }
+      }
+    },
+    "Also moves its files in the project's geometry folder to the Trash, unless another part still uses them" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Legt auch die zugehörigen Dateien im Geometrie-Ordner des Projekts in den Papierkorb, sofern kein anderes Teil sie noch verwendet"
           }
         }
       }
