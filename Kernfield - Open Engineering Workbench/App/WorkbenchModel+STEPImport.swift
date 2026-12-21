@@ -89,6 +89,14 @@ extension WorkbenchModel {
                 try? FileManager.default.removeItem(at: pending.masterURL)
                 return
             }
+            var pending = pending
+            if let structure = pending.assembly, structure.isAssembly, pending.selection.isEmpty {
+                // Construction helpers found by name start out hidden, so the
+                // first view shows the vehicle, not its envelopes and jigs.
+                for node in STEPAssemblySelection.suggestedHelperNodes(in: structure) {
+                    pending.selection.setIncluded(false, path: node.path, in: structure)
+                }
+            }
             pendingSTEPImport = pending
             isPresentingSTEPImportSheet = true
             statusMessage = pending.assembly?.isAssembly == true
@@ -120,7 +128,10 @@ extension WorkbenchModel {
         if stepImportJob != nil { cancelSTEPImportJob() }
         if let pending = pendingSTEPImport {
             try? FileManager.default.removeItem(at: pending.previewSTLURL)
-            // Keep the STEP master on disk — user may re-import; leave file in geometry/.
+            // The master is a fresh copy made by this import (never an
+            // existing project file), so a cancelled import takes it away
+            // again instead of leaving a 400 MB duplicate in geometry/.
+            try? FileManager.default.removeItem(at: pending.masterURL)
         }
         pendingSTEPImport = nil
         isPresentingSTEPImportSheet = false

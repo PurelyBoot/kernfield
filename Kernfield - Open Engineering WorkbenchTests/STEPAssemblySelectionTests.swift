@@ -98,45 +98,61 @@ final class STEPAssemblySelectionTests: XCTestCase {
         XCTAssertTrue(plain.contains("testreadstep {/tmp/car.stp} s"), "without a selection the fast reader stays")
     }
 
-    func testVisiblePreviewMirrorsWithOutwardNormals() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        // Two parts, one triangle each; part 0 at y = 10…12.
-        var data = Data(count: 80)
-        var count = UInt32(2).littleEndian
-        data.append(Data(bytes: &count, count: 4))
+    func testDisplayMeshSmoothsCurvedFacesButKeepsCreases() {
+        // Unit cube: 12 triangles, 8 corners with three 90° creases each.
+        let c: [SIMD3<Float>] = [[0,0,0],[1,0,0],[1,1,0],[0,1,0],[0,0,1],[1,0,1],[1,1,1],[0,1,1]]
+        let faces = [[0,2,1],[0,3,2],[4,5,6],[4,6,7],[0,1,5],[0,5,4],[3,7,6],[3,6,2],[0,4,7],[0,7,3],[1,2,6],[1,6,5]]
+        let cube = STEPPartDisplayMesh.build(corners: faces.flatMap { $0.map { c[$0] } })
+        XCTAssertEqual(cube.triangleCount, 12)
+        XCTAssertEqual(cube.positions.count, 24, "every cube corner splits into three sharp normals")
+        for n in cube.normals { XCTAssertEqual(simd_length(n), 1, accuracy: 1e-5) }
+        XCTAssertEqual(cube.boundsMax, SIMD3<Float>(1, 1, 1))
+
+        // Shallow fan of a cylinder (10° steps): one smooth normal per node.
+        var corners: [SIMD3<Float>] = []
+        for k in 0..<6 {
+            let a0 = Float(k) * 10 * .pi / 180, a1 = Float(k + 1) * 10 * .pi / 180
+            let p0 = SIMD3<Float>(cos(a0), sin(a0), 0), p1 = SIMD3<Float>(cos(a1), sin(a1), 0)
+            let q0 = p0 + [0, 0, 1], q1 = p1 + [0, 0, 1]
+            corners += [p0, p1, q1, p0, q1, q0]
+        }
+        let fan = STEPPartDisplayMesh.build(corners: corners)
+        XCTAssertEqual(fan.positions.count, 14, "7 × 2 nodes, no split below the crease angle")
+        // The middle node's normal points radially (averaged), not along a facet.
+        let middle = fan.positions.indices.first { simd_distance(fan.positions[$0], SIMD3<Float>(cos(.pi / 6), sin(.pi / 6), 0)) < 1e-5 }!
+        XCTAssertEqual(simd_dot(fan.normals[middle], SIMD3<Float>(cos(.pi / 6), sin(.pi / 6), 0)), 1, accuracy: 1e-3)
+    }
+
+    func testDisplayMeshReadsBinarySTLTrianglesOfOnePart() {
+        var data = Data()
         func triangle(_ v: [Float]) {
             for value in [0, 0, 1] + v { var bits = Float(value).bitPattern.littleEndian; data.append(Data(bytes: &bits, count: 4)) }
             data.append(Data(count: 2))
         }
-        triangle([0, 10, 0, 1, 10, 0, 0, 12, 0])
+        triangle([0, 0, 0, 1, 0, 0, 0, 1, 0])
         triangle([5, 0, 0, 6, 0, 0, 5, 1, 0])
-        let stl = directory.appendingPathComponent("preview.stl")
-        try data.write(to: stl)
-        let tree = STEPAssemblyStructure.parse(listing: "A\t1\tX\nP\t1.1\tA\t1\nP\t1.2\tB\t2", triangleCounts: [1, 1], previewSTLURL: stl)
-        var selection = STEPAssemblySelection()
-        selection.setIncluded(false, path: "1.2", in: tree)
-        selection.setMirrored(true, path: "1.1", in: tree)
-        selection.mirrorPlane = STEPMirrorPlane(axis: .y, offset: 0)
-        let visible = directory.appendingPathComponent("visible.stl")
-        let owners = try STEPAssemblyPreviewMesh(structure: tree)
-            .writeVisible(to: visible, states: selection.partStates(in: tree), plane: selection.mirrorPlane)
-        XCTAssertEqual(owners, [0, 0])
-        let mesh = try STLAnalyzer().parseSTL(at: visible.path)
-        XCTAssertEqual(mesh.triangleCount, 2)
-        XCTAssertEqual(mesh.boundingBox.minY, -12, accuracy: 1e-5)
-        XCTAssertEqual(mesh.boundingBox.maxY, 12, accuracy: 1e-5)
-        // Original winding has +z normal; mirrored copy must keep +z too.
-        func normalZ(_ t: Int) -> Float {
-            let p = (0..<3).map { c -> SIMD3<Float> in
-                let v = Int(mesh.indices[t * 3 + c]) * 3
-                return SIMD3(mesh.vertices[v], mesh.vertices[v + 1], mesh.vertices[v + 2])
-            }
-            return simd_cross(p[1] - p[0], p[2] - p[0]).z
-        }
-        XCTAssertGreaterThan(normalZ(0), 0)
-        XCTAssertGreaterThan(normalZ(1), 0)
+        triangle([6, 0, 0, 6, 1, 0, 5, 1, 0])
+        let part = STEPPartDisplayMesh.build(stlTriangles: data, range: 1..<3)
+        XCTAssertEqual(part.triangleCount, 2)
+        XCTAssertEqual(part.positions.count, 4)
+        XCTAssertEqual(part.boundsMin, SIMD3<Float>(5, 0, 0))
+    }
+
+    func testHelperSuggestionsCatchJigsDummyWheelsAndSkeletons() {
+        let listing = """
+        A\t1\tCAR
+        A\t1.1\tCAR-FR-CHASSIS
+        A\t1.1.1\tCAR_FR_WELDING_JIG
+        P\t1.1.1.1\tCAR_FR_WJ_BODENPLATTE\t1
+        P\t1.1.2\tCAR-FR-06-SUSPENSION-SKEL\t2
+        P\t1.1.3\tCAR-HV-01_CASE_DUMMY\t3
+        A\t1.2\tCAR-VD-FAHRWERKSPUNKTE
+        P\t1.2.1\tCAR-VD-DUMMYWHEELS\t4
+        P\t1.3\tCAR-FR-05_IA\t5
+        """
+        let tree = STEPAssemblyStructure.parse(listing: listing, triangleCounts: [1, 1, 1, 1, 1], previewSTLURL: URL(fileURLWithPath: "/dev/null"))
+        let paths = STEPAssemblySelection.suggestedHelperNodes(in: tree).map(\.path)
+        XCTAssertEqual(paths, ["1.1.1", "1.1.2", "1.2.1"], "jig, skeleton and dummy wheels; the HV case stand-in and the attenuator stay")
     }
 
     // MARK: - OpenCASCADE round trip

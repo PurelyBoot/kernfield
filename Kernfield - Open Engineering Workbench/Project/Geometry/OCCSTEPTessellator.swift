@@ -153,28 +153,26 @@ enum OCCSTEPTessellator {
     set kf_stack [lreverse $kf_stack]
     """
 
-    /// Structure script: reads the assembly tree, meshes it coarsely (1/250
-    /// of the diagonal, 30°) and writes one binary STL per part plus the
-    /// listing `structure.tsv` (`A path name` / `P path name index`).
+    /// Structure script: reads the assembly tree, writes the listing
+    /// `structure.tsv` (`A path name` / `P path name index`) and one binary
+    /// STL per part. Each part is meshed for its own size (a 1/300 of its
+    /// diagonal, 20°, never finer than 1/4000 of the assembly), so a thin
+    /// wing keeps its profile next to the chassis. The assembly size comes
+    /// from the finite part boxes only: a construction plane or axis in the
+    /// file reports ±1e100 and would otherwise make every part a coarse blob.
     static func structureScriptContents(stepPath: String, outputDirectory: String) -> String {
         """
         pload MODELING DATAEXCHANGE OCAF XDE
         puts "KERNFIELD_PHASE read"
         ReadStep D {\(stepPath)}
-        puts "KERNFIELD_PHASE mesh"
-        XGetOneShape kf_all D
-        set kf_bb [bounding kf_all]
-        set kf_dx [expr {[lindex $kf_bb 3] - [lindex $kf_bb 0]}]
-        set kf_dy [expr {[lindex $kf_bb 4] - [lindex $kf_bb 1]}]
-        set kf_dz [expr {[lindex $kf_bb 5] - [lindex $kf_bb 2]}]
-        set kf_diag [expr {sqrt($kf_dx*$kf_dx + $kf_dy*$kf_dy + $kf_dz*$kf_dz)}]
-        if {$kf_diag <= 0} { set kf_diag 1 }
-        incmesh kf_all [expr {$kf_diag / 250.0}] -a 30 -parallel
-        puts "KERNFIELD_PHASE write"
+        puts "KERNFIELD_PHASE structure"
         set kf_out [open [file join {\(outputDirectory)} structure.tsv] w]
         fconfigure $kf_out -encoding utf-8
         \(rootsScript)
         set kf_part 0
+        set kf_leaves {}
+        set kf_lo {1e300 1e300 1e300}
+        set kf_hi {-1e300 -1e300 -1e300}
         while {[llength $kf_stack] > 0} {
           lassign [lindex $kf_stack end] L shp path nm mir
           set kf_stack [lrange $kf_stack 0 end-1]
@@ -196,11 +194,41 @@ enum OCCSTEPTessellator {
           } else {
             incr kf_part
             puts $kf_out "P\t$path\t$nm\t$kf_part"
-            catch {writestl $shp [file join {\(outputDirectory)} p$kf_part.stl] 1}
-            catch {unset $shp}
+            set pd -1
+            catch {
+              set pb [bounding $shp]
+              set finite 1
+              foreach v $pb { if {abs($v) > 1e9} { set finite 0 } }
+              if {$finite} {
+                set pd [expr {sqrt(pow([lindex $pb 3]-[lindex $pb 0],2)+pow([lindex $pb 4]-[lindex $pb 1],2)+pow([lindex $pb 5]-[lindex $pb 2],2))}]
+                foreach k {0 1 2} {
+                  lset kf_lo $k [expr {min([lindex $kf_lo $k], [lindex $pb $k])}]
+                  lset kf_hi $k [expr {max([lindex $kf_hi $k], [lindex $pb [expr {$k + 3}]])}]
+                }
+              }
+            }
+            lappend kf_leaves [list $shp $kf_part $pd]
           }
         }
         close $kf_out
+        set kf_size 0
+        if {[lindex $kf_hi 0] >= [lindex $kf_lo 0]} {
+          set kf_size [expr {sqrt(pow([lindex $kf_hi 0]-[lindex $kf_lo 0],2)+pow([lindex $kf_hi 1]-[lindex $kf_lo 1],2)+pow([lindex $kf_hi 2]-[lindex $kf_lo 2],2))}]
+        }
+        if {$kf_size <= 0} { set kf_size 1000 }
+        puts "KERNFIELD_SIZE $kf_size"
+        puts "KERNFIELD_PHASE mesh"
+        foreach leaf $kf_leaves {
+          lassign $leaf shp idx pd
+          if {$pd > 0} {
+            set def [expr {max($pd / 300.0, $kf_size / 4000.0)}]
+          } else {
+            set def [expr {$kf_size / 1000.0}]
+          }
+          catch {incmesh $shp $def -a 20}
+          catch {writestl $shp [file join {\(outputDirectory)} p$idx.stl] 1}
+          catch {unset $shp}
+        }
         puts "KERNFIELD_PHASE done"
         exit
 

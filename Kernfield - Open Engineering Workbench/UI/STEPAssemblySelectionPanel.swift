@@ -9,131 +9,54 @@
 
 import SwiftUI
 
-/// Keeps the visible preview STL in step with the selection: included parts
-/// and mirrored copies, rewritten in the background after every change.
-@MainActor
-@Observable
-final class STEPAssemblyPreviewController {
-    private(set) var visibleSTLPath = ""
-    private(set) var owners: [Int32] = []
-    private(set) var isUpdating = false
-    private var mesh: STEPAssemblyPreviewMesh?
-    private var highlightCache: (path: String, generation: Int, triangles: [Int])?
-    private var generation = 0
-    private var lastKey: STEPAssemblySelection?
-    private var files: [URL] = []
-
-    func update(structure: STEPAssemblyStructure, selection: STEPAssemblySelection) {
-        guard lastKey != selection else { return }
-        lastKey = selection
-        generation += 1
-        let current = generation
-        isUpdating = true
-        let states = selection.partStates(in: structure)
-        let plane = selection.mirrorPlane
-        let loaded = mesh
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("kernfield-step-visible-\(UUID().uuidString).stl")
-        Task.detached(priority: .userInitiated) {
-            let result: (STEPAssemblyPreviewMesh, [Int32])? = {
-                guard let source = loaded ?? (try? STEPAssemblyPreviewMesh(structure: structure)) else { return nil }
-                guard let owners = try? source.writeVisible(to: url, states: states, plane: plane) else { return nil }
-                return (source, owners)
-            }()
-            await MainActor.run {
-                guard self.generation == current else {
-                    try? FileManager.default.removeItem(at: url)
-                    return
-                }
-                self.isUpdating = false
-                guard let result else { return }
-                self.mesh = result.0
-                self.owners = result.1
-                self.files.forEach { try? FileManager.default.removeItem(at: $0) }
-                self.files = [url]
-                self.visibleSTLPath = url.path
-            }
-        }
-    }
-
-    /// Triangles of the visible mesh that belong to `node` (capped: a
-    /// highlight of the whole vehicle tells nothing and costs memory).
-    func triangles(of node: STEPAssemblyNode?, limit: Int = 600_000) -> [Int] {
-        guard let node, !node.partRange.isEmpty else { return [] }
-        if let cache = highlightCache, cache.path == node.path, cache.generation == generation {
-            return cache.triangles
-        }
-        let range = node.partRange
-        var result: [Int] = []
-        for (index, owner) in owners.enumerated() where range.contains(Int(owner)) {
-            result.append(index)
-            if result.count >= limit {
-                result = []
-                break
-            }
-        }
-        highlightCache = (node.path, generation, result)
-        return result
-    }
-
-    func part(ofVisibleTriangle triangle: Int) -> Int? {
-        triangle >= 0 && triangle < owners.count ? Int(owners[triangle]) : nil
-    }
-
-    func cleanUp() {
-        files.forEach { try? FileManager.default.removeItem(at: $0) }
-        files = []
-    }
-}
-
-/// 3D preview of the included parts; a click selects (or leaves out) a part.
+/// The STEP in 3D: every part as its own node, hidden when left out,
+/// mirrored copies included; a click selects (or leaves out) a part.
 struct STEPAssemblyPreviewPane: View {
     @Environment(WorkbenchModel.self) private var model
     let structure: STEPAssemblyStructure
     @Binding var selectedPath: String?
     @Binding var leaveOutOnClick: Bool
-    @State private var controller = STEPAssemblyPreviewController()
+    @State private var fitRequest = 0
 
     private var selection: STEPAssemblySelection { model.pendingSTEPImport?.selection ?? STEPAssemblySelection() }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Preview of the included parts")
+                Text("STEP model")
                     .font(.headline)
                 Spacer()
-                if controller.isUpdating { ProgressView().controlSize(.small) }
+                Button("Fit view", systemImage: "arrow.up.left.and.arrow.down.right") { fitRequest += 1 }
+                    .controlSize(.small)
+                    .help("Fit the camera to the parts that are shown")
             }
-            Group {
-                if controller.visibleSTLPath.isEmpty {
-                    ProgressView()
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    GeometryPreviewView(
-                        stlPath: controller.visibleSTLPath,
-                        facePickEnabled: true,
-                        highlightedTriangleIndices: controller.triangles(of: selectedPath.flatMap(structure.node(at:))),
-                        onTrianglePicked: { triangle in picked(triangle) }
-                    )
-                }
-            }
+            STEPAssemblySceneView(
+                structure: structure,
+                selection: selection,
+                selectedPath: selectedPath,
+                fitRequest: fitRequest,
+                onPickPart: { part in picked(part) }
+            )
             .frame(minWidth: 380, minHeight: 360)
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(Color.secondary.opacity(0.25), lineWidth: 1)
+            )
+            .accessibilityLabel(Text("3D view of the STEP parts"))
             Picker("Click in the view", selection: $leaveOutOnClick) {
                 Text("Selects the part").tag(false)
                 Text("Leaves the part out").tag(true)
             }
             .pickerStyle(.segmented)
-            Text("The preview is coarse and in the file's own units. Mirrored copies are shown already.")
+            Text("Each part is shown on its own and coloured by main assembly; leaving one out hides it at once. The work mesh is generated only afterwards. Drag to rotate, click to pick.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
-        .onAppear { controller.update(structure: structure, selection: selection) }
-        .onChange(of: selection) { _, newValue in controller.update(structure: structure, selection: newValue) }
-        .onDisappear { controller.cleanUp() }
     }
 
-    private func picked(_ triangle: Int) {
-        guard let part = controller.part(ofVisibleTriangle: triangle), part < structure.parts.count else { return }
+    private func picked(_ part: Int) {
+        guard part < structure.parts.count else { return }
         let path = structure.parts[part].path
         if leaveOutOnClick {
             model.pendingSTEPImport?.selection.setIncluded(false, path: path, in: structure)
@@ -162,6 +85,10 @@ struct STEPAssemblyTreePanel: View {
         STEPAssemblySelection.suggestedHelperNodes(in: structure).filter { !selection.isExcluded($0.path) }
     }
 
+    private var hiddenHelpers: [STEPAssemblyNode] {
+        STEPAssemblySelection.suggestedHelperNodes(in: structure).filter { selection.isExcluded($0.path) }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Assembly")
@@ -188,6 +115,20 @@ struct STEPAssemblyTreePanel: View {
 
             if let node = selectedPath.flatMap(structure.node(at:)) {
                 selectedNodeActions(node)
+            }
+
+            if !hiddenHelpers.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(String(format: L("%d helper bodies left out by name (jigs, envelopes, rule templates)."), hiddenHelpers.count))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Button("Show them again", systemImage: "eye") {
+                        for node in hiddenHelpers {
+                            model.pendingSTEPImport?.selection.setIncluded(true, path: node.path, in: structure)
+                        }
+                    }
+                    .controlSize(.small)
+                }
             }
 
             if !helperSuggestions.isEmpty {

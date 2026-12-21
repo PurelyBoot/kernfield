@@ -1,6 +1,96 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%d helper bodies left out by name (jigs, envelopes, rule templates)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d Hilfskörper anhand des Namens weggelassen (Vorrichtungen, Hüllen, Regelwerks-Templates)."
+          }
+        }
+      }
+    },
+    "3D view of the STEP parts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3D-Ansicht der STEP-Teile"
+          }
+        }
+      }
+    },
+    "Each part is shown on its own and coloured by main assembly; leaving one out hides it at once. The work mesh is generated only afterwards. Drag to rotate, click to pick." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jedes Teil wird einzeln gezeigt und nach Hauptbaugruppe eingefärbt; Weglassen blendet es sofort aus. Das Arbeitsnetz entsteht erst danach. Ziehen dreht, Klicken wählt."
+          }
+        }
+      }
+    },
+    "Fit the camera to the parts that are shown" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kamera auf die angezeigten Teile einpassen"
+          }
+        }
+      }
+    },
+    "Fit view" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einpassen"
+          }
+        }
+      }
+    },
+    "No part could be displayed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Teil konnte angezeigt werden."
+          }
+        }
+      }
+    },
+    "STEP model" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "STEP-Modell"
+          }
+        }
+      }
+    },
+    "STEP parts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "STEP-Teile"
+          }
+        }
+      }
+    },
+    "Show them again" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wieder einblenden"
+          }
+        }
+      }
+    },
     "%d assembly nodes left out" : {
       "localizations" : {
         "de" : {

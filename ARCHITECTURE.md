@@ -141,19 +141,30 @@ A project is a directory `Name.kernfield` containing `project.json`,
 - STEP part selection before tessellation (`STEPAssemblyStructure.swift`,
   `UI/STEPAssemblySelectionPanel.swift`): when `DRAWEXE` exists, the import
   preview is a structure pass (`OCCSTEPTessellator.readStructure`): XDE
-  `ReadStep`, one coarse `incmesh` (1/250 of the diagonal, 30°), then a
-  depth-first walk over the label tree (`XLabelInfo` Assembly/Component,
-  `Children`, `XGetReferredShape`) in step with `explode` of the located
-  shapes, writing `structure.tsv` (`A|P path name`) and one STL per part;
-  Swift merges them into the preview STL in tree order. Paths such as
+  `ReadStep`, then a depth-first walk over the label tree (`XLabelInfo`
+  Assembly/Component, `Children`, `XGetReferredShape`) in step with
+  `explode` of the located shapes, writing `structure.tsv` (`A|P path name`).
+  A second pass meshes every part for its own size (1/300 of its diagonal,
+  20°, never finer than 1/4000 of the assembly) and writes one STL per part;
+  the assembly size comes only from finite part boxes, because a
+  construction plane or axis in the file makes `bounding` report ±1e100
+  (in 1.10.8 that turned every part into a minimal-triangulation blob).
+  Swift merges the parts into the preview STL in tree order. Paths such as
   `1.3.2` identify instances and are stable between OpenCASCADE reads. The
-  sheet shows the tree (check box = include, search, "Parent"), a 3D view of
-  only the included parts plus mirrored copies (`STEPAssemblyPreviewMesh`
-  rewrites a visible STL; a click maps the triangle back to its part, or
-  leaves it out), a mirror plane (YZ/XZ/XY at a position in mm after scale)
-  and a name-based suggestion of helper bodies (`helperBodyNamePatterns`:
-  envelopes, clearances, rule templates, `BAURAUM`, a manikin's
-  `PERIPHERAL` vision field and `REACH_ENV`). `STEPAssemblySelection`
+  sheet shows the tree (check box = include, search, "Parent") and the STEP
+  itself in `UI/STEPAssemblySceneView.swift`: one SceneKit node per part
+  (`STEPPartDisplayMesh` welds the part's triangles and gives smooth
+  normals with a 35° crease), coloured by main sub-assembly, built once in
+  the background (≈0.2 s for 7 M triangles in a release build). Leaving a
+  part out only hides its node; a mirrored part is a second node with the
+  same geometry and a mirror transform; a click hit-tests the node. No STL
+  is rewritten and nothing is decimated. Also: a mirror plane (YZ/XZ/XY at
+  a position in mm after scale) and a name-based suggestion of helper
+  bodies (`helperBodyNamePatterns`, applied when the sheet opens and
+  undoable: envelopes, clearances, rule templates, `BAURAUM`, a manikin's
+  `PERIPHERAL` vision field and `REACH_ENV`, welding jigs, dummy wheels,
+  suspension skeletons). Cancelling the sheet removes the master copy the
+  import made. `STEPAssemblySelection`
   (excluded / mirrored paths, plane in file units) goes into the work-mesh
   run: OCC path → `selectionReadingScript` walks the tree again, opens only
   ancestors of changed nodes, skips excluded ones, adds `tcopy` + `tmirror`

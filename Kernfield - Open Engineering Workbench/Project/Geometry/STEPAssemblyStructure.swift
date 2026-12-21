@@ -260,7 +260,11 @@ struct STEPAssemblySelection: Codable, Equatable, Sendable {
         "ENVELOPE", "REACH_ENV", "CLEARANCE", "CLERANCE", "TEMPLATE", "_TEMP", "PERCY", "95TH",
         "BAURAUM", "FREIRAUM", "SKELET", "_RULES",
         "PERIPHERAL", "LINE_OF_SIGHT", "SICHTKEGEL", "SICHTFELD", "SICHTLINIE",
-        "FIELD_OF_VIEW", "VIEW_CONE", "KEEPOUT", "KEEP_OUT"
+        "FIELD_OF_VIEW", "VIEW_CONE", "KEEPOUT", "KEEP_OUT",
+        // Manufacturing fixtures and stand-ins that sit in the vehicle
+        // assembly (welding jig, dummy wheels, suspension skeleton).
+        "WELDING_JIG", "_JIG", "VORRICHTUNG", "FIXTURE",
+        "DUMMYWHEEL", "DUMMY_WHEEL", "DUMMYRAD", "DUMMYFAHRWERK", "-SKEL", "_SKEL"
     ]
 
     /// Topmost nodes whose name looks like a construction helper.
@@ -276,81 +280,5 @@ struct STEPAssemblySelection: Codable, Equatable, Sendable {
         }
         structure.roots.forEach(visit)
         return result
-    }
-}
-
-// MARK: - Coarse per-part preview mesh
-
-/// Raw binary STL triangles (50 bytes each) of the structure preview, used to
-/// show only the included parts plus their mirrored copies.
-struct STEPAssemblyPreviewMesh: Sendable {
-    let triangles: Data
-    let offsets: [Int]
-
-    init(structure: STEPAssemblyStructure) throws {
-        let data = try Data(contentsOf: structure.previewSTLURL, options: .mappedIfSafe)
-        guard data.count >= 84 else { throw STLAnalyzerError.unreadable }
-        triangles = data.subdata(in: 84..<data.count)
-        offsets = structure.partTriangleOffsets
-    }
-
-    /// Writes the visible mesh: included parts, then the mirrored copies.
-    /// Returns, per written triangle, the part it belongs to.
-    func writeVisible(
-        to url: URL,
-        states: [(included: Bool, mirrored: Bool)],
-        plane: STEPMirrorPlane
-    ) throws -> [Int32] {
-        var owners: [Int32] = []
-        var body = Data()
-        let stride = 50
-        let available = triangles.count / stride
-        for pass in 0..<2 {
-            for (part, state) in states.enumerated() where pass == 0 ? state.included : state.mirrored {
-                guard part + 1 < offsets.count else { continue }
-                let range = offsets[part]..<min(offsets[part + 1], available)
-                guard !range.isEmpty else { continue }
-                if pass == 0 {
-                    body.append(triangles.subdata(in: (range.lowerBound * stride)..<(range.upperBound * stride)))
-                } else {
-                    body.append(mirroredTriangles(range, plane: plane))
-                }
-                owners.append(contentsOf: repeatElement(Int32(part), count: range.count))
-            }
-        }
-        var header = Data(count: 80)
-        header.replaceSubrange(0..<9, with: Data("kernfield".utf8))
-        var count = UInt32(owners.count).littleEndian
-        header.append(Data(bytes: &count, count: 4))
-        try (header + body).write(to: url, options: .atomic)
-        return owners
-    }
-
-    private func mirroredTriangles(_ range: Range<Int>, plane: STEPMirrorPlane) -> Data {
-        var out = Data(count: range.count * 50)
-        let axis = plane.axis.index
-        let twice = Float(2 * plane.offset)
-        triangles.withUnsafeBytes { source in
-            out.withUnsafeMutableBytes { target in
-                for (k, triangle) in range.enumerated() {
-                    let s = triangle * 50
-                    let t = k * 50
-                    var floats = [Float](repeating: 0, count: 12)
-                    for f in 0..<12 {
-                        floats[f] = Float(bitPattern: UInt32(littleEndian: source.loadUnaligned(fromByteOffset: s + f * 4, as: UInt32.self)))
-                    }
-                    // Normal flips its axis component; vertices mirror; the
-                    // winding is reversed (swap vertex 2 and 3) to keep
-                    // outward normals.
-                    floats[axis] = -floats[axis]
-                    for v in 1...3 { floats[v * 3 + axis] = twice - floats[v * 3 + axis] }
-                    let order = [0, 1, 2, 3, 4, 5, 9, 10, 11, 6, 7, 8]
-                    for f in 0..<12 {
-                        target.storeBytes(of: floats[order[f]].bitPattern.littleEndian, toByteOffset: t + f * 4, as: UInt32.self)
-                    }
-                }
-            }
-        }
-        return out
     }
 }
