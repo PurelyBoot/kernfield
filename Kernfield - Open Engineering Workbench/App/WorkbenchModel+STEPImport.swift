@@ -256,6 +256,33 @@ extension WorkbenchModel {
         }
     }
 
+    /// Projects imported before the display surface was kept: tessellate the
+    /// STEP master once more in the background, only for the 3D views.
+    /// Large assemblies would need minutes and gigabytes; they keep the work
+    /// mesh until they are imported again.
+    func prepareSTEPDisplaySurface() {
+        Task { @MainActor [weak self] in
+            guard let self, let bundle = self.projectBundleURL, !self.importedGeometryPath.isEmpty,
+                  let reference = self.project.geometryReferences.first(where: { self.isActiveGeometryReference($0) }),
+                  let master = reference.masterRelativePath, OCCSTEPTessellator.drawExecutable() != nil else { return }
+            let work = URL(fileURLWithPath: self.importedGeometryPath)
+            let output = STEPDisplaySurface.url(forSTL: work)
+            let masterURL = master.hasPrefix("/") ? URL(fileURLWithPath: master) : bundle.appendingPathComponent(master)
+            let bytes = STEPImportLimits.fileSize(masterURL)
+            guard bytes > 0, bytes < STEPImportLimits.largeAssemblyBytes,
+                  !FileManager.default.fileExists(atPath: output.path), self.stepDisplayJobs.insert(work.path).inserted else { return }
+            let selection = reference.stepAssemblySelection
+            await Task.detached(priority: .utility) {
+                guard let bounds = try? STLAnalyzer().analyzeSTL(at: work.path),
+                      let surface = try? STEPDisplaySurface.tessellate(masterURL: masterURL, selection: selection, workBounds: bounds) else { return }
+                try? surface.write(to: output)
+            }.value
+            if FileManager.default.fileExists(atPath: output.path) {
+                NotificationCenter.default.post(name: STEPDisplaySurface.readyNotification, object: work.path)
+            }
+        }
+    }
+
     /// Shows a failed import as an alert and in the geometry panel, so the
     /// user never ends up with an empty view and no explanation.
     func reportSTEPImportFailure(_ error: Error) {

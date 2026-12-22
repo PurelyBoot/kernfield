@@ -44,6 +44,8 @@ final class ModuleRegistry {
         case "optimization", "design.optimization", "design.generative":
             return [.space, .formulaStudent, .automotive, .air]
         case "propulsion.liquidRocket", "mission.planning": return [.space]
+        case SuspensionModule.moduleID: return [.formulaStudent, .automotive]
+        case LaminateModule.moduleID: return [.space, .formulaStudent, .automotive, .air]
         case "vehicle.formulaStudent": return [.formulaStudent, .automotive]
         case "transmission.gears": return [.formulaStudent, .automotive]
         case "design.aeroVariants": return [.space, .air]
@@ -61,6 +63,8 @@ final class ModuleRegistry {
         registry.register(RocketEngineModule())
         registry.register(FormulaStudentModule())
         registry.register(GearSizingModule())
+        registry.register(SuspensionModule())
+        registry.register(LaminateModule())
         registry.register(OptimizationModule())
         registry.register(MissionPlanningModule())
         registry.register(AeroVariantsModule())

@@ -84,7 +84,7 @@ final class FEMSimpleModeChoiceTests: XCTestCase {
     func testAnalysisChoicesLockUnimplementedKinds() {
         let choices = FEMAnalysisKind.simpleChoices
         XCTAssertEqual(choices.map(\.value), FEMAnalysisKind.allCases)
-        XCTAssertEqual(choices.filter(\.isAvailable).map(\.value), [.staticLinear, .modal])
+        XCTAssertEqual(choices.filter(\.isAvailable).map(\.value), [.staticLinear, .modal, .buckling])
         XCTAssertFalse(choices.contains { $0.title.isEmpty || $0.detail.isEmpty })
     }
 

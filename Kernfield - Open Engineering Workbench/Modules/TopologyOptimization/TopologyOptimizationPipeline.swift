@@ -11,6 +11,8 @@ enum TopologyOptimizationError: LocalizedError {
     case emptyDomain
     case missingYieldStrength
     case missingFEMStress
+    /// Bionic run: loads and supports are not joined by the optimised material.
+    case disconnected
     case alreadyOverAllowable(peakPa: Double, allowablePa: Double, position: SIMD3<Double>, overloadedNodes: Int, totalNodes: Int)
 
     var errorDescription: String? {
@@ -23,6 +25,8 @@ enum TopologyOptimizationError: LocalizedError {
             return L("Selected FEM material has no yield strength (Rp). Pick a catalog material with Rp, or enter yield in Materials.")
         case .missingFEMStress:
             return L("No FEM von Mises field yet. Run a FEM solve on this geometry first, then Topo-Opt can remove underused material.")
+        case .disconnected:
+            return L("The optimised material does not connect loads and supports. Allow more volume or a finer grid.")
         case .alreadyOverAllowable(let peak, let allow, let position, let overloaded, let total):
             return String(
                 format: L("Original FEM peak is %.1f MPa at (%.1f, %.1f, %.1f) mm; allowable is %.1f MPa. %d of %d FEM nodes exceed the allowable. The FEM color legend shows p95, not this peak. Check loads and supports before removing material."),
@@ -50,12 +54,17 @@ struct TopologyOptimizationResult: Sendable {
     var notes: String
     var stopReason: String = ""
     var protectedCellCount: Int = 0
+    /// Bionic runs: filtered density whose 0.5 contour is the smooth surface.
+    var surfaceField: [Float]? = nil
+    /// Bionic runs: von Mises of the proposal itself, per voxel.
+    var proposalStressPa: [Float]? = nil
+    var bionic: TopologyBionicSummary? = nil
 }
 
 /// Experimental geometry proposal: peel underused surface voxels using a prior FEM
 /// von Mises field. The modified geometry has NOT been structurally validated.
 /// Load/support (and min-Z) faces are passive — never peeled.
-/// Next: iterative SIMP / OC with CalculiX re-solves each outer loop.
+/// `TopologyBionicOptimizer` is the variant that re-solves in every iteration.
 enum TopologyOptimizationPipeline {
     static func run(
         designSpace: VoxelSolid,
@@ -269,7 +278,7 @@ enum TopologyOptimizationPipeline {
         stressFraction: Double = 0,
         loadCenters: [SIMD2<Double>] = []
     ) -> Bool {
-        guard settings.geometryStyle != .stressGuided else { return false }
+        guard settings.geometryStyle == .triangular || settings.geometryStyle == .circular else { return false }
         let voxel = max(designSpace.effectiveCellMillimetres, 1e-9)
         let minWidth = max(settings.latticeStrutMillimetres, voxel * 2)
         let nearPeriod = max(minWidth * 5, voxel * 6)
@@ -295,7 +304,7 @@ enum TopologyOptimizationPipeline {
             return min(remainder, period - remainder)
         }
         switch settings.geometryStyle {
-        case .stressGuided:
+        case .stressGuided, .bionic:
             return false
         case .triangular:
             let d0 = distanceToLine(px)
@@ -357,11 +366,12 @@ enum TopologyOptimizationPipeline {
         if smoothing == .off {
             shell = try GCodeToolpathReconstructor.voxelShellSTL(mask)
         } else {
-            let surface = try TopologySmoothSurface.build(from: mask, original: result.solid, smoothing: smoothing)
+            let surface = try TopologySmoothSurface.build(from: mask, original: result.solid, smoothing: smoothing, field: original ? nil : result.surfaceField)
             shell = surface.mesh
             deviation = surface.volumeDeviation
         }
         let solid = result.solid
+        let stress = original ? result.originalStressPa : (result.proposalStressPa ?? result.originalStressPa)
         var scalars = [Float](repeating: 0, count: shell.vertices.count / 3)
         for vi in 0..<scalars.count {
             let px = Double(shell.vertices[vi * 3])
@@ -378,7 +388,7 @@ enum TopologyOptimizationPipeline {
                         guard x >= 0, y >= 0, z >= 0 else { continue }
                         let j = solid.index(x, y, z)
                         if mask.solid[j] {
-                            localMax = max(localMax, result.originalStressPa[j])
+                            localMax = max(localMax, stress[j])
                         }
                     }
                 }
@@ -392,7 +402,7 @@ enum TopologyOptimizationPipeline {
             displacements: nil,
             scalars: scalars,
             indices: shell.indices,
-            scalarLabel: L("Original σ / σallow"),
+            scalarLabel: !original && result.proposalStressPa != nil ? L("Proposal σ / σallow") : L("Original σ / σallow"),
             scalarUnit: "—",
             minScalar: 0,
             maxScalar: 1,

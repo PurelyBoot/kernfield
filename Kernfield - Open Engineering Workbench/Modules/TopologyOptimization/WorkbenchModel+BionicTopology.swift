@@ -1,0 +1,78 @@
+//
+//  WorkbenchModel+BionicTopology.swift
+//  Kernfield - Open Engineering Workbench
+//
+//  Runs the load-path optimisation with the loads, supports and material of
+//  the FEM setup. A solved FEM case is not required: the optimiser solves the
+//  part itself in every iteration.
+//
+
+import Foundation
+
+extension WorkbenchModel {
+    func runBionicTopologyOptimization() async {
+        guard !isComputeBusy, !isFEMSimulationRunning, !isSimulationRunning else { return }
+        let input: GenerativeDesignInput
+        do {
+            input = try generativeDesignInput()
+            guard (input.yieldStrengthPa ?? 0) > 0 else { throw TopologyOptimizationError.missingYieldStrength }
+        } catch {
+            topoStatusText = error.localizedDescription
+            statusMessage = topoStatusText
+            return
+        }
+        let flag = GenerativeCancelFlag()
+        topoCancelFlag = flag
+        isComputeBusy = true
+        computeProgress = 0.02
+        computeDetail = L("Running topology optimization…")
+        statusMessage = computeDetail
+        topoStatusText = computeDetail
+        topoResultsMesh = nil
+        topoDensityField = nil
+        topoOptimizationResult = nil
+        topoSolvedSettings = nil
+        defer {
+            isComputeBusy = false
+            topoCancelFlag = nil
+        }
+        let settings = topoSettings
+        do {
+            let result = try await Task.detached(priority: .userInitiated) {
+                try TopologyBionicOptimizer.run(
+                    input: input, settings: settings, isCancelled: { flag.isCancelled },
+                    onProgress: { message, fraction in
+                        Task { @MainActor in
+                            guard self.isComputeBusy, self.topoCancelFlag === flag else { return }
+                            self.computeProgress = fraction
+                            self.computeDetail = message
+                            self.topoStatusText = message
+                        }
+                    }
+                )
+            }.value
+            try storeTopologyResult(result, settings: settings)
+            let summary = result.bionic
+            topoStatusText = String(
+                format: L("Bionic proposal: %.0f%% of the volume kept, %.0f%% of the original stiffness, stress %@ of %@ allowable. %@"),
+                result.volumeFractionAchieved * 100, (summary?.relativeStiffness ?? 0) * 100,
+                formatTopoStress(summary?.designStressPa ?? 0), formatTopoStress(result.allowableStressPa), result.notes
+            )
+            computeProgress = 1
+            topoStep = .results
+        } catch is CancellationError {
+            topoStatusText = L("Run stopped.")
+            computeProgress = 0
+        } catch {
+            topoStatusText = error.localizedDescription
+            computeProgress = 0
+        }
+        statusMessage = topoStatusText
+        computeDetail = topoStatusText
+    }
+
+    func cancelBionicTopologyOptimization() {
+        topoCancelFlag?.cancel()
+        topoStatusText = L("Stopping after the current iteration…")
+    }
+}

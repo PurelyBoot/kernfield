@@ -24,7 +24,7 @@ struct TopologyComparisonPreview: View {
                 }
                 .pickerStyle(.segmented).frame(maxWidth: 300)
                 .fieldInfo(L("Light and Strong extract a closed surface from the kept voxels and smooth it; thin struts and flat faces of the design domain are kept, the volume matches the voxels. The same surface is exported and sent to FEM. Off shows the exact voxel domain."))
-                Toggle("Original stress colors", isOn: $stress)
+                Toggle(result.bionic == nil ? L("Original stress colors") : L("Stress colors"), isOn: $stress)
             }
             if busy { ProgressView("Preparing surface…") }
             if let mesh {

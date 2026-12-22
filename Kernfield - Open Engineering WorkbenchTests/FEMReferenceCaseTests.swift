@@ -61,7 +61,7 @@ final class FEMReferenceCaseTests: XCTestCase {
     func testTorsionShearStressMatchesMrOverIp() throws { try check("fem.torsion.stress") }
 
     /// A free bar gets a *FREQUENCY step with a lower bound above the rigid-body modes.
-    func testModalDeckOfAFreeBarSkipsRigidBodyModes() throws {
+    func testModalDeckOfAFreeBarRequestsRigidBodyModesOnTop() throws {
         let problem = try XCTUnwrap(FEMReferenceProblem.all.first { $0.id == "fem.modal.freefree1" })
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("FEMReference-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -74,7 +74,7 @@ final class FEMReferenceCaseTests: XCTestCase {
         let job = try Self.fullIntegrationWriter.writeJob(casePath: caseURL.path, material: FEMReferenceProblem.material,
                                                    settings: settings, stlPath: stl.path)
         let text = try String(contentsOf: job, encoding: .utf8)
-        XCTAssertTrue(text.contains("*FREQUENCY\n3, , 1"), text.suffix(200).description)
+        XCTAssertTrue(text.contains("*FREQUENCY\n9\n"), text.suffix(200).description)
         XCTAssertFalse(text.contains("*BOUNDARY"))
         XCTAssertFalse(text.contains("*CLOAD"))
     }

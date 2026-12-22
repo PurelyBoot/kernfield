@@ -24,20 +24,22 @@ enum FEMElementOrder: String, CaseIterable, Identifiable, Codable, Sendable {
 enum FEMAnalysisKind: String, CaseIterable, Identifiable, Codable, Sendable {
     case staticLinear
     case modal
+    case buckling
     case dynamicTransient
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .staticLinear: return L("Static (linear)")
+        case .staticLinear: return L("Static")
         case .modal: return L("Modal / vibration")
+        case .buckling: return L("Buckling")
         case .dynamicTransient: return L("Dynamic (transient)")
         }
     }
 
     var isImplemented: Bool {
-        self == .staticLinear || self == .modal
+        self != .dynamicTransient
     }
 }
 
@@ -179,6 +181,8 @@ struct FEMAnalysisSettings: Equatable, Codable, Sendable {
     var modalExcludeRigidBodyModes: Bool = true
     /// Fatigue assessment of the static result.
     var fatigue: FEMFatigueSettings = .standard
+    /// Large deformation, plasticity, direction-dependent stiffness, buckling.
+    var nonlinear = FEMNonlinearSettings()
     /// Transient duration [s] when dynamic.
     var dynamicDurationSeconds: Double
     /// Simple gravity load magnitude [m/s²]; 0 disables.
@@ -251,7 +255,7 @@ struct FEMAnalysisSettings: Equatable, Codable, Sendable {
         case backend, materialID, elementSizeMillimetres, elementOrder, solverThreads
         case analysisKind, modalModeCount, dynamicDurationSeconds
         case gravityMagnitude, autoFixMinZ, surfaceLoads, surfaceMoments, surfaceSupports, loadCases, activeLoadCaseID, loadCombinations, parameterStudies, cfdPressureLoad
-        case modalExcludeRigidBodyModes, fatigue, coordinateSystems
+        case modalExcludeRigidBodyModes, fatigue, coordinateSystems, nonlinear
         // legacy keys from before material picker / BC work
         case youngsModulusPa, poissonsRatio, densityKgM3
     }
@@ -317,6 +321,7 @@ struct FEMAnalysisSettings: Equatable, Codable, Sendable {
         modalExcludeRigidBodyModes = try container.decodeIfPresent(Bool.self, forKey: .modalExcludeRigidBodyModes) ?? true
         fatigue = try container.decodeIfPresent(FEMFatigueSettings.self, forKey: .fatigue) ?? .standard
         coordinateSystems = try container.decodeIfPresent([FEMCoordinateSystem].self, forKey: .coordinateSystems) ?? []
+        nonlinear = try container.decodeIfPresent(FEMNonlinearSettings.self, forKey: .nonlinear) ?? .init()
     }
 
     func encode(to encoder: Encoder) throws {
@@ -339,6 +344,7 @@ struct FEMAnalysisSettings: Equatable, Codable, Sendable {
         try container.encode(loadCombinations, forKey: .loadCombinations)
         try container.encode(parameterStudies, forKey: .parameterStudies)
         try container.encodeIfPresent(cfdPressureLoad, forKey: .cfdPressureLoad)
+        try container.encode(nonlinear, forKey: .nonlinear)
         try container.encode(modalExcludeRigidBodyModes, forKey: .modalExcludeRigidBodyModes)
         try container.encode(fatigue, forKey: .fatigue)
         try container.encode(coordinateSystems, forKey: .coordinateSystems)

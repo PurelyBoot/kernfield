@@ -32,7 +32,10 @@ extension WorkbenchModel {
             maxDisplacementMetres: femNodalResults?.isDisplacementPathological == true ? summary.displayDisplacementMagnitude : summary.maxDisplacementMagnitude,
             modelExtentMetres: femModelExtentMetres,
             yieldStrengthPa: selectedFEMMaterial?.yieldStrengthPa,
-            designSafetyFactor: topoSettings.safetyFactor
+            designSafetyFactor: topoSettings.safetyFactor,
+            allowsLargeDeformation: femSettings.nonlinear.isNonlinear,
+            plasticStrain: femNodalResults?.maxPlasticStrain,
+            elongationAtBreakPercent: selectedFEMMaterial?.elongationAtBreakPercent
         )
     }
     var femReadinessChecks: [FEMValidationCheck] {

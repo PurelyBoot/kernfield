@@ -11,11 +11,12 @@ struct CFDStudyView: View {
     @Environment(WorkbenchModel.self) private var model
 
     private enum Mode: String, CaseIterable, Identifiable {
-        case parameter, mesh, queue
+        case parameter, aeroMap, mesh, queue
         var id: String { rawValue }
         var title: String {
             switch self {
             case .parameter: return L("Parameter study")
+            case .aeroMap: return L("Aero map")
             case .mesh: return L("Mesh study")
             case .queue: return L("Queue")
             }
@@ -79,6 +80,8 @@ struct CFDStudyView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+        case .aeroMap:
+            CFDAeroMapSetupView()
         case .mesh:
             let base = model.cfdSettings.cellSizeMillimetres
             let r = effectiveMeshRatio
@@ -200,6 +203,8 @@ struct CFDStudyView: View {
                 if isExpert {
                     CFDRichardsonPanel(study: study)
                 }
+            case .aeroMap:
+                if let map = CFDAeroMap(study: study) { CFDAeroMapResultView(map: map) }
             case .queue:
                 EmptyView()
             }

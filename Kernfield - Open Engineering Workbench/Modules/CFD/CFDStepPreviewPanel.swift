@@ -117,18 +117,24 @@ struct CFDStepPreviewPanel: View {
         } else {
             GeometryPreviewView(
                 stlPath: model.importedGeometryPath,
-                domain: model.cfdStep == .caseType ? nil : model.currentComputationalDomain,
+                domain: model.cfdStep == .caseType || picksOpenings ? nil : model.currentComputationalDomain,
                 flowDirection: model.cfdSettings.flowDirection,
                 inletVelocity: model.cfdSettings.inletVelocity,
                 symmetryPatches: model.cfdSettings.symmetryPatchNames,
                 upDirection: model.cfdSettings.effectiveUpDirection,
                 groundPatch: model.cfdSettings.groundPatchName,
+                facePickEnabled: picksOpenings && model.cfdOpeningPickRole != nil,
+                highlightedTriangleIndices: picksOpenings ? model.cfdOpeningTriangles : [],
+                onTrianglePicked: { model.pickCFDOpening(triangle: $0, extendsLast: PreviewSCNView.lastPickModifiers.contains(.shift)) },
                 minimumViewportSize: CGSize(width: 240, height: 150)
             )
             .frame(height: viewportHeight)
             .help(L("Arcball orbit (trackpad/mouse). Pivot is the domain center. With the 3Dconnexion driver installed, point at or click this viewer to use a SpaceMouse."))
         }
     }
+
+    /// The duct has no wind tunnel around it; its openings are picked here.
+    private var picksOpenings: Bool { model.cfdSettings.caseKind == .internalFlow }
 
     private var boxChannelPreview: some View {
         @Bindable var model = model

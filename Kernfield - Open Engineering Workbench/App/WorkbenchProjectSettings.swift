@@ -11,6 +11,8 @@ struct WorkbenchProjectSettings {
     var rocketCurves: RocketFlightCurvesSettings?
     var formulaStudent: FormulaStudentSettings?
     var gears: GearSizingSettings?
+    var suspension: SuspensionSettings?
+    var laminate: LaminateSettings?
     var parametricCAD: CADPartDocument?
     var generativeDesign: GenerativeDesignSettings?
     var missionPlanning: MissionPlanningSettings?
@@ -34,6 +36,8 @@ struct WorkbenchProjectSettings {
         rocketCurves = try c["propulsion.liquidRocket.curves"]?.decode(RocketFlightCurvesSettings.self)
         formulaStudent = try c["vehicle.formulaStudent"]?.decode(FormulaStudentSettings.self)
         gears = try c["transmission.gears"]?.decode(GearSizingSettings.self)
+        suspension = try? c[SuspensionModule.moduleID]?.decode(SuspensionSettings.self)
+        laminate = try? c[LaminateModule.moduleID]?.decode(LaminateSettings.self)
         parametricCAD = try c["geometry.parametricCAD"]?.decode(CADPartDocument.self)
         generativeDesign = try? c[WorkbenchModel.generativeDesignConfigurationKey]?.decode(GenerativeDesignSettings.self)
         missionPlanning = try? c[WorkbenchModel.missionPlanningConfigurationKey]?.decode(MissionPlanningSettings.self)
@@ -51,6 +55,8 @@ struct WorkbenchProjectSettings {
         if let rocketCurves { model.rocketCurveSettings = rocketCurves }
         if let formulaStudent { model.formulaStudentSettings = formulaStudent }
         if let gears { model.gearSizingSettings = gears }
+        if let suspension { model.suspensionSettings = suspension }
+        if let laminate { model.laminateSettings = laminate }
         if let parametricCAD { model.cadDocument = parametricCAD }
         if let generativeDesign { model.generativeDesign.settings = generativeDesign }
         if let missionPlanning { model.missionPlanningSettings = missionPlanning }
@@ -70,6 +76,8 @@ extension WorkbenchModel {
         configurations["propulsion.liquidRocket.curves"] = try ProjectModuleConfiguration(rocketCurveSettings)
         configurations["vehicle.formulaStudent"] = try ProjectModuleConfiguration(formulaStudentSettings)
         configurations["transmission.gears"] = try ProjectModuleConfiguration(gearSizingSettings)
+        configurations[SuspensionModule.moduleID] = try ProjectModuleConfiguration(suspensionSettings)
+        configurations[LaminateModule.moduleID] = try ProjectModuleConfiguration(laminateSettings)
         configurations["geometry.parametricCAD"] = try ProjectModuleConfiguration(cadDocument)
         configurations[Self.generativeDesignConfigurationKey] = try ProjectModuleConfiguration(generativeDesign.settings)
         configurations[Self.missionPlanningConfigurationKey] = try ProjectModuleConfiguration(missionPlanningSettings)
@@ -103,6 +111,8 @@ extension WorkbenchModel {
         rocketCurveSettings = RocketFlightCurvesSettings()
         rocketJetResult = nil
         gearSizingSettings = .standard
+        suspensionSettings = SuspensionSettings()
+        laminateSettings = LaminateSettings()
         formulaStudentSettings = .standard
         cadDocument = .standard
         generativeDesign.reset()

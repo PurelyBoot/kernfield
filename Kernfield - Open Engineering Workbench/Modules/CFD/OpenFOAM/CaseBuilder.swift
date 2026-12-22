@@ -65,6 +65,9 @@ final class CaseBuilder {
                 NSLocalizedDescriptionKey: L("Rotating parts make the flow asymmetric. Use the full domain instead of the symmetry plane.")
             ])
         }
+        if let message = settings.porousZones.lazy.compactMap(\.validationMessage).first {
+            throw NSError(domain: "CaseBuilder", code: 13, userInfo: [NSLocalizedDescriptionKey: message])
+        }
         if settings.symmetryPatch != nil, settings.meshTopology != .cartesian {
             throw NSError(domain: "CaseBuilder", code: 8, userInfo: [
                 NSLocalizedDescriptionKey: L("The symmetry plane needs the Cartesian background mesh. Switch the mesh topology to Cartesian or use the full domain.")
@@ -87,6 +90,17 @@ final class CaseBuilder {
                     NSLocalizedDescriptionKey: check.errors.joined(separator: " ")
                 ])
             }
+        }
+        // Internal flow: checked before the case folder exists, so a wrong
+        // selection leaves nothing behind.
+        var settings = settings
+        var internalFlow: CFDInternalFlowBuilder.Output?
+        if settings.isInternalFlow {
+            let output = try CFDInternalFlowBuilder.build(
+                triangles: CFDInternalFlowBuilder.triangles(of: STLAnalyzer().parseSTL(at: stlPath)),
+                openings: settings.openings, geometry: settings.internalGeometry, density: settings.fluidDensity)
+            settings.apply(output.record)
+            internalFlow = output
         }
         let caseURL = try CaseDirectoryAllocator.create(in: URL(fileURLWithPath: macOpenFOAMPath), name: caseName)
         let safeCaseName = caseURL.lastPathComponent
@@ -118,7 +132,8 @@ final class CaseBuilder {
             sourceURL: sourceSTL,
             destinationFolder: triSurfaceFolder
         )
-        if let masterSTEPPath,
+        // The openings are triangles of the work mesh, so an internal-flow case keeps that mesh.
+        if internalFlow == nil, let masterSTEPPath,
            let catalog = try? STEPFaceCatalog.load(forSTL: sourceSTL),
            let scale = catalog.unitScale,
            scale.isFinite, scale > 0 {
@@ -133,7 +148,15 @@ final class CaseBuilder {
                 )
             }
         }
-        try checkAndRepairBodySTL(convertedSTL, caseURL: caseURL, masterSTEP: masterSTEPPath.map(URL.init(fileURLWithPath:)))
+        if let internalFlow {
+            let names = internalFlow.record.openings.map(\.patch)
+            try STLIntegrity.writeASCII(solids: [("vehicle", internalFlow.walls)] + zip(names, internalFlow.openings).map { ($0, $1) }, to: convertedSTL)
+            try internalFlow.record.save(caseURL: caseURL)
+            try STLIntegrity.check(internalFlow.walls + internalFlow.openings.flatMap { $0 }).summary.write(
+                to: caseURL.appendingPathComponent(Self.geometryCheckFileName), atomically: true, encoding: .utf8)
+        } else {
+            try checkAndRepairBodySTL(convertedSTL, caseURL: caseURL, masterSTEP: masterSTEPPath.map(URL.init(fileURLWithPath:)))
+        }
 
         // Rotating parts: origins follow the body box the case is written
         // with; the body STL is split into regions once here and again after
@@ -145,6 +168,8 @@ final class CaseBuilder {
             try record.save(caseURL: caseURL)
             try record.splitBodySTL(at: convertedSTL)
         }
+
+        try CFDZoneWriter.write(settings: settings, boundingBox: boundingBox, caseURL: caseURL)
 
         // A body standing exactly on the ground shares its bottom face with the
         // domain floor; snappyHexMesh then builds sliver cells there and the
@@ -290,6 +315,8 @@ final class CaseBuilder {
         }
         try checkAndRepairBodySTL(converted, caseURL: caseURL, masterSTEP: master)
         try CFDRotationCaseRecord.load(caseURL: caseURL)?.splitBodySTL(at: converted)
+        // Without this, every angle of a study would mesh the same attitude.
+        try CFDBodyPose.reapply(caseURL: caseURL)
         return true
     }
 
@@ -341,24 +368,28 @@ final class CaseBuilder {
             .appendingPathComponent("constant")
             .appendingPathComponent("triSurface")
         let stlName = try Self.preferredSTLFileName(in: triSurface)
+        let internalFlow = CFDInternalFlowCaseRecord.load(caseURL: caseURL)
         let snappyURL = caseURL
             .appendingPathComponent("system")
             .appendingPathComponent("snappyHexMeshDict")
         try snappyHexMeshDictText(
             stlFileName: stlName,
-            settings: settings,
-            domain: domain
+            settings: internalFlow.map(settings.applying) ?? settings,
+            domain: domain,
+            internalFlow: internalFlow
         ).write(to: snappyURL, atomically: true, encoding: .utf8)
     }
 
-    private static func preferredSTLFileName(in triSurfaceFolder: URL) throws -> String {
+    /// The body STL; zone surfaces (`porous1.stl`, `mrf_rotor1.stl`) lie in the same folder.
+    static func preferredSTLFileName(in triSurfaceFolder: URL) throws -> String {
         let items = (try? FileManager.default.contentsOfDirectory(
             at: triSurfaceFolder,
             includingPropertiesForKeys: nil,
             options: [.skipsHiddenFiles]
         )) ?? []
         let stls = items.filter { $0.pathExtension.lowercased() == "stl" }
-        guard let preferred = stls.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }).first else {
+        let sorted = stls.sorted(by: { $0.lastPathComponent < $1.lastPathComponent })
+        guard let preferred = sorted.first(where: { $0.lastPathComponent.hasSuffix("_ascii.stl") }) ?? sorted.first else {
             throw NSError(
                 domain: "CaseBuilder",
                 code: 1,
@@ -378,6 +409,7 @@ final class CaseBuilder {
         boundingBox: STLBoundingBox?
     ) throws {
 
+        let internalFlow = CFDInternalFlowCaseRecord.load(caseURL: caseURL)
         let foamFile = caseURL.appendingPathComponent(ParaViewHelper.foamFileName(for: caseName))
 
         let controlDict = caseURL
@@ -468,7 +500,8 @@ final class CaseBuilder {
         try snappyHexMeshDictText(
             stlFileName: stlFileName,
             settings: settings,
-            domain: domain
+            domain: domain,
+            internalFlow: internalFlow
         ).write(
             to: snappyHexMeshDict,
             atomically: true,
@@ -495,7 +528,7 @@ final class CaseBuilder {
 
         // Fallback profile the solver pipeline swaps in once after a divergence.
         let systemFolder = fvSolution.deletingLastPathComponent()
-        try Self.fvSolutionText(solver: settings.solver, robust: true).write(
+        try Self.fvSolutionText(solver: settings.solver, robust: true, hasMonitors: settings.hasConvergenceMonitors).write(
             to: systemFolder.appendingPathComponent(Self.robustFvSolutionFileName),
             atomically: true,
             encoding: .utf8
@@ -564,6 +597,10 @@ final class CaseBuilder {
         if fields.contains("nuTilda") {
             try nuTildaFileText(for: settings).write(
                 to: caseURL.appendingPathComponent("0/nuTilda"), atomically: true, encoding: .utf8)
+        }
+
+        if let internalFlow {
+            try CFDInternalFlowWriter.writeFields(record: internalFlow, settings: settings, caseURL: caseURL)
         }
 
         let metadata = CaseMetadata.from(
@@ -642,6 +679,9 @@ final class CaseBuilder {
                 CofR            (0 0 0);
             }
         \(shaftTorqueFunctionsText(for: settings, boundingBox: boundingBox))
+        \(CFDTurbulenceModel(rawValue: settings.turbulenceModel) == .laminar ? "" : CFDWallResolution.functionText())
+        \(CFDZoneWriter.functionsText(settings: settings))
+        \(CFDInternalFlowWriter.functionsText(openingCount: settings.openings.count))
         \(vortexFrameFunctionsText(for: settings))
         }
         """
@@ -1019,6 +1059,19 @@ final class CaseBuilder {
             let omega = ramp
                 ? "table ((0 0) (\(number(settings.startRampSeconds)) \(number(entry.part.omega))))"
                 : number(entry.part.omega)
+            if entry.part.usesRotatingZone {
+                // Inside a rotating zone the wall turns with the frame. rotatingWallVelocity
+                // would drop the wall-normal part, which is what a blade pushes with.
+                text += """
+
+            \(entry.patch)
+            {
+                // \(entry.part.name): \(number(entry.part.rpm)) rpm (constant/MRFProperties)
+                type            MRFnoSlip;
+            }
+        """
+                continue
+            }
             text += """
 
             \(entry.patch)
@@ -1769,7 +1822,8 @@ final class CaseBuilder {
     private func snappyHexMeshDictText(
         stlFileName: String,
         settings: SimulationSettings,
-        domain: ComputationalDomain?
+        domain: ComputationalDomain?,
+        internalFlow: CFDInternalFlowCaseRecord? = nil
     ) -> String {
 
         let geometryName = URL(fileURLWithPath: stlFileName)
@@ -1779,7 +1833,10 @@ final class CaseBuilder {
         let eMeshName = geometryName + ".eMesh"
 
         let locationInMesh: String
-        if let domain {
+        if let internalFlow {
+            let p = internalFlow.insidePoint / 1000
+            locationInMesh = [p.x, p.y, p.z].map(OpenFOAMNumberFormatting.formatOpenFOAMNumber).joined(separator: " ")
+        } else if let domain {
             let metersPerMillimeter = 0.001
             let x = ((domain.minX + domain.maxX) / 2.0) * metersPerMillimeter
             let y = ((domain.minY + domain.maxY) / 2.0) * metersPerMillimeter
@@ -1816,8 +1873,8 @@ final class CaseBuilder {
             {
                 type triSurfaceMesh;
                 file "\(stlFileName)";
-                scale 0.001;\(snappyRegionsText(for: settings))
-            }
+                scale 0.001;\(internalFlow.map(CFDInternalFlowWriter.snappyRegions) ?? snappyRegionsText(for: settings))
+            }\(CFDZoneWriter.geometryText(settings: settings))
         }
 
         castellatedMeshControls
@@ -1845,8 +1902,8 @@ final class CaseBuilder {
                     patchInfo
                     {
                         type wall;
-                    }
-                }
+                    }\(internalFlow.map(CFDInternalFlowWriter.snappyRefinement) ?? "")
+                }\(CFDZoneWriter.refinementText(settings: settings))
             }
 
             resolveFeatureAngle 25;
@@ -2058,7 +2115,7 @@ final class CaseBuilder {
     }
 
     private func fvSolutionText(for settings: SimulationSettings) -> String {
-        Self.fvSolutionText(solver: settings.solver, robust: false)
+        Self.fvSolutionText(solver: settings.solver, robust: false, hasMonitors: settings.hasConvergenceMonitors)
     }
 
     /// `robust` only changes steady (SIMPLE) cases:
@@ -2068,17 +2125,20 @@ final class CaseBuilder {
     ///   Converges in a fraction of the iterations of plain SIMPLE.
     /// - robust: the previous plain SIMPLE with p 0.2 / U 0.3, one
     ///   non-orthogonal corrector and a uniform start field.
-    static func fvSolutionText(solver: SolverType, robust: Bool) -> String {
+    static func fvSolutionText(solver: SolverType, robust: Bool, hasMonitors: Bool = false) -> String {
         let pressureMaxIter = Self.pressureMaxIterations
         let transportMaxIter = Self.transportMaxIterations
         // p's normalised residual on snappy meshes rarely drops below 1e-3
         // while forces have long settled; 1e-4 there only ran the full count.
+        // Radiator flow, duct pressure and rotor torque still drift at these
+        // residuals; there the watcher of the monitored values ends the run.
+        let (pressureLimit, transportLimit) = hasMonitors ? ("1e-6", "1e-6") : ("1e-3", "1e-4")
         let residualControl = """
                 residualControl
                 {
-                    p 1e-3;
-                    U 1e-4;
-                    "(k|omega|epsilon|nuTilda)" 1e-4;
+                    p \(pressureLimit);
+                    U \(transportLimit);
+                    "(k|omega|epsilon|nuTilda)" \(transportLimit);
                 }
             """
         let algorithm: String

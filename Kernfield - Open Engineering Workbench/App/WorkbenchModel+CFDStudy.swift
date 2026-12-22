@@ -94,17 +94,24 @@ extension WorkbenchModel {
     private func runCFDStudyJob(_ input: CFDStudyJob, base: CFDAnalysisSettings, baseName: String) async throws -> CFDStudyJob {
         var job = input
         var settings = base
-        if let velocity = job.inletVelocity { settings.inletVelocity = velocity }
+        if let velocity = job.inletVelocity {
+            settings.inletVelocity = velocity
+            for index in settings.openings.indices where settings.openings[index].role == .inlet { settings.openings[index].value = velocity }
+        }
         if let cell = job.cellSizeMillimetres { settings.cellSizeMillimetres = cell }
         let run = try await runCFDPipeline(
             caseName: "\(baseName)_\(Self.studySlug(job.label))",
             settings: settings,
-            angleOfAttackDegrees: job.angleOfAttackDegrees
+            pose: CFDBodyPose(pitchDegrees: job.angleOfAttackDegrees ?? 0, yawDegrees: job.yawDegrees ?? 0,
+                              heaveMillimetres: job.rideHeightMillimetres ?? 0,
+                              flowDirection: settings.flowDirection, upDirection: settings.effectiveUpDirection)
         )
         job.casePath = run.casePath
         job.cells = run.cells
         job.cd = run.forces.cd
         job.cl = run.forces.cl
+        job.referenceArea = run.forces.referenceArea
+        job.momentLength = run.forces.momentLength
         job.message = run.forces.assessment.message
         return job
     }
@@ -117,7 +124,7 @@ extension WorkbenchModel {
 
     /// One unattended CFD run on the current project geometry: create case →
     /// mesh → solve → forces, through the same steps as the manual workflow.
-    func runCFDPipeline(caseName: String, settings: CFDAnalysisSettings, angleOfAttackDegrees: Double? = nil) async throws -> CFDPipelineRun {
+    func runCFDPipeline(caseName: String, settings: CFDAnalysisSettings, pose: CFDBodyPose? = nil) async throws -> CFDPipelineRun {
         cfdSettings = settings
         openFOAMCaseName = caseName
 
@@ -128,14 +135,7 @@ extension WorkbenchModel {
             throw CFDStudyError.step(L("Case creation failed"), statusMessage)
         }
         let casePath = openFOAMCasePath
-        if let angle = angleOfAttackDegrees {
-            try CFDStudyGeometry.rotateCaseSTL(
-                caseURL: URL(fileURLWithPath: casePath),
-                angleOfAttackDegrees: angle,
-                flowDirection: cfdSettings.flowDirection,
-                upDirection: cfdSettings.effectiveUpDirection
-            )
-        }
+        try pose?.apply(caseURL: URL(fileURLWithPath: casePath))
 
         await runOpenFOAMMesh()
         try Task.checkCancellation()

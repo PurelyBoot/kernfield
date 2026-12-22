@@ -5,6 +5,8 @@ struct ComputeTimingEntry: Codable, Equatable, Identifiable, Sendable {
     var durationSeconds: Double
     var finishedAt: Date
     var succeeded: Bool
+    /// Kernfield version that ran the stage; nil up to 1.10.10.
+    var appVersion: String? = nil
     var id: String { stage }
 }
 
@@ -27,7 +29,8 @@ enum ComputeTimingStore {
             stage: stage,
             durationSeconds: max(0, finishedAt.timeIntervalSince(startedAt)),
             finishedAt: finishedAt,
-            succeeded: succeeded
+            succeeded: succeeded,
+            appVersion: OutdatedResultCheck.currentVersion
         ))
         let url = URL(fileURLWithPath: casePath).appendingPathComponent(fileName)
         guard let data = try? JSONEncoder().encode(entries) else { return }

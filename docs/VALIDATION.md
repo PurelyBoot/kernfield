@@ -16,7 +16,12 @@ tolerance · test*.
 | Case | Reference | Tolerance | Test |
 |---|---|---|---|
 | Cube face-on, 100 mm, 20 m/s, simpleFoam k-ω SST | Hoerner: Cd ≈ 1.05 | ±15 % | Settings → Validation (`cfd.cube`), end-to-end OpenFOAM |
-| Sphere Ø 100 mm, 20 m/s (Re ≈ 1.4·10⁵) | subcritical Cd ≈ 0.47 (Achenbach 1972) | ±20 % | Settings → Validation (`cfd.sphere`), end-to-end OpenFOAM |
+| Sphere, laminar, Re = 100 | Schiller–Naumann: Cd = 1.09 | ±10 % | Settings → Validation (`cfd.sphere.laminar`), end-to-end OpenFOAM |
+| Laminar pipe Ø 20 × 400 mm, Re = 100: pressure loss | Hagen–Poiseuille plus inlet loss (Chen 1973) | ±5 % | Settings → Validation (`cfd.pipe.laminar`), end-to-end OpenFOAM |
+| Turbulent pipe Ø 50 × 2000 mm, Re = 10⁵: pressure loss | Prandtl–Kármán λ = 0.0180 plus developing profile | ±15 % | Settings → Validation (`cfd.pipe.turbulent`), end-to-end OpenFOAM |
+| Radiator core in free flow, K = 1 | actuator disc: v = U/(1 + K/4) = 8 m/s | ±5 % | Settings → Validation (`cfd.radiator`), end-to-end OpenFOAM |
+| Smooth disc, 6000 rpm: torque with MRF against moving wall | ratio 1 | ±5 % | Settings → Validation (`cfd.mrf`), end-to-end OpenFOAM |
+| NACA 2412 wing, aspect ratio 3, 0° and 4°: lift slope | Helmbold: 3.36 per rad | ±15 % | Settings → Validation (`cfd.wing.liftslope`), end-to-end OpenFOAM |
 | Grid convergence index | Roache: second-order data give p = 2 and the exact extrapolation | 1e-9 | `CFDStudyTests.testGridConvergenceIndexFollowsRoache` |
 | Force history across continued runs | segments joined without duplicates | exact | `OpenFOAMSolverPipelineTests.testContinuedRunJoinsForceSegmentsAndStartsFromLatestTime` |
 | Time-averaged transient forces | sinusoid around a known mean | ±0.005 | `OpenFOAMSolverPipelineTests.testTransientCaseReportsTimeAverageOverSecondHalf` |
@@ -36,6 +41,60 @@ are offered in the UI; end-to-end Cd checks still use k-ω SST.
 | Two STEP boxes sharing a face | fused into 1 closed solid, V = 3000 mm³ | 1 mm³ | `WatertightGeometryTests.testTouchingSTEPBodiesAreFusedExactly` |
 | Body resting on a fixed ground, cell size 10 mm, height 48 mm | floor raised by cellSize/16 = 0.625 mm, capped at 2 % of the height; a body above the floor is unchanged | 1e-12 mm | `GroundContactTests.testFloorIsRaisedIntoABodyRestingOnIt` |
 | Real STEP (opt-in via `TEST_RUNNER_KERNFIELD_FUSE_STEP`/`_STL`) | fewer problem edges after fusing | — | `WatertightGeometryTests.testRealSTEPIfProvided` |
+
+### CFD results with OpenFOAM 13 (22 December 2026)
+
+| Case | Result | Reference | Deviation |
+|---|---|---|---|
+| Cube | Cd 1.112 | 1.05 | 5.9 % |
+| Laminar pipe | 0.347 Pa | 0.345 Pa | 0.5 % |
+| Turbulent pipe | 409.7 Pa | 426.6 Pa | 4.0 % |
+| Radiator core | 7.97 m/s | 8 m/s | 0.35 % |
+| MRF disc | 0.964 | 1 | 3.6 % |
+| Sphere, laminar | Cd 1.115 | 1.092 | 2.2 % |
+| Wing lift slope, 20 mm base cells | 3.28 per rad | 3.36 per rad | 2.3 % |
+
+The y⁺ of the turbulent pipe (17.3) agrees with the value from pipe friction
+and first-cell height (17.5).
+
+The radiator case first failed: 9.17 m/s with a run that stopped on Cd/Cl
+alone, then 7.56 m/s. The case now switches off the cross-flow blocking,
+because the actuator-disc theory has no side force, and the core flow decides
+when a run ends.
+
+**Lift needs a fine mesh.** With 40 mm base cells (5 to 10 mm along the 200 mm
+chord, 1.0 million cells) the same wing gave a slope of 1.72 per rad, 49 % too
+low, although the lift at 0° looked plausible. The case now uses 20 mm (3.2
+million cells). Only these two meshes were compared, so mesh independence is
+not shown.
+
+`CFDBodyResolution` turns this into a rule: base cells of 1/10 of the length for
+bodies thinner than 0.3 of it, 1/5 otherwise (`CFDBodyResolutionTests`).
+
+**Known failure: sphere at Re = 1.4·10⁵.** k-ω SST gives Cd 0.243, the
+measured subcritical value is 0.47 (Achenbach 1972), 48 % too low. The likely
+cause is that the model has a turbulent boundary layer from the nose on, while
+the real one separates laminar. Round bodies in this Reynolds range therefore
+get too little drag. This case was replaced by the laminar sphere, which checks
+the drag evaluation but not this limitation. Kernfield warns at Re 10⁴ to 3·10⁵.
+
+The Langtry–Menter transition model (`kOmegaSSTLM`) was tried by hand on a
+wall-resolved mesh (y⁺ ≈ 1, 0.59 million cells):
+
+| Run | Cd |
+|---|---|
+| k-ω SST, second order, steady, stopped after 228 iterations | 0.20, still falling |
+| Transition model, first order, steady | 0.21, converged |
+| Transition model, second order, steady | mean 0.41 over iterations 200–900, but 0.31 to 0.53 between blocks of 100 |
+| Transition model, time-accurate | unstable |
+
+The second-order mean points in the expected direction and supports the cause
+above, but it is not settled and depends on the scheme. The model is therefore
+not offered in the app.
+
+Errors these runs found, present up to 1.10.10: the automatic wind tunnel was
+far too low for flat bodies (170 mm for a wing of 200 mm chord), and the torque
+of rotating parts was not found because OpenFOAM 13 writes `forces.dat`.
 
 ## FEM
 
@@ -57,6 +116,50 @@ load distribution but not CalculiX itself.
 | Tension rod, 10 kN: axial stress 25 MPa | σ = F/A | 3 % (0.0 %) | `…testTensionRodStressIsForceOverArea` · `fem.rod.stress` |
 | Round bar Ø 20 × 100 mm, 100 N·m torque about the axis of a cylindrical system fitted to the lateral face, distributed tangential traction: rate of twist 4.52 °/m | Saint-Venant, θ′ = M/(G·I_p) | 5 % (−3.9 %) | `…testTorsionRateOfTwistMatchesSaintVenant` · `fem.torsion.twist` |
 | Same bar: shear stress at r = R/2, mid-span, 31.8 MPa | τ = M·r/I_p | 5 % (−3.9 %) | `…testTorsionShearStressMatchesMrOverIp` · `fem.torsion.stress` |
+| Column 400 × 20 × 10 mm, one end clamped: buckling factor | Euler, F = π²EI/(4L²) | 5 % | end-to-end only · `fem.buckling.euler` |
+| Cantilever 400 × 20 × 10 mm, F·L²/EI = 1: tip deflection 0.30172 L | elastica (Mattiasson 1981) | 5 % | end-to-end only · `fem.elastica.deflection` |
+| Tension rod above yield: strain | bilinear hardening, E_t = E/10, finite strain | 5 % | end-to-end only · `fem.plastic.rod` |
+| Printed rod pulled along the build direction: strain | ε = F/(E₃A) | 3 % | end-to-end only · `fem.orthotropic.rod` |
+
+The last four cases exist only for CalculiX; the unit tests (`FEMNonlinearTests`)
+check the written input and the reading of results.
+
+**Run with CalculiX 2.21 on the Kernfield VM (arm64, 22 Dec 2026):**
+
+| Case | Computed | Expected | Deviation |
+|---|---|---|---|
+| `fem.cantilever.deflection` | 0.9526 mm | 0.9598 mm | 0.8 % |
+| `fem.cantilever.stress` | 75.01 MPa | 75 MPa | < 0.1 % |
+| `fem.cantilever.gravity` | 2.201 µm | 2.200 µm | < 0.1 % |
+| `fem.rod.elongation` | 23.83 µm | 23.81 µm | 0.1 % |
+| `fem.rod.stress` | 25.00 MPa | 25 MPa | < 0.1 % |
+| `fem.torsion.twist` | 4.341 °/m | 4.516 °/m | 3.9 % |
+| `fem.torsion.stress` | 30.59 MPa | 31.83 MPa | 3.9 % |
+| `fem.modal.cantilever1` | 52.32 Hz | 52.22 Hz | 0.2 % |
+| `fem.modal.cantilever2` | 327.0 Hz | 327.3 Hz | 0.1 % |
+| `fem.modal.freefree1` | 331.6 Hz | 332.3 Hz | 0.2 % |
+| `fem.buckling.euler` | 5.408 | 5.397 | 0.2 % |
+| `fem.elastica.deflection` | 120.4 mm | 120.7 mm | 0.3 % |
+| `fem.plastic.rod` | 0.3895 % | 0.3916 % | 0.5 % |
+| `fem.orthotropic.rod` | 0.1042 % | 0.1042 % | < 0.1 % |
+| `thermal.wall`, `.fin`, `.source` | 226.0, 80.1, 45.0 °C | same | < 0.1 % |
+| `thermal.lumped` | 49.60 °C | 49.43 °C | 0.3 % |
+| `thermal.stress` | 127.8 MPa | 126 MPa | 1.4 % |
+
+This run found two errors that unit tests cannot see:
+
+- **Multithreaded SPOOLES is wrong on arm64.** The direct solver of Ubuntu's
+  `calculix-ccx` returned random wrong results with 4–10 threads and no message
+  (the same static deck: 2.2, 10, 97, 100 or 133 mm; exact: 133 mm). Runs on
+  Apple silicon with Kernfield up to 1.10.10 are affected and have to be
+  repeated. The factorisation now uses one core there; assembly, result
+  recovery and the iterative solver were exact with 8 threads and keep them.
+- **Free parts gave no eigenmodes.** The rigid-body bound was written as the
+  upper frequency limit. The six rigid-body modes are now requested on top and
+  left out when reading.
+
+To repeat the runs from the command line:
+`TEST_RUNNER_KERNFIELD_REFERENCE_CASES="fem.,thermal." xcodebuild test … -only-testing:"Kernfield - Open Engineering WorkbenchTests/RealSolverReferenceTests"`.
 
 ### Modal analysis
 
@@ -74,7 +177,7 @@ Bar 400 × 20 × 10 mm, bending about the thin side, f = (βL)²/(2πL²)·√(E
 The first-order hexes are slightly stiff in bending (5 cells over 10 mm), so the
 frequencies come out ~1 % high. Eigenvalue table and mode-shape parsing:
 `testModalResultsReadFrequenciesAndShapes`; rigid-body bound:
-`testModalDeckOfAFreeBarSkipsRigidBodyModes`.
+`testModalDeckOfAFreeBarRequestsRigidBodyModesOnTop`.
 
 ### Fatigue
 
@@ -155,6 +258,10 @@ Invalid input (no yield strength, original stress already above the allowable)
 gives a message (`…testInvalidInputIsRejectedWithAMessage`), settings with
 preserve faces round-trip (`…testSettingsRoundTrip`). The proposal itself is not
 a validated design: it must be meshed and solved again in FEM ("Check in FEM").
+
+The bionic optimiser (`TopologyBionicOptimizerTests`) is checked for material on the
+load paths, more volume when overstressed, a closed smooth surface and
+termination. Its element stiffness and compliance are those of Generative Design below.
 
 ## Generative Design
 
@@ -257,6 +364,24 @@ mirror `RocketReferenceEngines` (public data).
 The default final drive was 4:1, giving a 108 m/s top speed with 24 N·m wheel
 motors and a 5.5 s acceleration run. It is now 13:1 (AMK-class motors). Saved
 projects keep their own ratio.
+
+## Suspension
+
+| Case | Reference | Tolerance | Test |
+|---|---|---|---|
+| Link lengths and upright over ±30 mm travel | rigid bodies | 1e-5 mm | `SuspensionTests.testLinkLengthsStayConstantOverTravel` |
+| Equal, parallel arms | no camber or toe change, roll centre on the ground | 1e-5°, 1e-3 mm | `…testParallelogramKeepsCamberAndRollCentreOnTheGround` |
+| Converging arms | roll centre from the instant centre | 0.05 mm | `…testRollCentreFollowsTheInstantCentre` |
+| Wheel loads of all four wheels | sum = weight | 1e-6 N | `…testWheelLoadsBalanceTheVehicle` |
+| Joint forces | force and moment equilibrium; pushrod by virtual work | 1e-6 N; 0.5 % | `…testJointForcesHoldTheUprightInEquilibrium` |
+
+## Laminate
+
+| Case | Reference | Tolerance | Test |
+|---|---|---|---|
+| Off-axis ply 15° to 70° | closed form 1/Ex | 1e-3 MPa | `LaminateTests.testOffAxisModulusMatchesTheClosedForm` |
+| [0/45/−45/90]s | in-plane isotropic, G = E/2(1 + ν) | 1e-6 | `…testQuasiIsotropicLayup` |
+| Sandwich in bending | faces at their distance from the middle | 0.5 % | `…testSandwichBendingStiffness` |
 
 ## Gears
 

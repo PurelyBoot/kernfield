@@ -324,6 +324,13 @@ struct GeometryImportService {
             cancellation: cancellation,
             progress: progress
         )
+        // The preview is the finer, part-by-part picture of the STEP: keep it
+        // as display surface next to the work mesh. Without it the views show the work mesh.
+        if let structure = pending.assembly, let meshURL = Optional(imported.storedURL),
+           let surface = try? STEPDisplaySurface.make(structure: structure, selection: pending.selection, unitScale: options.unitScale),
+           surface.matches(imported.boundingBox) {
+            try? surface.write(to: STEPDisplaySurface.url(forSTL: meshURL))
+        }
         // Drop the draft preview STL — the work mesh replaces it in the project.
         try? fileManager.removeItem(at: pending.previewSTLURL)
         return imported

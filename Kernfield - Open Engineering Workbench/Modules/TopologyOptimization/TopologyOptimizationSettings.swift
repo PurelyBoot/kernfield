@@ -60,10 +60,28 @@ enum TopologyObjective: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 }
 
+/// How material is distributed in a bionic run.
+enum TopologyBionicStructure: String, CaseIterable, Identifiable, Codable, Sendable {
+    /// Stiffest shape for the volume; thin webs may close between ribs.
+    case loadPaths
+    /// Local density limit: walls dissolve into a network of struts.
+    case bone
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .loadPaths: return L("Load paths (stiffest)")
+        case .bone: return L("Bone structure (strut network)")
+        }
+    }
+}
+
 /// A geometric manufacturing constraint applied while material is removed.
 /// It is deliberately separate from the stress criterion: it does not claim to
 /// predict the stiffness of a newly created lattice.
 enum TopologyGeometryStyle: String, CaseIterable, Identifiable, Codable, Sendable {
+    /// Load-path optimisation with a solve in every iteration, no pattern.
+    case bionic
     case stressGuided
     case triangular
     case circular
@@ -71,6 +89,7 @@ enum TopologyGeometryStyle: String, CaseIterable, Identifiable, Codable, Sendabl
     var id: String { rawValue }
     var title: String {
         switch self {
+        case .bionic: return L("Bionic · load-path optimised")
         case .stressGuided: return L("Freeform · stress-guided")
         case .triangular: return L("Triangular lattice · stress-guided")
         case .circular: return L("Circular openings · stress-guided")
@@ -101,6 +120,15 @@ struct TopologyOptimizationSettings: Equatable, Codable, Sendable {
     var latticeStrutMillimetres: Double
     /// Extra faces the user wants kept (in addition to FEM load/support regions).
     var preserveRegions: [FEMFaceRegion]
+    var bionicStructure: TopologyBionicStructure = .bone
+    /// Bionic: first volume target (share of the designable volume).
+    var bionicVolumeFraction: Double = 0.3
+    /// Bionic: thinnest member [mm]; 0 = as thin as the grid resolves.
+    var bionicMemberMillimetres: Double = 0
+    /// Bionic: upper bound of finite elements.
+    var bionicMaxElements: Int = 40_000
+    /// Bionic: add volume until yield / safety factor holds.
+    var bionicEnforceStress = true
 
     static let standard = TopologyOptimizationSettings(
         objective: .stressLimitedWeight,
@@ -109,7 +137,7 @@ struct TopologyOptimizationSettings: Equatable, Codable, Sendable {
         filterRadiusMillimetres: 0,
         simpPenalty: 3.0,
         maxIterations: 80,
-        geometryStyle: .triangular,
+        geometryStyle: .bionic,
         latticeCellMillimetres: 12,
         latticeStrutMillimetres: 3,
         preserveRegions: []
@@ -126,6 +154,7 @@ struct TopologyOptimizationSettings: Equatable, Codable, Sendable {
         case filterRadiusMillimetres, simpPenalty, maxIterations
         case geometryStyle, latticeCellMillimetres, latticeStrutMillimetres
         case preserveRegions
+        case bionicStructure, bionicVolumeFraction, bionicMemberMillimetres, bionicMaxElements, bionicEnforceStress
         case volumeFraction // legacy — ignored on decode
     }
 
@@ -165,6 +194,11 @@ struct TopologyOptimizationSettings: Equatable, Codable, Sendable {
         latticeCellMillimetres = try c.decodeIfPresent(Double.self, forKey: .latticeCellMillimetres) ?? 12
         latticeStrutMillimetres = try c.decodeIfPresent(Double.self, forKey: .latticeStrutMillimetres) ?? 3
         preserveRegions = try c.decodeIfPresent([FEMFaceRegion].self, forKey: .preserveRegions) ?? []
+        bionicStructure = (try? c.decodeIfPresent(TopologyBionicStructure.self, forKey: .bionicStructure)) ?? .bone
+        bionicVolumeFraction = try c.decodeIfPresent(Double.self, forKey: .bionicVolumeFraction) ?? 0.3
+        bionicMemberMillimetres = try c.decodeIfPresent(Double.self, forKey: .bionicMemberMillimetres) ?? 0
+        bionicMaxElements = try c.decodeIfPresent(Int.self, forKey: .bionicMaxElements) ?? 40_000
+        bionicEnforceStress = try c.decodeIfPresent(Bool.self, forKey: .bionicEnforceStress) ?? true
         _ = try c.decodeIfPresent(Double.self, forKey: .volumeFraction)
     }
 
@@ -180,5 +214,10 @@ struct TopologyOptimizationSettings: Equatable, Codable, Sendable {
         try c.encode(latticeCellMillimetres, forKey: .latticeCellMillimetres)
         try c.encode(latticeStrutMillimetres, forKey: .latticeStrutMillimetres)
         try c.encode(preserveRegions, forKey: .preserveRegions)
+        try c.encode(bionicStructure, forKey: .bionicStructure)
+        try c.encode(bionicVolumeFraction, forKey: .bionicVolumeFraction)
+        try c.encode(bionicMemberMillimetres, forKey: .bionicMemberMillimetres)
+        try c.encode(bionicMaxElements, forKey: .bionicMaxElements)
+        try c.encode(bionicEnforceStress, forKey: .bionicEnforceStress)
     }
 }

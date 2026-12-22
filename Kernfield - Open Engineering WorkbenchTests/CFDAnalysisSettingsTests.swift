@@ -58,6 +58,21 @@ final class CFDAnalysisSettingsTests: XCTestCase {
         XCTAssertEqual(domain.maxX, 90, accuracy: 1e-9)
     }
 
+    /// Chord 200, span 600, 24 mm thick: the clearance follows half the chord,
+    /// not the thickness; a car-like body keeps its own height.
+    func testTunnelOfAFlatWingIsHigherThanItsChord() {
+        let wing = STLBoundingBox(minX: 0, maxX: 200, minY: -300, maxY: 300, minZ: 0, maxZ: 24)
+        let free = DomainCalculator.calculate(for: wing, flowDirection: .plusX, groundMode: .freeFlow)
+        XCTAssertEqual(free.minZ, -300)
+        XCTAssertEqual(free.maxZ, 324)
+        XCTAssertEqual(free.maxY, 300 + 1800)
+        let ground = DomainCalculator.calculate(for: wing, flowDirection: .plusX, groundMode: .fixedGround)
+        XCTAssertEqual(ground.minZ, 0)
+        XCTAssertEqual(ground.maxZ, 424)
+        let car = STLBoundingBox(minX: 0, maxX: 3000, minY: -700, maxY: 700, minZ: 0, maxZ: 1200)
+        XCTAssertEqual(DomainCalculator.calculate(for: car, flowDirection: .plusX, groundMode: .freeFlow).maxZ, 1200 + 3600)
+    }
+
     func testDomainFactorsAffectTheCorrectFlowAndGroundSides() {
         let box = STLBoundingBox(minX: 0, maxX: 10, minY: 0, maxY: 5, minZ: 2, maxZ: 6)
         var sizing = CFDDomainSizing.standard

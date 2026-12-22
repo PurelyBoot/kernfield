@@ -40,7 +40,7 @@ enum TopologySmoothSurface {
         var errorDescription: String? { L("The proposal has no material to build a surface from.") }
     }
 
-    static func build(from solid: VoxelSolid, original: VoxelSolid?, smoothing: TopologySurfaceSmoothing) throws -> Result {
+    static func build(from solid: VoxelSolid, original: VoxelSolid?, smoothing: TopologySurfaceSmoothing, field density: [Float]? = nil) throws -> Result {
         let cellVolume = solid.dx * solid.dy * solid.dz
         let voxelVolume = Double(solid.solid.filter { $0 }.count) * cellVolume
         guard voxelVolume > 0 else { throw Failure.empty }
@@ -53,6 +53,14 @@ enum TopologySmoothSurface {
         for z in 0..<solid.nz { for y in 0..<solid.ny { for x in 0..<solid.nx where solid.solid[solid.index(x, y, z)] {
             field[index(x + pad, y + pad, z + pad)] = 1
         } } }
+        // A continuous density places the surface inside the cells. It is clamped
+        // to the kept voxels, so connections and preserved faces stay as decided.
+        if let density, density.count == solid.solid.count {
+            for z in 0..<solid.nz { for y in 0..<solid.ny { for x in 0..<solid.nx {
+                let i = solid.index(x, y, z)
+                field[index(x + pad, y + pad, z + pad)] = solid.solid[i] ? max(0.55, density[i]) : min(0.45, density[i])
+            } } }
+        }
 
         // 2. Surface nets: one vertex per lattice cube that the iso-surface crosses.
         let iso: Float = 0.5
@@ -118,7 +126,9 @@ enum TopologySmoothSurface {
                     for (plane, boundaryCell) in [(low[axis], 0), (high[axis], counts[axis] - 1)] where abs(p[axis] - plane) < 0.8 * cell[axis] {
                         var c = [cellIndex(0), cellIndex(1), cellIndex(2)]
                         c[axis] = boundaryCell
-                        guard original.solid[original.index(c[0], c[1], c[2])] else { continue }
+                        let boundary = original.index(c[0], c[1], c[2])
+                        // With a density field the surface may curve away next to the domain face.
+                        guard density == nil ? original.solid[boundary] : solid.solid[boundary] else { continue }
                         p[axis] = plane
                         locks[i][axis] = 0
                     }

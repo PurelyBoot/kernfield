@@ -343,13 +343,13 @@ enum FormulaStudentPointMassModel {
     }
 
     private static func accelerationLimiter(settings s: FormulaStudentSettings, speed: Double, acceleration: Double) -> String {
-        let downforce = 0.5 * airDensity * s.clA * speed * speed
+        let downforce = 0.5 * airDensity * s.clA(at: speed) * speed * speed
         let batteryFactor = s.event == .endurance ? s.batteryThermalFactor(s.startingBatteryTemperatureC) : 1
         let power = s.eventBatteryPowerLimit(for: s.event) * batteryFactor * 1_000 * s.drivetrainEfficiency / max(speed, 0.5)
         let motorFactor = s.event == .autocross ? s.motorThermalFactor(s.startingMotorTemperatureC) : 1
         let motor = motorWheelForce(settings: s, speed: speed) * motorFactor
-        let peakGrip = driveAxleGripLimit(settings: s, downforce: downforce, acceleration: acceleration)
-        let envelope = tireCapacity(settings: s, downforce: downforce, lateralForceNewtons: 0)
+        let peakGrip = driveAxleGripLimit(settings: s, speed: speed, downforce: downforce, acceleration: acceleration)
+        let envelope = tireCapacity(settings: s, speed: speed, downforce: downforce, lateralForceNewtons: 0)
         let cmd = FormulaStudentVCUControls.applyDrivePipeline(
             motorForceNewtons: motor,
             batteryPowerForceNewtons: power,
@@ -588,8 +588,8 @@ enum FormulaStudentPointMassModel {
 
     private static func availableAcceleration(settings s: FormulaStudentSettings, speed: Double, curvature: Double) -> Double {
         let m = longitudinalEffectiveMass(s)
-        let downforce = 0.5 * airDensity * s.clA * speed * speed
-        let drag = 0.5 * airDensity * s.cdA * speed * speed
+        let downforce = 0.5 * airDensity * s.clA(at: speed) * speed * speed
+        let drag = 0.5 * airDensity * s.cdA(at: speed) * speed * speed
         let lateral = s.massKg * speed * speed * abs(curvature)
         let batteryFactor = s.event == .endurance ? s.batteryThermalFactor(s.startingBatteryTemperatureC) : 1
         let power = s.eventBatteryPowerLimit(for: s.event) * batteryFactor * 1_000 * s.drivetrainEfficiency / max(speed, 0.5)
@@ -597,8 +597,8 @@ enum FormulaStudentPointMassModel {
         let motor = motorWheelForce(settings: s, speed: speed) * motorFactor
         var acceleration = 0.0
         for _ in 0..<4 {
-            let peakGrip = driveAxleGripLimit(settings: s, downforce: downforce, acceleration: acceleration)
-            let envelope = tireCapacity(settings: s, downforce: downforce, lateralForceNewtons: lateral)
+            let peakGrip = driveAxleGripLimit(settings: s, speed: speed, downforce: downforce, acceleration: acceleration)
+            let envelope = tireCapacity(settings: s, speed: speed, downforce: downforce, lateralForceNewtons: lateral)
             let cmd = FormulaStudentVCUControls.applyDrivePipeline(
                 motorForceNewtons: motor,
                 batteryPowerForceNewtons: power,
@@ -623,10 +623,10 @@ enum FormulaStudentPointMassModel {
         curvature: Double,
         regenPowerKW: Double? = nil
     ) -> Double {
-        let downforce = 0.5 * airDensity * s.clA * speed * speed
-        let drag = 0.5 * airDensity * s.cdA * speed * speed
+        let downforce = 0.5 * airDensity * s.clA(at: speed) * speed * speed
+        let drag = 0.5 * airDensity * s.cdA(at: speed) * speed * speed
         let lateral = s.massKg * speed * speed * abs(curvature)
-        let tireForce = tireCapacity(settings: s, downforce: downforce, lateralForceNewtons: lateral)
+        let tireForce = tireCapacity(settings: s, speed: speed, downforce: downforce, lateralForceNewtons: lateral)
         let regenCapKW = max(0, regenPowerKW ?? (s.event == .endurance ? s.regenLimitAtSOC(s.enduranceStartingSOCPercent) : s.maxRegenPowerKW))
         // Battery/inverter limit is electrical; shaft force is P/(η·v), matching drive.
         let regenForce = min(tireForce, regenCapKW * 1_000 / (max(speed, 0.5) * max(s.drivetrainEfficiency, 0.1)))
@@ -643,8 +643,8 @@ enum FormulaStudentPointMassModel {
         for _ in 0..<4 {
             let sprungMass = max(0, s.massKg - 4 * s.unsprungMassPerCornerKg)
             let transfer = sprungMass * decel * s.cgHeightMetres / s.wheelbaseMetres
-            let frontLoad = s.massKg * gravity * s.frontWeightDistribution + downforce * s.frontAeroBalance + transfer
-            let rearLoad = s.massKg * gravity * (1 - s.frontWeightDistribution) + downforce * (1 - s.frontAeroBalance) - transfer
+            let frontLoad = s.massKg * gravity * s.frontWeightDistribution + downforce * s.frontAeroBalance(at: speed) + transfer
+            let rearLoad = s.massKg * gravity * (1 - s.frontWeightDistribution) + downforce * (1 - s.frontAeroBalance(at: speed)) - transfer
             axleLimited = min(
                 tireForce,
                 s.tireFriction * max(frontLoad, 0) / max(frontShare, 0.05),
@@ -662,14 +662,14 @@ enum FormulaStudentPointMassModel {
         return (combined + drag) / effectiveMass
     }
 
-    private static func driveAxleGripLimit(settings s: FormulaStudentSettings, downforce: Double, acceleration: Double) -> Double {
+    private static func driveAxleGripLimit(settings s: FormulaStudentSettings, speed: Double, downforce: Double, acceleration: Double) -> Double {
         let loads = FormulaStudentVCUControls.axleNormalLoads(
             massKg: s.massKg,
             unsprungPerCornerKg: s.unsprungMassPerCornerKg,
             gravity: gravity,
             frontWeightDistribution: s.frontWeightDistribution,
             aeroDownforceNewtons: downforce,
-            frontAeroBalance: s.frontAeroBalance,
+            frontAeroBalance: s.frontAeroBalance(at: speed),
             longitudinalAcceleration: acceleration,
             wheelbaseMetres: s.wheelbaseMetres,
             cgHeightMetres: s.cgHeightMetres
@@ -697,13 +697,13 @@ enum FormulaStudentPointMassModel {
         guard curvature > 1e-9 else { return motorRPMVehicleSpeed(s) }
         let maxV = motorRPMVehicleSpeed(s)
         func feasible(_ v: Double) -> Bool {
-            let downforce = 0.5 * airDensity * s.clA * v * v
+            let downforce = 0.5 * airDensity * s.clA(at: v) * v * v
             let lateral = s.massKg * v * v * curvature
-            let drag = 0.5 * airDensity * s.cdA * v * v
+            let drag = 0.5 * airDensity * s.cdA(at: v) * v * v
             // tireCapacity returns the remaining longitudinal capacity after
             // subtracting lateral demand. For corner speed, compare the raw
             // available tire force against the combined lateral demand and drag.
-            let grip = tireCapacity(settings: s, downforce: downforce, lateralForceNewtons: 0)
+            let grip = tireCapacity(settings: s, speed: v, downforce: downforce, lateralForceNewtons: 0)
             guard hypot(lateral, drag) <= grip else { return false }
             let batteryFactor = s.event == .endurance ? s.batteryThermalFactor(s.startingBatteryTemperatureC) : 1
             let motorFactor = s.event == .autocross ? s.motorThermalFactor(s.startingMotorTemperatureC) : 1
@@ -721,14 +721,14 @@ enum FormulaStudentPointMassModel {
     /// Longitudinal tire force left after the friction circle spends
     /// `lateralForceNewtons` (= m·v²·|κ|). Soft demerit for lateral load transfer
     /// uses a_y = F_y/m on the sprung mass.
-    private static func tireCapacity(settings s: FormulaStudentSettings, downforce: Double, lateralForceNewtons: Double) -> Double {
+    private static func tireCapacity(settings s: FormulaStudentSettings, speed: Double, downforce: Double, lateralForceNewtons: Double) -> Double {
         let totalNormal = s.massKg * gravity + downforce
         let sprungMass = max(0, s.massKg - 4 * s.unsprungMassPerCornerKg)
         let latTransfer = max(0, lateralForceNewtons) * (sprungMass / max(s.massKg, 1e-9))
             * s.cgHeightMetres / s.trackWidthMetres
         let springSum = s.frontSpringRateNPerMM + s.rearSpringRateNPerMM
         let rollFront = s.suspensionEnabled && springSum > 0 ? s.frontSpringRateNPerMM / springSum : 0.5
-        let frontNormal = s.massKg * gravity * s.frontWeightDistribution + downforce * s.frontAeroBalance
+        let frontNormal = s.massKg * gravity * s.frontWeightDistribution + downforce * s.frontAeroBalance(at: speed)
         let rearNormal = totalNormal - frontNormal
         let frontAxleTransfer = latTransfer * rollFront
         let rearAxleTransfer = latTransfer * (1 - rollFront)
@@ -757,9 +757,9 @@ enum FormulaStudentPointMassModel {
         let yawRate = speed * curvature
         let leftGroundSpeed = max(0, speed - yawRate * s.trackWidthMetres * 0.5)
         let rightGroundSpeed = max(0, speed + yawRate * s.trackWidthMetres * 0.5)
-        let drag = 0.5 * airDensity * s.cdA * speed * speed
+        let drag = 0.5 * airDensity * s.cdA(at: speed) * speed * speed
         let deliveredDriveForce = max(0, longitudinalEffectiveMass(s) * longitudinalAcceleration + drag)
-        let peakGrip = driveAxleGripLimit(settings: s, downforce: 0.5 * airDensity * s.clA * speed * speed, acceleration: longitudinalAcceleration)
+        let peakGrip = driveAxleGripLimit(settings: s, speed: speed, downforce: 0.5 * airDensity * s.clA(at: speed) * speed * speed, acceleration: longitudinalAcceleration)
         let driveSlip = s.vcuControlsEnabled
             ? min(s.allowedDriveSlipPercent, FormulaStudentVCUControls.risingBranchSlipPercent(
                 forceNewtons: deliveredDriveForce,
@@ -818,7 +818,7 @@ enum FormulaStudentPointMassModel {
     }
 
     private static func batteryPowerDrawKW(settings s: FormulaStudentSettings, speed: Double, acceleration: Double, curvature: Double, socPercent: Double? = nil) -> Double {
-        let longitudinalForce = longitudinalEffectiveMass(s) * acceleration + 0.5 * airDensity * s.cdA * speed * speed
+        let longitudinalForce = longitudinalEffectiveMass(s) * acceleration + 0.5 * airDensity * s.cdA(at: speed) * speed * speed
         if longitudinalForce >= 0 {
             let wheelPower = longitudinalForce * speed
             let cap = s.eventBatteryPowerLimit(for: s.event)

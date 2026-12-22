@@ -50,3 +50,16 @@ struct ComputeTimingSummaryView: View {
         return String(format: "%d h %d min", Int(seconds / 3_600), Int(seconds.truncatingRemainder(dividingBy: 3_600) / 60))
     }
 }
+
+/// Warning above results that a later fix changes.
+struct OutdatedResultNotes: View {
+    var notes: [String]
+
+    var body: some View {
+        ForEach(notes, id: \.self) { note in
+            Label(note, systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}

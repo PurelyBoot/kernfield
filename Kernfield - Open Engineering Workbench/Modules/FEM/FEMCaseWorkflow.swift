@@ -333,6 +333,7 @@ extension FEMAnalysisKind {
         switch self {
         case .staticLinear: return L("Does my part hold? Stresses, deformation and safety under load.")
         case .modal: return L("At which frequencies does it vibrate? Loads are not needed.")
+        case .buckling: return L("Does a slender or thin part buckle before it yields?")
         case .dynamicTransient: return L("Time-dependent loads such as impacts.")
         }
     }
@@ -341,6 +342,7 @@ extension FEMAnalysisKind {
         switch self {
         case .staticLinear: return "scalemass"
         case .modal: return "waveform.path"
+        case .buckling: return "arrow.down.and.line.horizontal.and.arrow.up"
         case .dynamicTransient: return "timer"
         }
     }

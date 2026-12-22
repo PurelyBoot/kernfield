@@ -38,7 +38,7 @@ enum GeometryFileCleanup {
 
     private static func files(of reference: GeometryReference, bundleURL: URL) -> [URL] {
         let mesh = resolve(reference.relativePath, bundleURL: bundleURL)
-        return [mesh, STEPFaceCatalog.sidecarURL(forSTL: mesh)]
+        return [mesh, STEPFaceCatalog.sidecarURL(forSTL: mesh), STEPDisplaySurface.url(forSTL: mesh)]
             + [reference.masterRelativePath, reference.voxelRelativePath, reference.toolpathRelativePath]
                 .compactMap { $0 }
                 .map { resolve($0, bundleURL: bundleURL) }

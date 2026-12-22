@@ -14,8 +14,14 @@ struct FEMModalPanel: View {
     @State private var amplitude = 0.6
 
     var body: some View {
-        GroupBox("Eigenmodes") {
+        GroupBox(modal.isBuckling ? L("Buckling") : L("Eigenmodes")) {
             VStack(alignment: .leading, spacing: 10) {
+                if modal.isBuckling, let factor = modal.modes.map(\.frequencyHz).filter({ $0 > 0 }).min() {
+                    Label(factor < 1 ? String(format: L("The part buckles below the applied load (factor %.2f)."), factor)
+                          : String(format: L("The loads may grow by a factor of %.2f until the part buckles."), factor),
+                          systemImage: factor < 1 ? "xmark.octagon" : factor < 3 ? "exclamationmark.triangle" : "checkmark.circle")
+                        .foregroundStyle(factor < 1 ? .red : factor < 3 ? .orange : .green)
+                }
                 if modal.excludedRigidBodyModes > 0 {
                     Text("\(modal.excludedRigidBodyModes) rigid-body modes below \(CalculiXInpWriter.rigidBodyCutoffHz.formatted()) Hz left out.")
                         .font(.caption)
@@ -24,13 +30,13 @@ struct FEMModalPanel: View {
                 Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
                     GridRow {
                         Text("Mode").font(.caption.weight(.semibold))
-                        Text("Frequency").font(.caption.weight(.semibold))
+                        Text(modal.isBuckling ? L("Load factor") : L("Frequency")).font(.caption.weight(.semibold))
                         Text("")
                     }
                     ForEach(Array(modal.modes.enumerated()), id: \.offset) { index, mode in
                         GridRow {
                             Text("\(mode.number)").monospacedDigit()
-                            Text(String(format: "%.4g Hz", mode.frequencyHz)).monospacedDigit()
+                            Text(String(format: modal.isBuckling ? "%.4g ×" : "%.4g Hz", mode.frequencyHz)).monospacedDigit()
                             Button("Show", systemImage: model.femSelectedMode == index ? "eye.fill" : "eye") {
                                 model.selectFEMMode(index)
                             }

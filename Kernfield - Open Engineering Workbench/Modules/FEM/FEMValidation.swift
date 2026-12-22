@@ -77,7 +77,8 @@ struct FEMResultAssessment: Equatable, Sendable {
 
     static func evaluate(
         peakVonMisesPa: Double?, typicalVonMisesPa: Double?, maxDisplacementMetres: Double?,
-        modelExtentMetres: Double?, yieldStrengthPa: Double?, designSafetyFactor: Double
+        modelExtentMetres: Double?, yieldStrengthPa: Double?, designSafetyFactor: Double,
+        allowsLargeDeformation: Bool = false, plasticStrain: Double? = nil, elongationAtBreakPercent: Double? = nil
     ) -> FEMResultAssessment {
         var checks: [FEMValidationCheck] = []
         let design = max(designSafetyFactor, 1)
@@ -88,7 +89,15 @@ struct FEMResultAssessment: Equatable, Sendable {
         let typicalSF = yield.flatMap { y in typical.map { y / $0 } }
         var verdict = Verdict.pass
 
-        if let minimum, let typicalSF {
+        if let plasticStrain, plasticStrain > 1e-6 {
+            // After yield the stress says little; judge the strain.
+            let limit = elongationAtBreakPercent.map { $0 / 100 }
+            let breaks = limit.map { plasticStrain * design > $0 } ?? false
+            verdict = breaks ? .fail : .review
+            checks.append(.init(id: "sf", title: L("Safety against yield"), detail: breaks
+                ? String(format: L("The part yields up to %.2f %% plastic strain – too close to the elongation at break."), plasticStrain * 100)
+                : String(format: L("The part yields locally: %.2f %% plastic strain remains after unloading."), plasticStrain * 100), state: breaks ? .fail : .warning))
+        } else if let minimum, let typicalSF {
             if minimum >= design {
                 checks.append(.init(id: "sf", title: L("Safety against yield"), detail: String(format: L("Minimum safety factor %.2f ≥ target %.2f."), minimum, design), state: .pass))
             } else if typicalSF >= design {
@@ -115,7 +124,9 @@ struct FEMResultAssessment: Equatable, Sendable {
 
         if let displacement = maxDisplacementMetres, let extent = modelExtentMetres, extent > 0 {
             let ratio = displacement / extent
-            if ratio > largeDisplacementRatio * 4 {
+            if allowsLargeDeformation {
+                checks.append(.init(id: "displacement", title: L("Deformation size"), detail: String(format: L("Displacement is %.1f %% of the part size; large deformation was taken into account."), ratio * 100), state: .pass))
+            } else if ratio > largeDisplacementRatio * 4 {
                 verdict = .fail
                 checks.append(.init(id: "displacement", title: L("Deformation size"), detail: String(format: L("Displacement is %.0f %% of the part size. Check supports and units; linear theory does not apply."), ratio * 100), state: .fail))
             } else if ratio > largeDisplacementRatio {
@@ -143,6 +154,13 @@ extension FEMValidation {
     static func readiness(hasGeometry: Bool, material: EngineeringMaterial?, settings: FEMAnalysisSettings, hasCase: Bool) -> [FEMValidationCheck] {
         let hasSupport = settings.autoFixMinZ || !settings.surfaceSupports.isEmpty
         let hasLoad = abs(settings.gravityMagnitude) > 1e-12 || !settings.surfaceLoads.isEmpty || !settings.surfaceMoments.isEmpty || settings.cfdPressureLoad != nil
+        if let material, let problem = settings.nonlinear.problem(material: material, kind: settings.analysisKind) {
+            var plain = settings
+            plain.nonlinear = .init()
+            return readiness(hasGeometry: hasGeometry, material: material, settings: plain, hasCase: hasCase).map { check in
+                check.id == "material" ? .init(id: check.id, title: check.title, detail: problem, state: .fail) : check
+            }
+        }
         if settings.analysisKind == .modal {
             return [
                 .init(id: "geometry", title: L("Geometry"), detail: hasGeometry ? L("Active part selected.") : L("Import or build a part in Geometry first."), state: hasGeometry ? .pass : .fail),
@@ -156,7 +174,7 @@ extension FEMValidation {
             .init(id: "geometry", title: L("Geometry"), detail: hasGeometry ? L("Active part selected.") : L("Import or build a part in Geometry first."), state: hasGeometry ? .pass : .fail),
             .init(id: "material", title: L("Material"), detail: material.map { $0.yieldStrengthPa == nil ? L("\($0.name) has no yield strength – safety factors cannot be shown.") : L("\($0.name) assigned.") } ?? L("Select a material."), state: material == nil ? .fail : (material?.yieldStrengthPa == nil ? .warning : .pass)),
             .init(id: "supports", title: L("Supports"), detail: hasSupport ? L("\(settings.surfaceSupports.count) picked support(s)\(settings.autoFixMinZ ? " + " + L("fixed base") : "").") : L("Add at least one support, otherwise the model can move freely."), state: hasSupport ? .pass : .fail),
-            .init(id: "loads", title: L("Loads"), detail: hasLoad ? L("\(settings.surfaceLoads.count) load(s), \(settings.surfaceMoments.count) moment(s)\(abs(settings.gravityMagnitude) > 1e-12 ? " + " + L("gravity") : "").") : L("No load is defined; the result would be zero."), state: hasLoad ? .pass : .warning),
+            .init(id: "loads", title: L("Loads"), detail: hasLoad ? L("\(settings.surfaceLoads.count) load(s), \(settings.surfaceMoments.count) moment(s)\(abs(settings.gravityMagnitude) > 1e-12 ? " + " + L("gravity") : "").") : L("No load is defined; the result would be zero."), state: hasLoad ? .pass : settings.analysisKind == .buckling ? .fail : .warning),
             .init(id: "case", title: L("Mesh & case"), detail: hasCase ? L("CalculiX case is prepared.") : L("Create the mesh and case in step Mesh."), state: hasCase ? .pass : .fail)
         ]
     }

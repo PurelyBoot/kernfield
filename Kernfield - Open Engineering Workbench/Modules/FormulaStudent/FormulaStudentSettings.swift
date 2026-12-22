@@ -134,6 +134,8 @@ struct FormulaStudentSettings: Codable, Equatable, Sendable {
     var cdA = 0.90
     var clA = 3.50
     var frontAeroBalance = 0.42
+    /// Change of the three values above with speed, from a CFD aero map.
+    var aeroTable: FormulaStudentAeroTable?
     var batteryCapacityKWh = 7.0
     var maxBatteryPowerKW = 80.0
     var maxRegenPowerKW = 100.0
@@ -308,6 +310,7 @@ struct FormulaStudentSettings: Codable, Equatable, Sendable {
         cdA = try c.decodeIfPresent(Double.self, forKey: .cdA) ?? defaults.cdA
         clA = try c.decodeIfPresent(Double.self, forKey: .clA) ?? defaults.clA
         frontAeroBalance = try c.decodeIfPresent(Double.self, forKey: .frontAeroBalance) ?? defaults.frontAeroBalance
+        aeroTable = try? c.decodeIfPresent(FormulaStudentAeroTable.self, forKey: .aeroTable)
         batteryCapacityKWh = try c.decodeIfPresent(Double.self, forKey: .batteryCapacityKWh) ?? defaults.batteryCapacityKWh
         maxBatteryPowerKW = try c.decodeIfPresent(Double.self, forKey: .maxBatteryPowerKW) ?? defaults.maxBatteryPowerKW
         maxRegenPowerKW = try c.decodeIfPresent(Double.self, forKey: .maxRegenPowerKW) ?? defaults.maxRegenPowerKW
@@ -384,7 +387,7 @@ struct FormulaStudentSettings: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case event, drive, massKg, cdA, clA, frontAeroBalance, batteryCapacityKWh
+        case event, drive, massKg, cdA, clA, frontAeroBalance, aeroTable, batteryCapacityKWh
         case maxBatteryPowerKW, maxRegenPowerKW, enduranceBatteryPowerLimitKW, enduranceMaxRegenPowerKW, enduranceStartingSOCPercent
         case enduranceBatteryTemperatureLimitC, enduranceBatteryTemperatureDerateStartC
         case startingBatteryTemperatureC

@@ -109,7 +109,10 @@ final class WorkbenchModel {
     var vmRuntimeMetricsError: String?
     private var lastVMStatusPoll = Date.distantPast
     var hostRuntimeMetrics = HostRuntimeMetrics.sample()
-    var importedGeometryPath: String = ""
+    var importedGeometryPath: String = "" {
+        didSet { if importedGeometryPath != oldValue { prepareSTEPDisplaySurface() } }
+    }
+    @ObservationIgnored var stepDisplayJobs: Set<String> = []
     var activeGeometrySHA256: String?
     var geometrySourceChanged = false
     /// Parsed STL for face picking / highlights — avoids re-parsing huge aircraft meshes on every click.
@@ -189,6 +192,8 @@ final class WorkbenchModel {
     /// Surface used for the Topo-Opt preview, STL/STEP export and Send to FEM.
     var topoSurfaceSmoothing: TopologySurfaceSmoothing = .strong
     var topoSelectedRunID: UUID?
+    /// Set while a bionic run can be stopped.
+    var topoCancelFlag: GenerativeCancelFlag?
     /// Process-driven generative design (Modules/GenerativeDesign).
     let generativeDesign = GenerativeDesignState()
 
@@ -201,6 +206,8 @@ final class WorkbenchModel {
 
     var rocketSettings: RocketEngineSettings = .standard
     var formulaStudentSettings: FormulaStudentSettings = .standard
+    var suspensionSettings = SuspensionSettings()
+    var laminateSettings = LaminateSettings()
     var rocketStep: PropulsionWorkbenchStep = .cycle
     var rocketStatusText: String = L("Pick cycle & propellant, then evaluate ideal thrust / Isp.")
     var rocketPerformance: RocketPerformanceResult? = nil
@@ -230,10 +237,20 @@ final class WorkbenchModel {
     var meshStatusText: String = L("No mesh yet.")
     var isSimulationRunning = false
     var forceCoefficients: ForceCoefficientsResult? {
-        didSet { if forceCoefficients == nil { cfdShaftTorques = [] } }
+        didSet { if forceCoefficients == nil { cfdShaftTorques = []; cfdWallResolution = []; cfdPorousResults = []; cfdInternalFlowResult = nil } }
     }
     /// Torque and drive power of rotating parts in the loaded case.
     var cfdShaftTorques: [CFDShaftTorqueResult] = []
+    /// y⁺ of the first wall cell per patch.
+    var cfdWallResolution: [CFDWallResolution] = []
+    /// Air flow through radiators and filters.
+    var cfdPorousResults: [CFDPorousZoneResult] = []
+    /// Pressure loss and flow split of the loaded internal-flow case.
+    var cfdInternalFlowResult: CFDInternalFlowResult?
+    /// Role of the opening the next click on the model picks; nil while not picking.
+    var cfdOpeningPickRole: CFDOpeningRole?
+    /// Result of the duct check for the current openings.
+    var cfdOpeningCheck: CFDOpeningCheck?
     var forceStatusText: String = L("No force results loaded.")
     var exportStatusText: String = L("Ready to export.")
     private var solverRunTask: Task<Void, Never>?
@@ -456,6 +473,10 @@ final class WorkbenchModel {
                 image = "flame"
             } else if module.id.hasPrefix("vehicle.formulaStudent") {
                 image = "car.fill"
+            } else if module.id == SuspensionModule.moduleID {
+                image = "car.side"
+            } else if module.id == LaminateModule.moduleID {
+                image = "square.stack.3d.up"
             } else if module.id == "optimization" {
                 image = "arrow.triangle.branch"
             } else if module.id == "transmission.gears" {
@@ -588,6 +609,7 @@ final class WorkbenchModel {
         project = updated
 
         useAutomaticCharacteristicLength(for: imported.boundingBox)
+        adoptCellSizeForImportedBody()
         return true
     }
 
@@ -678,6 +700,9 @@ final class WorkbenchModel {
 
     var currentComputationalDomain: ComputationalDomain? {
         guard let geometryBoundingBox else { return nil }
+        if cfdSettings.caseKind == .internalFlow {
+            return CFDInternalFlowBuilder.backgroundBox(geometryBoundingBox, cellSize: cfdSettings.cellSizeMillimetres)
+        }
         guard cfdSettings.domainSizing.validationMessage(for: geometryBoundingBox) == nil else { return nil }
         let full: ComputationalDomain?
         if cfdSettings.domainSizing.mode == .manualBounds {
@@ -964,6 +989,21 @@ final class WorkbenchModel {
             flowDirection: cfdSettings.flowDirection
         )
         cfdSettings.characteristicLengthSource = .automaticStreamwise
+    }
+
+    /// Recommended background cell size when the set one is too coarse for the
+    /// shape of the body (external flow only).
+    var cfdFinerCellSizeNeeded: Double? {
+        guard cfdSettings.caseKind == .externalFlow, let box = geometryBoundingBox else { return nil }
+        return CFDBodyResolution.finerSizeNeeded(
+            cellSize: cfdSettings.cellSizeMillimetres, box: box, flowDirection: cfdSettings.flowDirection)
+    }
+
+    /// After an import: replaces an untouched preset that is too coarse for the
+    /// new body. A cell size typed by the user stays and only gets a warning.
+    func adoptCellSizeForImportedBody() {
+        guard [50, 100].contains(cfdSettings.cellSizeMillimetres), let size = cfdFinerCellSizeNeeded else { return }
+        cfdSettings.cellSizeMillimetres = size
     }
 
     func updateAutomaticCharacteristicLength() {
@@ -1623,6 +1663,9 @@ final class WorkbenchModel {
             )
             forceCoefficients = result
             cfdShaftTorques = CFDShaftTorqueResult.readAll(casePath: openFOAMCasePath, transient: result.isTimeAveraged)
+            cfdWallResolution = CFDWallResolution.readLatest(casePath: openFOAMCasePath)
+            cfdPorousResults = CFDPorousZoneResult.readAll(casePath: openFOAMCasePath)
+            cfdInternalFlowResult = CFDInternalFlowResult.read(casePath: openFOAMCasePath)
             forceStatusText = "Cd \(String(format: "%.4f", result.cd)) · Cl \(String(format: "%.4f", result.cl))"
         } catch {
             // Case may exist before a finished solve — keep UI usable.
@@ -3127,6 +3170,10 @@ final class WorkbenchModel {
     }
 
     func runTopologyOptimization() async {
+        if topoSettings.geometryStyle == .bionic {
+            await runBionicTopologyOptimization()
+            return
+        }
         guard verifyCaseGeometry(moduleID: "fem.calculix") else {
             topoStatusText = statusMessage
             return
@@ -3220,24 +3267,7 @@ final class WorkbenchModel {
                 )
             }.value
             computeProgress = 0.9
-            let mesh = try TopologyOptimizationPipeline.previewMesh(from: result)
-            topoDensityField = result.densities
-            topoResultsMesh = mesh
-            topoOptimizationResult = result
-            topoSolvedSettings = settings
-            topoCasePath = importedGeometryPath
-            let density = selectedFEMMaterial?.densityKgM3
-            let cellVolume = result.solid.dx * result.solid.dy * result.solid.dz * 1e-9
-            let originalCells = Double(result.solid.solidCellCount)
-            let record = TopologyRunRecord(
-                number: (topoRunHistory.last?.number ?? 0) + 1,
-                settings: settings,
-                result: result,
-                keptMassKilograms: density.map { $0 * cellVolume * originalCells * result.volumeFractionAchieved },
-                originalMassKilograms: density.map { $0 * cellVolume * originalCells }
-            )
-            TopologyRunHistory.append(record, to: &topoRunHistory)
-            topoSelectedRunID = record.id
+            try storeTopologyResult(result, settings: settings)
             let text = String(
                 format: L("Unvalidated proposal · SF=%.1f · reference σ=%@ · kept volume≈%.0f%% · original-field peak on kept voxels≈%@ · %@"),
                 result.safetyFactor,
@@ -3259,7 +3289,32 @@ final class WorkbenchModel {
         }
     }
 
-    private func formatTopoStress(_ pa: Double) -> String {
+    /// Shows a finished run and adds it to the comparison table.
+    func storeTopologyResult(_ result: TopologyOptimizationResult, settings: TopologyOptimizationSettings) throws {
+        topoResultsMesh = try TopologyOptimizationPipeline.previewMesh(from: result)
+        topoDensityField = result.densities
+        topoOptimizationResult = result
+        topoSolvedSettings = settings
+        topoCasePath = importedGeometryPath
+        let density = selectedFEMMaterial?.densityKgM3
+        let cellVolume = result.solid.dx * result.solid.dy * result.solid.dz * 1e-9
+        let originalCells = Double(result.solid.solidCellCount)
+        let record = TopologyRunRecord(
+            number: (topoRunHistory.last?.number ?? 0) + 1,
+            settings: settings,
+            result: result,
+            keptMassKilograms: density.map { $0 * cellVolume * originalCells * result.volumeFractionAchieved },
+            originalMassKilograms: density.map { $0 * cellVolume * originalCells }
+        )
+        TopologyRunHistory.append(record, to: &topoRunHistory)
+        topoSelectedRunID = record.id
+    }
+
+    /// Grid the current proposal lives on. A bionic run may use a coarser grid
+    /// than the FEM case, so exports must not combine it with the case's voxels.
+    var topoProposalDesignSpace: VoxelSolid? { topoOptimizationResult?.solid ?? cachedImportedVoxelSolid }
+
+    func formatTopoStress(_ pa: Double) -> String {
         if pa >= 1e6 { return String(format: "%.1f MPa", pa / 1e6) }
         if pa >= 1e3 { return String(format: "%.1f kPa", pa / 1e3) }
         return String(format: "%.3g Pa", pa)
@@ -3319,7 +3374,7 @@ final class WorkbenchModel {
 
     @MainActor
     func exportTopologySTL() {
-        guard let solid = cachedImportedVoxelSolid, let densities = topoDensityField else {
+        guard let solid = topoProposalDesignSpace, let densities = topoDensityField else {
             topoStatusText = TopologyResultExportError.noResult.errorDescription ?? L("No result.")
             statusMessage = topoStatusText
             return
@@ -3330,7 +3385,8 @@ final class WorkbenchModel {
                 densities: densities,
                 projectBundleURL: projectBundleURL,
                 projectName: project.name,
-                smoothing: topoSurfaceSmoothing
+                smoothing: topoSurfaceSmoothing,
+                field: topoOptimizationResult?.surfaceField
             )
             topoStatusText = L("Exported smoothed STL: \(url.lastPathComponent)")
             statusMessage = topoStatusText
@@ -3343,7 +3399,7 @@ final class WorkbenchModel {
 
     @MainActor
     func exportTopologySTEP() {
-        guard let solid = cachedImportedVoxelSolid, let densities = topoDensityField else {
+        guard let solid = topoProposalDesignSpace, let densities = topoDensityField else {
             topoStatusText = TopologyResultExportError.noResult.errorDescription ?? L("No result.")
             statusMessage = topoStatusText
             return
@@ -3354,7 +3410,8 @@ final class WorkbenchModel {
                 densities: densities,
                 projectBundleURL: projectBundleURL,
                 projectName: project.name,
-                smoothing: topoSurfaceSmoothing
+                smoothing: topoSurfaceSmoothing,
+                field: topoOptimizationResult?.surfaceField
             )
             topoStatusText = L("Exported faceted STEP (no FreeCAD): \(url.lastPathComponent). Tessellated mesh in STEP — not NURBS CAD.")
             statusMessage = topoStatusText
@@ -3374,7 +3431,7 @@ final class WorkbenchModel {
             statusMessage = topoStatusText
             return
         }
-        guard let solid = cachedImportedVoxelSolid, let densities = topoDensityField else {
+        guard let solid = topoProposalDesignSpace, let densities = topoDensityField else {
             topoStatusText = TopologyResultExportError.noResult.errorDescription ?? L("No result.")
             statusMessage = topoStatusText
             return
@@ -3388,13 +3445,15 @@ final class WorkbenchModel {
         do {
             let projectName = project.name
             let smoothing = topoSurfaceSmoothing
+            let field = topoOptimizationResult?.surfaceField
             let written = try await Task.detached(priority: .userInitiated) {
                 try TopologyResultExport.writeIntoProject(
                     designSpace: solid,
                     densities: densities,
                     projectBundleURL: bundle,
                     projectName: projectName,
-                smoothing: smoothing
+                    smoothing: smoothing,
+                    field: field
                 )
             }.value
             computeProgress = 0.9
@@ -3494,9 +3553,9 @@ final class WorkbenchModel {
         var nodal = nodal
         femModalResults = nil
         femSelectedMode = 0
-        if femSettings.analysisKind == .modal, !calculiXCasePath.isEmpty {
+        if [.modal, .buckling].contains(femSettings.analysisKind), !calculiXCasePath.isEmpty {
             do {
-                let modal = try FEMModalResults.read(
+                let modal = try femSettings.analysisKind == .buckling ? FEMModalResults.readBuckling(casePath: calculiXCasePath) : FEMModalResults.read(
                     casePath: calculiXCasePath,
                     rigidBodyCutoffHz: femSettings.modalExcludeRigidBodyModes ? CalculiXInpWriter.rigidBodyCutoffHz : nil
                 )
@@ -4297,6 +4356,9 @@ final class WorkbenchModel {
             )
             forceCoefficients = result
             cfdShaftTorques = CFDShaftTorqueResult.readAll(casePath: openFOAMCasePath, transient: result.isTimeAveraged)
+            cfdWallResolution = CFDWallResolution.readLatest(casePath: openFOAMCasePath)
+            cfdPorousResults = CFDPorousZoneResult.readAll(casePath: openFOAMCasePath)
+            cfdInternalFlowResult = CFDInternalFlowResult.read(casePath: openFOAMCasePath)
             forceStatusText = L("Loaded \(result.sourceFile) @ time \(result.timeDirectory)")
             statusMessage = forceStatusText
         } catch {

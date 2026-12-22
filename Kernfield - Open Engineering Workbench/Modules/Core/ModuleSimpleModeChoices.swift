@@ -95,6 +95,7 @@ enum ThermalAmbientChoice: String, CaseIterable, Identifiable {
 extension TopologyGeometryStyle {
     var simpleDetail: String {
         switch self {
+        case .bionic: return L("Grows struts and ribs along the load paths, like bone. Solved again in every step.")
         case .stressGuided: return L("Only peel lightly loaded skin. Soft organic look.")
         case .triangular: return L("Keep a triangular lattice with a minimum strut thickness.")
         case .circular: return L("Open circular holes that shrink where stress is high.")
@@ -103,6 +104,7 @@ extension TopologyGeometryStyle {
 
     var simpleSystemImage: String {
         switch self {
+        case .bionic: return "leaf"
         case .stressGuided: return "scribble.variable"
         case .triangular: return "triangle"
         case .circular: return "circle.grid.cross"
@@ -112,7 +114,7 @@ extension TopologyGeometryStyle {
     static var simpleChoices: [CaseChoiceOption<TopologyGeometryStyle>] {
         allCases.map {
             CaseChoiceOption(value: $0, title: $0.title, detail: $0.simpleDetail, systemImage: $0.simpleSystemImage,
-                             badge: $0 == .triangular ? L("Recommended") : nil)
+                             badge: $0 == .bionic ? L("Recommended") : nil)
         }
     }
 }

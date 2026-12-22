@@ -14,11 +14,13 @@ which geometry and settings produced them.
 
 | Module | Maturity | What it does |
 |--------|----------|--------------|
-| CFD (OpenFOAM 13) | stable | Case type first (external flow or geometry-free Couette-Poiseuille channel), then geometry/domain, grouped setup, case summary with validation, mesh, run, results. External aerodynamics (Laminar, kOmegaSST, kEpsilon, SpalartAllmaras): meshing with a cell-quality check, steady/transient solve, continuing a run, force coefficients, surface, streamline, midplane, vortex and Cp-section views, parameter and mesh-independence studies |
-| FEM (CalculiX) | stable | Linear static, modal (eigenfrequencies, animated mode shapes) and fatigue (S-N curve, Goodman/Gerber, Miner) on a voxel hex mesh: face/point loads (exact STEP faces, select several faces and confirm with ✓, then choose the load; pressure follows curved faces), moments (distributed or `*RIGID BODY`, axis picked by clicking a cylinder face), local Cartesian/cylindrical coordinate systems, supports, load cases, CFD wall pressures as a load |
+| CFD (OpenFOAM 13) | stable | Case type first (external flow or geometry-free Couette-Poiseuille channel), then geometry/domain, grouped setup, case summary with validation, mesh, run, results. External aerodynamics (Laminar, kOmegaSST, kEpsilon, SpalartAllmaras): meshing with a cell-quality check, steady/transient solve, continuing a run, force coefficients, surface, streamline, midplane, vortex and Cp-section views, parameter and mesh-independence studies. Also internal flow through pipes and ducts, radiators, rotating zones (MRF), y⁺ and an aero map |
+| FEM (CalculiX) | stable | Linear static, modal (eigenfrequencies, animated mode shapes) and fatigue (S-N curve, Goodman/Gerber, Miner) on a voxel hex mesh: face/point loads (exact STEP faces, select several faces and confirm with ✓, then choose the load; pressure follows curved faces), moments (distributed or `*RIGID BODY`, axis picked by clicking a cylinder face), local Cartesian/cylindrical coordinate systems, supports, load cases, CFD wall pressures as a load. Optional: large deformation, plasticity, buckling and direction-dependent stiffness of printed parts |
 | Thermal | stable | 3D heat conduction in CalculiX (steady/transient; fixed temperature, flux, convection, sources; optional thermal stress) plus lumped networks |
 | Generative design | beta | SIMP topology optimisation shaped by the manufacturing process: 3-axis milling (prismatic, editable CAD feature tree), 5-axis milling (tool accessibility), SLM (overhang, no trapped powder, lattice) |
-| Topo-Opt | beta | Stress-guided material-removal proposals from a FEM result, smoothed and taken back into CAD |
+| Topo-Opt | beta | Bionic structures along the load paths (bone-like struts or the stiffest shape), solved again in every iteration; the earlier stress-guided removal is still available. Smoothed and taken back into CAD |
+| Suspension | alpha | Double-wishbone kinematics, wheel loads from driving manoeuvres, joint forces as FEM load cases for the upright |
+| Laminate | alpha | Classical laminate theory: layup stiffness, ply stresses, first ply failure; smeared material for the FEM |
 | Rocket | beta | Ideal 1D liquid-engine sizing, nozzle contours, thrust over burn time and altitude, nozzle-variant comparison and a transient jet simulation (2D axisymmetric; inviscid, viscous or LES) |
 | Formula Student | beta | EV point-mass lap simulation and parameter sweeps |
 | Gears | beta | Spur and planetary gear pre-sizing with contact ratio and simplified ISO 6336 tooth-root and flank safety |
@@ -84,6 +86,9 @@ in a small panel:
   that says what to change. The 3D view loads meshes in the background and
   shows meshes above 2 million triangles as a simplified preview (picks and
   solvers keep the full mesh).
+- After the import the 3D views show the STEP's own fine surface instead of the
+  work mesh. Needs OpenCASCADE; projects imported earlier get it in the
+  background, assemblies above 100 MB after the next import.
 
 ### CAD studio
 
@@ -110,8 +115,7 @@ in a small panel:
   A collapsible preview stays above every step: the 3D model with the
   wind-tunnel domain (or a channel sketch with walls, u(y) and cells), a
   progress row, and on the Mesh step the chosen side/top/front cut.
-  Internal flow is listed as “in preparation” until inlet/outlet patches are
-  written. The 2D channel (X × Y × 1 cells, empty faces) runs blockMesh +
+  The 2D channel (X × Y × 1 cells, empty faces) runs blockMesh +
   icoFoam and compares u(y) with the analytical Couette-Poiseuille profile for
   the configured wall speeds and pressure drop. Channel settings and case path
   are saved with the project.
@@ -219,7 +223,17 @@ in a small panel:
   of it (selected by a cylinder: axis, origin, radius, length — e.g. wheels or
   a rotor shaft) turn at a set speed (rpm) as rotating walls. Results show
   torque and drive power per part. Exact for surfaces of revolution; a check
-  warns about blades or spokes, which would need a rotating zone (MRF).
+  warns about blades or spokes. For those, a **rotating zone (MRF)** also
+  turns the air in a slightly larger cylinder, with the rotor frozen in place.
+- **Internal flow:** pick inlet and outlet faces of a pipe, manifold or duct
+  (a part with a cavity, or the flow volume itself). Kernfield closes open pipe
+  ends, checks for leaks and reports pressure loss, loss coefficient and flow split.
+- **Radiators and filters:** a box with a pressure drop at a face velocity.
+  Results show air flow and the heat the core can reject; the air is not heated.
+- **Wall resolution y⁺** per patch, judged for the chosen turbulence model.
+- **Aero map:** CdA, ClA and front balance over ride height, pitch and yaw as a
+  study, handed over to the lap time simulation. With a heave stiffness, the
+  downforce lowers the car and the values change with speed.
   - A queue for unattended runs. Every variant stays an ordinary case;
     `study.json`/`study.csv` go to `exports/CFD/study-…`.
 
@@ -286,8 +300,10 @@ The original parameters and geometry are restored at the end.
   nearest neighbour onto the outer faces of the FEM mesh and written as nodal
   forces. The resultant force is noted in `job.inp`.
 - CalculiX gets the chosen thread count for every phase (stiffness assembly,
-  equation solver, result recovery: `NUMBER_OF_CPUS`, `CCX_NPROCS_*`), not
-  only through `OMP_NUM_THREADS`.
+  equation solver, result recovery: `NUMBER_OF_CPUS`, `CCX_NPROC_*`), not
+  only through `OMP_NUM_THREADS`. Exception: on ARM (Apple silicon) the direct
+  solver SPOOLES runs on one core, because its multithreaded version returns
+  wrong results there.
 - Voxel bricks are written as C3D8I (incompatible modes) while the system
   (3 per node + 9 per element equations) fits the direct solver; beyond that
   C3D8. A cantilever two bricks thick deflects within 0.6 % of beam theory
@@ -295,6 +311,11 @@ The original parameters and geometry are restored at the end.
   with the compute environment's memory (750,000 equations at 24 GB); larger
   systems use the iterative solver. If the environment's ccx links PaStiX or
   Intel MKL, direct steps use PASTIX/PARDISO instead of SPOOLES.
+- Beyond linear statics: large deformation, plasticity with hardening, linear
+  buckling, and direction-dependent stiffness for printed parts and laminates.
+- Topo-Opt grows struts and ribs along the load paths. **Bone structure** limits
+  the local density, which splits webs into a network of struts; **Load paths**
+  gives the stiffest shape. If the stress is too high, it adds material.
 - Topo-Opt results are strongly smoothed. **Open in CAD** takes them over as an
   editable (faceted) body, and **Check in FEM** re-analyses it.
 
@@ -370,6 +391,16 @@ the figures, tables, charts, images and files the script writes.
 
 The full guide is in [docs/MODULES.md](docs/MODULES.md).
 
+### Suspension and laminates
+
+- **Suspension:** enter the hardpoints of a double wishbone and get camber, toe
+  and roll centre over wheel travel. Manoeuvres in g give the wheel loads and,
+  by equilibrium, the forces of the ball joints, tie rod and pushrod. One click
+  turns each manoeuvre into a FEM load case of the upright.
+- **Laminate:** stack plies, apply section loads and read the reserve of every
+  ply (Tsai-Wu and maximum stress). A symmetric layup can be used in the FEM as
+  one smeared material; its bending stiffness is not represented there.
+
 ### Gears
 
 - Search for spur, planetary and compound-planetary trains by tooth count, with
@@ -384,7 +415,8 @@ The full guide is in [docs/MODULES.md](docs/MODULES.md).
 Settings → Validation runs reference cases with the real solvers in their own
 case folders, leaving the project untouched:
 
-- CFD: a cube and a sphere in free stream.
+- CFD: cube, laminar sphere, laminar and turbulent pipe, radiator core, rotating
+  disc (MRF) and the lift slope of a wing.
 - FEM: a cantilever (deflection, stress, self-weight) and a tension rod.
 
 Every module also has analytic and literature cases as unit tests, listed in
@@ -462,11 +494,19 @@ The shared scheme runs tests in English (`KERNFIELD_LANGUAGE=english`).
 
 - Most new workflows are covered by unit tests but have not all been clicked
   through in the running app yet. Please report anything that behaves oddly.
-- The end-to-end reference cases (Settings → Validation) have not yet run
-  against the real solvers in this version. The same goes for the cell-quality
-  check, the CFD→FEM pressure mapping, FEM heat transfer, modal and fatigue,
-  the jet LES modes and the CalculiX check of generative results. All of them
-  are checked against independent reference solvers in the unit tests.
+- Reference cases run with the real solvers are listed with their results in
+  [docs/VALIDATION.md](docs/VALIDATION.md). Not run end-to-end yet: the aero map
+  as a whole, the CFD→FEM pressure mapping, fatigue, the jet LES modes and the
+  CalculiX check of generative results.
+- k-ω SST gives round bodies too little drag where the real boundary layer is
+  laminar (sphere at Re = 1.4·10⁵: Cd 0.24 instead of 0.47). Kernfield warns in
+  this range. OpenFOAM's transition model gave no settled value in trials.
+- Lift of wings needs a fine mesh: with base cells of 1/5 of the chord the lift
+  slope came out 49 % too low, with 1/10 it was within 3 %. Kernfield sets this
+  size when a thin body is imported and warns about coarser cells. It does not
+  recognise wings inside a vehicle; there the cell size stays yours to choose.
+- Up to 1.10.10 the automatic wind tunnel was far too low for single wings and
+  other flat bodies, so their lift came out too high; re-run these cases.
 - Airfoil coordinates from the UIUC database come without a stated licence;
   see `Resources/Airfoils/AirfoilSources.md` before commercial use.
 - Bodies that touch only along a line keep a few non-manifold edges after
@@ -483,6 +523,12 @@ The shared scheme runs tests in English (`KERNFIELD_LANGUAGE=english`).
   refinement was run on OpenFOAM 13 in the Kernfield VM, not yet from the app
   buttons. FEM faces are re-found only for planar faces; a design fails with a
   message when a picked face disappears.
+- Angle-of-attack studies on STEP geometry were wrong up to 1.10.10: meshing
+  tessellated the STEP again and lost the rotation, so every angle computed the
+  same attitude. Repeat those studies.
+- An aero map moves the whole body including its wheels.
+- FEM has no contact, no bolt pretension and no shell elements. CFD does not
+  solve heat transfer between air and solids (CHT).
 - Angle-of-attack studies pitch the body in the case. The freestream, drag and
   lift directions stay fixed.
 - Splines and NACA profiles are not deformed by the sketch solver; other

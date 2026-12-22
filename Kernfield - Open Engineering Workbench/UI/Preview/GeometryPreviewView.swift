@@ -289,9 +289,23 @@ private struct GeometryPreviewRepresentable: NSViewRepresentable {
         private var loadGeneration = 0
         /// The displayed geometry is a simplified copy of `cachedMesh`.
         private var isDisplayDecimated = false
+        private var stepDisplayObserver: (any NSObjectProtocol)?
         private var highlightOverlayNode: SCNNode?
 
+        deinit {
+            if let stepDisplayObserver { NotificationCenter.default.removeObserver(stepDisplayObserver) }
+        }
+
         func setup(in view: SCNView) {
+            stepDisplayObserver = NotificationCenter.default.addObserver(
+                forName: STEPDisplaySurface.readyNotification, object: nil, queue: .main
+            ) { [weak self, weak view] note in
+                let path = note.object as? String
+                MainActor.assumeIsolated {
+                    guard let self, let view, let path, path == self.loadedPath, self.modelNode != nil else { return }
+                    self.loadSTEPDisplay(path: path, in: view)
+                }
+            }
             let cameraNode = SCNNode()
             let camera = SCNCamera()
             camera.zNear = 0.1
@@ -524,6 +538,43 @@ private struct GeometryPreviewRepresentable: NSViewRepresentable {
             lastFitKey = ""
             lastHighlightKey = ""
             apply(in: view)
+            if modelNode != nil { loadSTEPDisplay(path: loadedPath, in: view) }
+        }
+
+        /// Replaces the drawn work mesh by the STEP's own fine surface, when
+        /// there is one. Picking and highlights stay on the work mesh.
+        private func loadSTEPDisplay(path: String, in view: SCNView) {
+            guard let bounds = cachedMesh?.boundingBox else { return }
+            let generation = loadGeneration
+            let url = STEPDisplaySurface.url(forSTL: URL(fileURLWithPath: path))
+            Task.detached(priority: .userInitiated) { [weak self, weak view] in
+                guard let surface = STEPDisplaySurface.read(url), surface.triangleCount <= STEPDisplaySurface.maximumTriangles,
+                      surface.matches(bounds) else { return }
+                let mesh = surface.displayMesh()
+                guard !mesh.isEmpty else { return }
+                await MainActor.run {
+                    guard let self, let view, self.loadGeneration == generation, self.loadedPath == path, let node = self.modelNode else { return }
+                    let geometry = Self.geometry(for: mesh)
+                    geometry.materials = self.originalModelGeometry?.materials ?? []
+                    node.geometry = geometry
+                    self.originalModelGeometry = geometry
+                    // The drawn triangles are no longer those of the work mesh.
+                    self.isDisplayDecimated = true
+                    (view.superview as? PreviewHostNSView)?.showStatus(nil)
+                    self.lastHighlightKey = ""
+                    self.updateHighlight()
+                }
+            }
+        }
+
+        private static func geometry(for mesh: STEPPartDisplayMesh) -> SCNGeometry {
+            func source(_ values: [SIMD3<Float>], _ semantic: SCNGeometrySource.Semantic) -> SCNGeometrySource {
+                SCNGeometrySource(
+                    data: values.withUnsafeBufferPointer { Data(buffer: $0) }, semantic: semantic, vectorCount: values.count,
+                    usesFloatComponents: true, componentsPerVector: 3, bytesPerComponent: MemoryLayout<Float>.size,
+                    dataOffset: 0, dataStride: MemoryLayout<SIMD3<Float>>.stride)
+            }
+            return SCNGeometry(sources: [source(mesh.positions, .vertex), source(mesh.normals, .normal)], elements: [triangleElement(mesh.indices)])
         }
 
         private func updateHighlight() {

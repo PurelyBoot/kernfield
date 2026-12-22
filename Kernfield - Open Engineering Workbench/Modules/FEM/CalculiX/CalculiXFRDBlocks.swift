@@ -120,10 +120,12 @@ struct FEMModalResults: Sendable {
     var modes: [Mode]
     /// Modes below the rigid-body cut-off that were left out.
     var excludedRigidBodyModes: Int
+    /// Buckling shapes: `frequencyHz` is then the load factor.
+    var isBuckling = false
 
     enum Failure: LocalizedError {
-        case noModes
-        var errorDescription: String? { L("CalculiX wrote no eigenmodes. Check log.ccx: the part may be unsupported with rigid-body modes excluded and no elastic mode in range.") }
+        case noModes, noBucklingFactors
+        var errorDescription: String? { self == .noBucklingFactors ? L("CalculiX wrote no buckling factors. Check log.ccx; the part needs a load and supports.") : L("CalculiX wrote no eigenmodes. Check log.ccx: the part may be unsupported with rigid-body modes excluded and no elastic mode in range.") }
     }
 
     /// Eigenfrequency table of job.dat (cycles/time column).

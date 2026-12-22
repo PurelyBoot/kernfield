@@ -12,7 +12,7 @@ import simd
 /// touched. The same problems run as unit tests with an independent hex solver.
 enum FEMValidationCases {
     @MainActor static var all: [ValidationCase] {
-        FEMReferenceProblem.all.map { problem in
+        (FEMReferenceProblem.all + FEMReferenceProblem.advanced).map { problem in
             ValidationCase(
                 id: problem.id, moduleID: "fem.calculix",
                 title: problem.title, reference: problem.reference,
@@ -45,6 +45,10 @@ struct FEMReferenceProblem: Sendable {
         /// Shear stress at mid-span scaled to r = R/2: mean of τ·(R/2)/r over
         /// nodes with 0.35 R ≤ r ≤ 0.65 R, τ = σ_vM/√3 in pure shear [MPa].
         case torsionShearAtMidspan
+        /// Engineering strain between 30 % and 70 % of the length [%].
+        case axialStrain
+        /// n-th load factor of a buckling analysis [1].
+        case bucklingFactor(mode: Int)
     }
 
     let id: String
@@ -65,6 +69,9 @@ struct FEMReferenceProblem: Sendable {
     /// cylindrical coordinate system fitted to the bar's lateral face.
     var tipTorque: Double?
     var momentApplication: FEMMomentApplication = .distributed
+    var nonlinear = FEMNonlinearSettings()
+    /// Nil uses `Self.material`.
+    var customMaterial: EngineeringMaterial?
     let measure: Measure
     let expected: Double
     let tolerance: Double
@@ -75,6 +82,48 @@ struct FEMReferenceProblem: Sendable {
         name: "Validation steel (E = 210 GPa, ν = 0.3)", category: .metals, family: "Steel",
         densityKgM3: 7850, youngsModulusPa: 210e9, poissonsRatio: 0.3, yieldStrengthPa: 355e6
     )
+
+    var solvedMaterial: EngineeringMaterial { customMaterial ?? Self.material }
+
+    /// Beyond linear isotropic elasticity; only CalculiX can run these.
+    static var advanced: [FEMReferenceProblem] {
+        let e = material.youngsModulusPa, axial = 160_000.0, area = 0.02 * 0.02
+        // 400 × 20 × 10 mm, bending about the thin side: EI in N·m².
+        let stiffness = e * 0.02 * pow(0.01, 3) / 12, length = 0.4
+        var large = FEMNonlinearSettings(); large.largeDeformation = true
+        var plastic = FEMNonlinearSettings(); plastic.plasticity = true
+        var printed = FEMNonlinearSettings(); printed.directionalStiffness = true
+        printed.primaryAxis = .z; printed.normalAxis = .x
+        var hardening = material
+        hardening.plasticTangentModulusPa = e / 10
+        hardening.elongationAtBreakPercent = 20
+        var print = material
+        print.name = "Validation print"
+        print.youngsModulusDirectionalPa = DirectionalScalars(v1: 3.5e9, v2: 3.5e9, v3: 2.4e9)
+        // Finite strain: σ = F/A₀·e^ε, ε = σ/E + (σ − σ_y)/H with 1/H = 1/E_t − 1/E.
+        var strain = 0.0
+        for _ in 0..<50 {
+            let stress = axial / area * exp(strain)
+            strain = stress / e + (stress - 355e6) * (10 / e - 1 / e)
+        }
+        return [
+            FEMReferenceProblem(id: "fem.buckling.euler", title: L("Column 400 × 20 × 10 mm, 1 kN compression: buckling factor"),
+                                reference: L("Euler, one end clamped: F = π²EI/(4L²)"), lengthMillimetres: 400, heightMillimetres: 10,
+                                tipLoad: (.minusX, 1000), measure: .bucklingFactor(mode: 1),
+                                expected: .pi * .pi * stiffness / (4 * length * length) / 1000, tolerance: 0.05, unit: "×"),
+            FEMReferenceProblem(id: "fem.elastica.deflection", title: L("Cantilever 400 × 20 × 10 mm, F·L²/EI = 1: large deflection"),
+                                reference: L("Elastica (Mattiasson 1981): w/L = 0.30172"), lengthMillimetres: 400, heightMillimetres: 10,
+                                tipLoad: (.minusZ, stiffness / (length * length)), nonlinear: large, measure: .tipDeflection,
+                                expected: 0.30172 * 400, tolerance: 0.05, unit: "mm"),
+            FEMReferenceProblem(id: "fem.plastic.rod", title: L("Tension rod 20 × 20 mm above yield: strain"),
+                                reference: L("Bilinear hardening with E_t = E/10 at finite strain"), tipLoad: (.plusX, axial),
+                                nonlinear: plastic, customMaterial: hardening, measure: .axialStrain,
+                                expected: (exp(strain) - 1) * 100, tolerance: 0.05, unit: "%"),
+            FEMReferenceProblem(id: "fem.orthotropic.rod", title: L("Printed rod 20 × 20 mm pulled along the build direction: strain"),
+                                reference: L("ε = F/(E₃A)"), tipLoad: (.plusX, 1000), nonlinear: printed, customMaterial: print,
+                                measure: .axialStrain, expected: 1000 / (2.4e9 * area) * 100, tolerance: 0.03, unit: "%"),
+        ]
+    }
 
     static var all: [FEMReferenceProblem] {
         let e = material.youngsModulusPa, nu = material.poissonsRatio
@@ -229,6 +278,11 @@ struct FEMReferenceProblem: Sendable {
         if clampRoot {
             settings.surfaceSupports = [FEMSurfaceSupport(name: "Clamp", region: try face(atX: 0, name: L("clamped end")), restraint: .fixed)]
         }
+        settings.nonlinear = nonlinear
+        if case .bucklingFactor(let mode) = measure {
+            settings.analysisKind = .buckling
+            settings.nonlinear.bucklingModeCount = mode + 2
+        }
         if case .frequency(let mode) = measure {
             settings.analysisKind = .modal
             settings.modalModeCount = mode + 2
@@ -273,6 +327,10 @@ struct FEMReferenceProblem: Sendable {
 
     /// Frequency of the measured elastic mode.
     func evaluate(_ modal: FEMModalResults) throws -> Double {
+        if case .bucklingFactor(let mode) = measure {
+            guard modal.isBuckling, mode >= 1, mode <= modal.modes.count else { throw FEMModalResults.Failure.noBucklingFactors }
+            return modal.modes[mode - 1].frequencyHz
+        }
         guard case .frequency(let mode) = measure, mode >= 1, mode <= modal.modes.count else { throw FEMModalResults.Failure.noModes }
         return modal.modes[mode - 1].frequencyHz
     }
@@ -300,7 +358,13 @@ struct FEMReferenceProblem: Sendable {
             guard !picked.isEmpty else { throw EvaluationError.noNodes(L("mid-span section")) }
             guard stresses.count == picked.count else { throw EvaluationError.noStress }
             return try mean(stresses, place: L("mid-span section")) / 1e6
-        case .frequency:
+        case .axialStrain:
+            let x1 = nearestLayer(results, to: length * 0.3), x2 = nearestLayer(results, to: length * 0.7)
+            func shift(_ x: Double) throws -> Double {
+                try mean(results.nodes.filter { abs($0.position.x - x) < band }.map(\.displacement.x), place: L("section"))
+            }
+            return try (shift(x2) - shift(x1)) / (x2 - x1) * 100
+        case .frequency, .bucklingFactor:
             throw FEMModalResults.Failure.noModes
         case .twistRate:
             // φ = u_θ / r with e_θ = x̂ × r̂ for the bar axis along x.
@@ -351,14 +415,15 @@ struct FEMReferenceProblem: Sendable {
         let adapter = CalculiXSolverAdapter(compute: model.computeBackend, computeSettings: model.computeSettings)
         let caseURL = try adapter.prepareCase(
             caseName: "Validation_\(id.replacingOccurrences(of: ".", with: "_"))", stlPath: stl.path,
-            settings: settings, material: Self.material, boundingBox: try STLAnalyzer().analyzeSTL(at: stl.path)
+            settings: settings, material: solvedMaterial, boundingBox: try STLAnalyzer().analyzeSTL(at: stl.path)
         )
-        defer { try? FileManager.default.removeItem(at: caseURL) }
-        try await adapter.mesh(casePath: caseURL.path, material: Self.material, settings: settings, sourceSTLPath: stl.path) { _, _ in }
+        defer { if !ValidationCatalog.keepsCaseFolders { try? FileManager.default.removeItem(at: caseURL) } }
+        try await adapter.mesh(casePath: caseURL.path, material: solvedMaterial, settings: settings, sourceSTLPath: stl.path) { _, _ in }
         try await adapter.runSolver(casePath: caseURL.path) { _, _ in }
         if case .frequency = measure {
             return try evaluate(try FEMModalResults.read(casePath: caseURL.path, rigidBodyCutoffHz: CalculiXInpWriter.rigidBodyCutoffHz))
         }
+        if case .bucklingFactor = measure { return try evaluate(try FEMModalResults.readBuckling(casePath: caseURL.path)) }
         return try evaluate(try adapter.loadNodalResults(casePath: caseURL.path))
     }
 }

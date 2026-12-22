@@ -228,11 +228,16 @@ enum FormulaStudentPDFReport {
         end(context, pageNumber: 1)
     }
 
+    private static func aeroText(_ s: FormulaStudentSettings) -> String {
+        s.aeroTable == nil ? L("constant") : L("CFD aero map, values at 16 m/s")
+    }
+
     private static func drawMultiEventSettingsPage(_ context: CGContext, settings s: FormulaStudentSettings, pageNumber: Int) {
         begin(context, title: L("Configured vehicle and simulation parameters"), subtitle: L("All saved inputs used for the event studies · \(Date().formatted(date: .abbreviated, time: .shortened))"))
         let values: [(String, String)] = [
             (L("Event"), s.event.title), (L("Drive"), s.drive.title), (L("Mass incl. driver"), fmt(s.massKg, "kg")),
             (L("CdA"), fmt(s.cdA, "m²")), (L("ClA"), fmt(s.clA, "m²")), (L("Front aero balance"), fmt(s.frontAeroBalance * 100, "%")),
+            (L("Aero over speed"), aeroText(s)),
             (L("Battery capacity"), fmt(s.batteryCapacityKWh, "kWh")), (L("Battery power limit"), fmt(s.maxBatteryPowerKW, "kW")), (L("Maximum regen"), fmt(s.maxRegenPowerKW, "kW")),
             (L("Endurance battery limit"), fmt(s.enduranceBatteryPowerLimitKW, "kW")),
             (L("Endurance maximum regen"), fmt(s.enduranceMaxRegenPowerKW, "kW")),
@@ -319,6 +324,7 @@ enum FormulaStudentPDFReport {
             (L("CdA"), fmt(s.cdA, "m²")),
             (L("ClA (positive downforce)"), fmt(s.clA, "m²")),
             (L("Front aero balance"), fmt(s.frontAeroBalance * 100, "%")),
+            (L("Aero over speed"), aeroText(s)),
             (L("Tire friction mu"), fmt(s.tireFriction, "")),
             (L("Battery capacity"), fmt(s.batteryCapacityKWh, "kWh")),
             (L("Battery power limit"), fmt(s.maxBatteryPowerKW, "kW")),

@@ -191,8 +191,25 @@ final class MultipassComputeBackend: ComputeBackend {
             // Keep the configured working folder mounted after a VM restart.
             try await applyMount(macPath: settings.macPath, remotePath: settings.remotePath)
         }
+        if status.isReady { try await waitUntilReachable() }
         operationProgress = 1
         operationDetail = L("VM start finished.")
+    }
+
+    /// "Running" does not mean that commands get through: for some seconds after
+    /// a start, `multipass exec` can fail with "No route to host".
+    private func waitUntilReachable(attempts: Int = 30) async throws {
+        let vmName = settings.vmName
+        var output = ""
+        for attempt in 0..<attempts {
+            let probe = await Task.detached { [runner] in
+                runner.runMultipass(arguments: ["exec", vmName, "--", "true"], timeoutSeconds: 10)
+            }.value
+            if probe.exitCode == 0 { return }
+            output = probe.output
+            if attempt < attempts - 1 { try await Task.sleep(nanoseconds: 1_000_000_000) }
+        }
+        throw ComputeBackendError.notReady(Self.failureMessage(output, fallback: L("Multipass VM is not running.")))
     }
 
     /// Only called while starting the VM (from Start or a requested analysis).

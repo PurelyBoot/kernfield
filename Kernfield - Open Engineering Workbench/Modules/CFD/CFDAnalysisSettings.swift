@@ -184,12 +184,11 @@ enum CFDCaseKind: String, CaseIterable, Identifiable, Codable, Sendable {
     case boxChannel
     /// Geometry-free 2D Couette-Poiseuille channel (blockMesh + icoFoam).
     case channel
-    /// Duct / pipe flow through geometry openings. Inlet and outlet patches
-    /// are not written by CaseBuilder yet, so the case cannot be selected.
+    /// Duct / pipe flow through picked openings of the geometry.
     case internalFlow
 
     var id: String { rawValue }
-    var isAvailable: Bool { self != .internalFlow }
+    var isAvailable: Bool { true }
     var usesGeometry: Bool { self == .externalFlow || self == .internalFlow }
     /// Basic mode highlights wind tunnel vs. free box channel.
     var isSimplePrimaryChoice: Bool { self == .externalFlow || self == .boxChannel }
@@ -221,7 +220,7 @@ enum CFDCaseKind: String, CaseIterable, Identifiable, Codable, Sendable {
         case .channel:
             return L("No geometry. 2D channel between two walls with one empty cell in Z; blockMesh + icoFoam and comparison with the analytical u(y) profile.")
         case .internalFlow:
-            return L("In preparation: inlet and outlet openings on the geometry are not written to the OpenFOAM case yet.")
+            return L("Flow through a pipe, manifold or duct of the imported geometry. Pick inlets and outlets on the model; the result is pressure loss and flow split.")
         }
     }
 
@@ -425,6 +424,8 @@ struct CFDAnalysisSettings: Equatable, Codable, Sendable {
     /// External aero vs internal pipe / duct flow.
     var flowConfiguration: CFDFlowConfiguration
     var openings: [CFDOpeningPatch]
+    /// Whether the body is the part around the duct or the flow volume itself.
+    var internalGeometry: CFDInternalGeometryKind = .hollowPart
     var bodyParts: [CFDBodyPart]
     var referenceAreaMode: CFDReferenceAreaMode = .frontal
     /// Used when `referenceAreaMode == .custom`.
@@ -448,6 +449,8 @@ struct CFDAnalysisSettings: Equatable, Codable, Sendable {
     var usesSymmetryPlane = false
     /// Rotating body or body parts (rotor shaft, wheels) in the still tunnel.
     var rotatingParts: [CFDRotatingPart] = []
+    /// Radiators, filters and screens as porous boxes.
+    var porousZones: [CFDPorousZone] = []
 
     /// The symmetry plane only exists for the wind-tunnel case.
     var appliesSymmetryPlane: Bool { usesSymmetryPlane && caseKind == .externalFlow }
@@ -620,11 +623,11 @@ struct CFDAnalysisSettings: Equatable, Codable, Sendable {
         case fluid, temperatureCelsius, fluidDensity, dynamicViscosity
         case characteristicLengthMetres, characteristicLengthSource, groundMode, sideBoundaries, domainSizing, groundVelocity
         case endTimeOrIterations, writeInterval
-        case flowConfiguration, openings, bodyParts
+        case flowConfiguration, openings, internalGeometry, bodyParts
         case referenceAreaMode, customReferenceAreaSquareMetres
         case flowStartMode, animationFrameCount, runUntilConverged, maximumIterations
         case meshTopology, evaluationBlend
-        case usesSymmetryPlane, rotatingParts
+        case usesSymmetryPlane, rotatingParts, porousZones
     }
 
     init(
@@ -674,7 +677,6 @@ struct CFDAnalysisSettings: Equatable, Codable, Sendable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let decodedKind = (try? c.decodeIfPresent(CFDCaseKind.self, forKey: .caseKind)) ?? .externalFlow
-        // Internal flow was never written to a case; keep its openings but open as external.
         caseKind = decodedKind.isAvailable ? decodedKind : .externalFlow
         channel = (try? c.decodeIfPresent(CouetteChannelSettings.self, forKey: .channel)) ?? CouetteChannelSettings()
         boxChannel = (try? c.decodeIfPresent(CFDBoxChannelSettings.self, forKey: .boxChannel)) ?? CFDBoxChannelSettings()
@@ -701,6 +703,7 @@ struct CFDAnalysisSettings: Equatable, Codable, Sendable {
         writeInterval = try c.decodeIfPresent(Double.self, forKey: .writeInterval) ?? 50
         flowConfiguration = try c.decodeIfPresent(CFDFlowConfiguration.self, forKey: .flowConfiguration) ?? .external
         openings = try c.decodeIfPresent([CFDOpeningPatch].self, forKey: .openings) ?? []
+        internalGeometry = (try? c.decodeIfPresent(CFDInternalGeometryKind.self, forKey: .internalGeometry)) ?? .hollowPart
         let decodedBodyParts = try c.decodeIfPresent([CFDBodyPart].self, forKey: .bodyParts) ?? []
         // Earlier builds inserted these two demonstration entries into every new
         // project although a case contains only one `vehicle` surface patch.
@@ -715,6 +718,7 @@ struct CFDAnalysisSettings: Equatable, Codable, Sendable {
         evaluationBlend = (try? c.decodeIfPresent(CFDEvaluationBlendSettings.self, forKey: .evaluationBlend)) ?? CFDEvaluationBlendSettings()
         usesSymmetryPlane = try c.decodeIfPresent(Bool.self, forKey: .usesSymmetryPlane) ?? false
         rotatingParts = (try? c.decodeIfPresent([CFDRotatingPart].self, forKey: .rotatingParts)) ?? []
+        porousZones = (try? c.decodeIfPresent([CFDPorousZone].self, forKey: .porousZones)) ?? []
     }
 
     func encode(to encoder: Encoder) throws {
@@ -742,6 +746,7 @@ struct CFDAnalysisSettings: Equatable, Codable, Sendable {
         try c.encode(writeInterval, forKey: .writeInterval)
         try c.encode(flowConfiguration, forKey: .flowConfiguration)
         try c.encode(openings, forKey: .openings)
+        try c.encode(internalGeometry, forKey: .internalGeometry)
         try c.encode(bodyParts, forKey: .bodyParts)
         try c.encode(referenceAreaMode, forKey: .referenceAreaMode)
         try c.encode(customReferenceAreaSquareMetres, forKey: .customReferenceAreaSquareMetres)
@@ -753,6 +758,7 @@ struct CFDAnalysisSettings: Equatable, Codable, Sendable {
         try c.encode(evaluationBlend, forKey: .evaluationBlend)
         try c.encode(usesSymmetryPlane, forKey: .usesSymmetryPlane)
         try c.encode(rotatingParts, forKey: .rotatingParts)
+        try c.encode(porousZones, forKey: .porousZones)
     }
 
     /// Top-level setting names that differ (for messages, not for logic).
@@ -858,6 +864,9 @@ enum DomainCalculator {
     /// the span (the axis normal to flow and up) and the vertical factor the
     /// height along `upDirection`. With a ground the floor lies at the body's
     /// lowest point along up and the ceiling `groundTopFactor` heights above it.
+    /// A flat body counts across the flow with at least half its chord: scaled
+    /// by its thickness alone, the tunnel of a wing is lower than its chord and
+    /// the lift comes out half again too large (reference case cfd.wing.liftslope).
     static func calculate(
         for boundingBox: STLBoundingBox,
         flowDirection: CFDFlowDirection,
@@ -881,11 +890,11 @@ enum DomainCalculator {
         }
 
         // Span (sides): symmetric width clearance.
-        let t = frame.spanAxis, side = max(0, sizing.sideFactor) * extent[t]
+        let t = frame.spanAxis, side = max(0, sizing.sideFactor) * max(extent[t], min(ls, extent[frame.normalAxis]) / 2)
         low[t] -= side; high[t] += side
 
         // Up axis: free stream symmetric, ground at the body's underside.
-        let n = frame.normalAxis, ln = extent[n]
+        let n = frame.normalAxis, ln = max(extent[n], min(ls, extent[t]) / 2)
         if groundMode == .freeFlow {
             let vertical = max(0, sizing.verticalFactor) * ln
             low[n] -= vertical; high[n] += vertical

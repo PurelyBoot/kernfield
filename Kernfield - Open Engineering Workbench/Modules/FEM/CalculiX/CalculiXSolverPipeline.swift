@@ -139,6 +139,7 @@ struct CalculiXSolverPipeline {
         \(threadEnvironmentFragment) \
         echo "Kernfield: CalculiX requested $OMP_NUM_THREADS OpenMP thread(s) of $available_threads available." >\(ShellQuoting.quote(logFileName)); \
         \(fasterDirectSolverFragment(inputFile: "\(jobName).inp", logFileName: logFileName)) \
+        \(safeEquationSolverFragment(inputFile: "\(jobName).inp", logFileName: logFileName)) \
         stdbuf -oL -eL \(solverBinary) \(ShellQuoting.quote(jobName)) >>\(ShellQuoting.quote(logFileName)) 2>&1 & \
         echo $! >\(ShellQuoting.quote(pidFileName)); \
         wait $(cat \(ShellQuoting.quote(pidFileName))); \
@@ -157,9 +158,9 @@ struct CalculiXSolverPipeline {
     /// distribution's ccx was built, instead of one core for some phases.
     static let threadEnvironmentVariables = [
         "NUMBER_OF_CPUS",
-        "CCX_NPROCS_STIFFNESS",
-        "CCX_NPROCS_RESULTS",
-        "CCX_NPROCS_EQUATION_SOLVER",
+        "CCX_NPROC_STIFFNESS",
+        "CCX_NPROC_RESULTS",
+        "CCX_NPROC_EQUATION_SOLVER",
         "MKL_NUM_THREADS",
     ]
 
@@ -179,6 +180,19 @@ struct CalculiXSolverPipeline {
             + "elif printf '%s' \"$kf_ccx_libs\" | grep -qiE 'mkl|pardiso'; then kf_direct=PARDISO; fi; "
             + "if [ -n \"$kf_direct\" ]; then sed -i -e \"s/^\\*STATIC[[:space:]]*$/*STATIC, SOLVER=$kf_direct/\" -e \"s/^\\*FREQUENCY[[:space:]]*$/*FREQUENCY, SOLVER=$kf_direct/\" \(input); "
             + "echo \"Kernfield: ccx links $kf_direct; direct steps use it instead of SPOOLES.\" >>\(log); fi;"
+    }
+
+    /// The multithreaded SPOOLES factorisation returns wrong results on arm64
+    /// without any message: the same cantilever deck gave 2.2, 10, 97 and 100 mm
+    /// instead of 132.9 mm with 8 threads, a buckling factor of 0.97 instead of
+    /// 5.41. One thread is exact, and so are the threaded stiffness assembly,
+    /// result recovery and iterative solver. Needs `kf_direct` from
+    /// `fasterDirectSolverFragment`.
+    static func safeEquationSolverFragment(inputFile: String, logFileName: String) -> String {
+        "case \"$(uname -m)\" in aarch64|arm64) "
+            + "if [ -z \"$kf_direct\" ] && ! grep -qiE '^\\*.*SOLVER[[:space:]]*=[[:space:]]*ITERATIVE' \(ShellQuoting.quote(inputFile)); then "
+            + "export CCX_NPROC_EQUATION_SOLVER=1; "
+            + "echo 'Kernfield: SPOOLES factorises on one core, because its multithreaded version is unreliable on ARM.' >>\(ShellQuoting.quote(logFileName)); fi;; esac;"
     }
 
     static func remoteCancelCommand(remoteCase: String, solver: String, pidFileName: String) -> String {

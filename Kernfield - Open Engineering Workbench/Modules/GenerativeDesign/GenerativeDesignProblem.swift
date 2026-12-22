@@ -151,10 +151,23 @@ struct GenerativeDesignDomain: Sendable {
         let grid = VoxelHexGrid(nx: solid.nx, ny: solid.ny, nz: solid.nz, dx: cell.x * 1e-3, dy: cell.y * 1e-3, dz: cell.z * 1e-3)
         let origin = SIMD3(solid.minX, solid.minY, solid.minZ)
 
-        let bcRegions = input.loads.map(\.region) + input.supports.map(\.region) + input.moments.map(\.region) + input.preserveRegions
+        let bcRegions = input.loads.filter { $0.radiusMillimetres == nil }.map(\.region) + input.supports.map(\.region) + input.moments.map(\.region) + input.preserveRegions
         var passive = TopologyOptimizationPipeline.buildPassiveMask(
             designSpace: solid, regions: bcRegions, stlMesh: input.stlMesh,
             freezeMinZ: false, freezeGravityTop: false, dilateCells: max(0, settings.preserveDilateCells))
+        // A load with an application radius keeps its patch solid, not the whole face.
+        for load in input.loads {
+            guard let radius = load.radiusMillimetres else { continue }
+            let mask = TopologyOptimizationPipeline.buildPassiveMask(
+                designSpace: solid, regions: [load.region], stlMesh: input.stlMesh,
+                freezeMinZ: false, freezeGravityTop: false, dilateCells: max(0, settings.preserveDilateCells))
+            let centroid = SIMD3(load.region.centroidX, load.region.centroidY, load.region.centroidZ)
+            for e in mask.indices where mask[e] {
+                let x = e % grid.nx, y = (e / grid.nx) % grid.ny, z = e / (grid.nx * grid.ny)
+                let p = origin + (SIMD3(Double(x), Double(y), Double(z)) + 0.5) * cell
+                if simd_distance(p, centroid) <= radius + simd_length(cell) { passive[e] = true }
+            }
+        }
         var designable = solid.solid
         for i in designable.indices where passive[i] { designable[i] = false }
 

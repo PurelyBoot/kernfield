@@ -1,6 +1,2986 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%.2f m/s · %.3f m³/s · up to %.2f kW" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%.2f m/s · %.3f m³/s · bis zu %.2f kW"
+          }
+        }
+      }
+    },
+    "%.4g cm² · Dh %.3g mm" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%.4g cm² · Dh %.3g mm"
+          }
+        }
+      }
+    },
+    "%@ · target %.0f %% · SF %.2f" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · Ziel %.0f %% · SF %.2f"
+          }
+        }
+      }
+    },
+    "%@: linear share and effectiveness lie between 0 and 1." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: Linearer Anteil und Wirkungsgrad liegen zwischen 0 und 1."
+          }
+        }
+      }
+    },
+    "%@: pressure drop and face velocity must be greater than zero." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: Druckverlust und Anströmgeschwindigkeit müssen größer als null sein."
+          }
+        }
+      }
+    },
+    "%@: the box needs a positive size in every direction." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: Der Quader braucht in jeder Richtung eine positive Größe."
+          }
+        }
+      }
+    },
+    "%lld load cases added. Select one in the FEM module to solve it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Lastfälle hinzugefügt. Zum Rechnen einen davon im FEM-Modul wählen."
+          }
+        }
+      }
+    },
+    "%lld runs" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Läufe"
+          }
+        }
+      }
+    },
+    "A box that lets air through against a resistance. Leave the space free in the geometry; Kernfield does not need the fins. The results show the air flow and the heat the core can reject." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Quader, der Luft gegen einen Widerstand durchlässt. Den Platz in der Geometrie frei lassen; die Lamellen braucht Kernfield nicht. Die Ergebnisse zeigen den Luftstrom und die Wärme, die das Netz abführen kann."
+          }
+        }
+      }
+    },
+    "Add manoeuvre" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fahrmanöver hinzufügen"
+          }
+        }
+      }
+    },
+    "Add material until the safety factor holds" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Material ergänzen, bis der Sicherheitsfaktor eingehalten ist"
+          }
+        }
+      }
+    },
+    "Add ply" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lage hinzufügen"
+          }
+        }
+      }
+    },
+    "Add radiator or filter" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kühler oder Filter hinzufügen"
+          }
+        }
+      }
+    },
+    "Aero map" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aero-Map"
+          }
+        }
+      }
+    },
+    "Aero map active: values above apply at %@ m/s; ride height at %@ m/s: %@ mm" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aero-Map aktiv: Werte oben gelten bei %@ m/s; Bodenfreiheit bei %@ m/s: %@ mm"
+          }
+        }
+      }
+    },
+    "Aero over speed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aero über Geschwindigkeit"
+          }
+        }
+      }
+    },
+    "Air passes along" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Luft strömt entlang"
+          }
+        }
+      }
+    },
+    "An aero map moves the body; rotating parts and radiators would stay in place. Remove them for the map." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Aero-Map bewegt den Körper; drehende Teile und Kühler blieben stehen. Für die Map bitte entfernen."
+          }
+        }
+      }
+    },
+    "An aero map needs the external flow case." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Aero-Map braucht den Fall Umströmung."
+          }
+        }
+      }
+    },
+    "Approximate minimum strut thickness. 0 chooses about 2.4 grid cells." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ungefähre Mindestdicke der Streben. 0 wählt etwa 2,4 Rasterzellen."
+          }
+        }
+      }
+    },
+    "At high speed the car sinks below the ride heights that were run; the last value is kept there." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bei hohem Tempo sinkt das Auto unter die gerechneten Bodenfreiheiten; dort gilt der letzte Wert weiter."
+          }
+        }
+      }
+    },
+    "Attempt %d · iteration %d · compliance %.4g J · volume %.0f%%" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versuch %d · Iteration %d · Nachgiebigkeit %.4g J · Volumen %.0f%%"
+          }
+        }
+      }
+    },
+    "Attitude" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lage"
+          }
+        }
+      }
+    },
+    "Below 5 the standard wall functions of this model do not hold. Use kOmegaSST or coarser wall layers." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unter 5 gelten die Standard-Wandfunktionen dieses Modells nicht. kOmegaSST oder gröbere Wandschichten verwenden."
+          }
+        }
+      }
+    },
+    "Bending: Ex %.1f GPa · Ey %.1f GPa" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Biegung: Ex %.1f GPa · Ey %.1f GPa"
+          }
+        }
+      }
+    },
+    "Bilinear hardening with E_t = E/10 at finite strain" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilineare Verfestigung mit E_t = E/10 bei endlicher Dehnung"
+          }
+        }
+      }
+    },
+    "Bionic proposal: %.0f%% of the volume kept, %.0f%% of the original stiffness, stress %@ of %@ allowable. %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bionischer Vorschlag: %.0f%% des Volumens bleiben, %.0f%% der ursprünglichen Steifigkeit, Spannung %@ von %@ zulässig. %@"
+          }
+        }
+      }
+    },
+    "Bionic structures along the load paths" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bionische Strukturen entlang der Lastpfade"
+          }
+        }
+      }
+    },
+    "Bionic · load-path optimised" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bionisch · nach Lastpfaden optimiert"
+          }
+        }
+      }
+    },
+    "Bladed rotor: turn the air around it too (MRF)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rotor mit Schaufeln: auch die Luft darum mitdrehen (MRF)"
+          }
+        }
+      }
+    },
+    "Bone structure (strut network)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Knochenstruktur (Strebennetz)"
+          }
+        }
+      }
+    },
+    "Brake caliper on the upright" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bremssattel am Radträger"
+          }
+        }
+      }
+    },
+    "Braking" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bremsen"
+          }
+        }
+      }
+    },
+    "Braking into the bend" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anbremsen in die Kurve"
+          }
+        }
+      }
+    },
+    "Buckling" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beulen und Knicken"
+          }
+        }
+      }
+    },
+    "Buckling modes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beulformen"
+          }
+        }
+      }
+    },
+    "Buffer layer (5–30): the blended wall treatment of kOmegaSST copes, but friction and separation are less certain. Coarser wall layers give y⁺ above 30." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übergangsbereich (5–30): Die gemischte Wandbehandlung von kOmegaSST kommt damit zurecht, Reibung und Ablösung sind aber unsicherer. Gröbere Wandschichten ergeben y⁺ über 30."
+          }
+        }
+      }
+    },
+    "Buffer layer (5–30): wall functions are least accurate here. Use coarser wall layers, or kOmegaSST." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übergangsbereich (5–30): Hier sind Wandfunktionen am ungenauesten. Gröbere Wandschichten oder kOmegaSST verwenden."
+          }
+        }
+      }
+    },
+    "Bump travel" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einfederweg"
+          }
+        }
+      }
+    },
+    "CFD aero map, values at 16 m/s" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CFD-Aero-Map, Werte bei 16 m/s"
+          }
+        }
+      }
+    },
+    "CalculiX wrote no buckling factors. Check log.ccx; the part needs a load and supports." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CalculiX hat keine Beulfaktoren geschrieben. log.ccx prüfen; das Bauteil braucht eine Last und Lager."
+          }
+        }
+      }
+    },
+    "Camber [°]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sturz [°]"
+          }
+        }
+      }
+    },
+    "Cantilever 400 × 20 × 10 mm, F·L²/EI = 1: large deflection" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kragbalken 400 × 20 × 10 mm, F·L²/EI = 1: große Durchbiegung"
+          }
+        }
+      }
+    },
+    "Carbon UD, epoxy" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kohlefaser UD, Epoxid"
+          }
+        }
+      }
+    },
+    "Carbon fabric, epoxy" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kohlefasergewebe, Epoxid"
+          }
+        }
+      }
+    },
+    "CdA [m²]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CdA [m²]"
+          }
+        }
+      }
+    },
+    "Centre of gravity height" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schwerpunkthöhe"
+          }
+        }
+      }
+    },
+    "Checking the duct…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kanal wird geprüft …"
+          }
+        }
+      }
+    },
+    "Choose a face for the upper joint, the lower joint and the tie rod." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für oberes Gelenk, unteres Gelenk und Spurstange je eine Fläche wählen."
+          }
+        }
+      }
+    },
+    "Choose…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wählen …"
+          }
+        }
+      }
+    },
+    "ClA [m²], downforce positive" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ClA [m²], Abtrieb positiv"
+          }
+        }
+      }
+    },
+    "Classical laminate theory for thin, flat plates. Transverse shear, free edges and delamination are not included." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Klassische Laminattheorie für dünne, ebene Platten. Querschub, freie Ränder und Delamination sind nicht enthalten."
+          }
+        }
+      }
+    },
+    "Click the end faces of the duct in the model above. At an open pipe end, click the ring-shaped rim; the opening is closed automatically. Shift-click adds a face to the last opening." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Endflächen des Kanals oben im Modell anklicken. Bei einem offenen Rohrende den ringförmigen Rand anklicken; die Öffnung wird automatisch geschlossen. Mit gedrückter Umschalttaste kommt eine Fläche zur letzten Öffnung hinzu."
+          }
+        }
+      }
+    },
+    "Colors show the stress of the proposal from the voxel solver. Peaks directly at loads and supports are not part of the stress figure." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Farben zeigen die Spannung des Vorschlags aus dem Voxel-Löser. Spitzen direkt an Lasten und Lagern zählen nicht in den Spannungswert."
+          }
+        }
+      }
+    },
+    "Column 400 × 20 × 10 mm, 1 kN compression: buckling factor" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Knickstab 400 × 20 × 10 mm, 1 kN Druck: Knickfaktor"
+          }
+        }
+      }
+    },
+    "Compression" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Druck"
+          }
+        }
+      }
+    },
+    "Coolant [°C]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kühlmittel [°C]"
+          }
+        }
+      }
+    },
+    "Coordinate of the front axle along the flow axis in the geometry. Together with the wheelbase it gives the front balance." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Koordinate der Vorderachse entlang der Strömungsachse in der Geometrie. Mit dem Radstand ergibt sie den Anteil an der Vorderachse."
+          }
+        }
+      }
+    },
+    "Core %.0f mm thick · face %.4f m²" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Netz %.0f mm dick · Fläche %.4f m²"
+          }
+        }
+      }
+    },
+    "Create FEM load cases" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FEM-Lastfälle anlegen"
+          }
+        }
+      }
+    },
+    "Create aero map" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aero-Map anlegen"
+          }
+        }
+      }
+    },
+    "Define a load and a support in FEM → Setup. A FEM solve is not needed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unter FEM → Setup eine Last und ein Lager festlegen. Eine FEM-Rechnung ist nicht nötig."
+          }
+        }
+      }
+    },
+    "Direction 1 (fibre)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Richtung 1 (Faser)"
+          }
+        }
+      }
+    },
+    "Direction 1 and direction 3 of the material must differ." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Richtung 1 und Richtung 3 des Materials müssen verschieden sein."
+          }
+        }
+      }
+    },
+    "Direction 3 (build direction)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Richtung 3 (Druckrichtung)"
+          }
+        }
+      }
+    },
+    "Direction-dependent stiffness (printed parts, laminates)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Richtungsabhängige Steifigkeit (gedruckte Teile, Laminate)"
+          }
+        }
+      }
+    },
+    "Displacement is %.1f %% of the part size; large deformation was taken into account." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Verschiebung beträgt %.1f %% der Bauteilgröße; große Verformung wurde berücksichtigt."
+          }
+        }
+      }
+    },
+    "Does a slender or thin part buckle before it yields?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Knickt oder beult ein schlankes oder dünnes Bauteil, bevor es fließt?"
+          }
+        }
+      }
+    },
+    "Double wishbone: kinematics, wheel loads, FEM load cases" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Doppelquerlenker: Kinematik, Radlasten, FEM-Lastfälle"
+          }
+        }
+      }
+    },
+    "Drive through a half shaft (motor on the chassis)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antrieb über Seitenwelle (Motor am Chassis)"
+          }
+        }
+      }
+    },
+    "Driven wheels" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Angetriebene Räder"
+          }
+        }
+      }
+    },
+    "Duct result" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ergebnis der Durchströmung"
+          }
+        }
+      }
+    },
+    "Effectiveness ε (0–1)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wirkungsgrad ε (0–1)"
+          }
+        }
+      }
+    },
+    "Elastica (Mattiasson 1981): w/L = 0.30172" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elastica (Mattiasson 1981): w/L = 0,30172"
+          }
+        }
+      }
+    },
+    "Equilibrium on the deformed shape. Needed for thin, soft or strongly bent parts. The load is applied in steps, so the solve takes several times longer." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gleichgewicht am verformten Bauteil. Nötig bei dünnen, weichen oder stark gebogenen Teilen. Die Last wird schrittweise aufgebracht, die Rechnung dauert daher ein Mehrfaches."
+          }
+        }
+      }
+    },
+    "Euler, one end clamped: F = π²EI/(4L²)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Euler, ein Ende eingespannt: F = π²EI/(4L²)"
+          }
+        }
+      }
+    },
+    "Even the full design space exceeds the allowable stress. Enlarge it, reduce the loads or pick a stronger material." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selbst der volle Bauraum überschreitet die zulässige Spannung. Bauraum vergrößern, Lasten verringern oder ein festeres Material wählen."
+          }
+        }
+      }
+    },
+    "Fast (15,000 elements)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schnell (15.000 Elemente)"
+          }
+        }
+      }
+    },
+    "Fibre composites: layup stiffness, ply stresses, first ply failure" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faserverbund: Steifigkeit des Lagenaufbaus, Lagenspannungen, erstes Lagenversagen"
+          }
+        }
+      }
+    },
+    "Finds the stiffest shape for the chosen amount of material. Every iteration solves the part again with the loads and supports from FEM, so struts and ribs grow where the forces run." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sucht die steifste Form für die gewählte Materialmenge. Jede Iteration rechnet das Bauteil mit Lasten und Lagern aus der FEM neu, sodass Streben und Rippen dort wachsen, wo die Kräfte laufen."
+          }
+        }
+      }
+    },
+    "Fine (100,000 elements)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fein (100.000 Elemente)"
+          }
+        }
+      }
+    },
+    "Finer grids resolve thinner struts and take longer. The FEM element size is the finest possible grid." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feinere Raster bilden dünnere Streben ab und dauern länger. Feiner als die Elementgröße der FEM wird das Raster nicht."
+          }
+        }
+      }
+    },
+    "Finish picking" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auswahl beenden"
+          }
+        }
+      }
+    },
+    "Fins block cross flow" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lamellen sperren die Querströmung"
+          }
+        }
+      }
+    },
+    "First ply failure at %.2f times the load (ply %d, %.0f°)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erstes Lagenversagen beim %.2f-Fachen der Last (Lage %d, %.0f°)"
+          }
+        }
+      }
+    },
+    "Flow" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Durchfluss"
+          }
+        }
+      }
+    },
+    "Flow through a pipe, manifold or duct of the imported geometry. Pick inlets and outlets on the model; the result is pressure loss and flow split." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strömung durch ein Rohr, einen Verteiler oder Kanal der importierten Geometrie. Ein- und Auslässe am Modell auswählen; das Ergebnis sind Druckverlust und Aufteilung."
+          }
+        }
+      }
+    },
+    "Flow volume" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strömungsvolumen"
+          }
+        }
+      }
+    },
+    "For fans, propellers and spoked rims. The air in a slightly larger cylinder is solved in the rotating frame with the rotor frozen in place. Every wall inside that cylinder should belong to the rotor." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für Lüfter, Propeller und Speichenfelgen. Die Luft in einem etwas größeren Zylinder wird im mitdrehenden System gerechnet, der Rotor steht dabei fest. Alle Wände in diesem Zylinder sollten zum Rotor gehören."
+          }
+        }
+      }
+    },
+    "Forces on the upright" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kräfte am Radträger"
+          }
+        }
+      }
+    },
+    "Forward [g]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach vorn [g]"
+          }
+        }
+      }
+    },
+    "Forward and up need two different axes of the part." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorn und oben brauchen zwei verschiedene Achsen des Bauteils."
+          }
+        }
+      }
+    },
+    "Forward in the part" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorn im Bauteil"
+          }
+        }
+      }
+    },
+    "Front axle" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorderachse"
+          }
+        }
+      }
+    },
+    "Front axle position" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lage der Vorderachse"
+          }
+        }
+      }
+    },
+    "Front axle position [mm]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lage der Vorderachse [mm]"
+          }
+        }
+      }
+    },
+    "Front balance [%]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anteil vorn [%]"
+          }
+        }
+      }
+    },
+    "Front downforce" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abtrieb vorn"
+          }
+        }
+      }
+    },
+    "Front share of roll stiffness" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anteil vorn an der Wanksteifigkeit"
+          }
+        }
+      }
+    },
+    "Front track" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spurweite vorn"
+          }
+        }
+      }
+    },
+    "Gauge pressure [Pa]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Überdruck [Pa]"
+          }
+        }
+      }
+    },
+    "Glass fabric, epoxy" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glasfasergewebe, Epoxid"
+          }
+        }
+      }
+    },
+    "Grows struts and ribs along the load paths, like bone. Solved again in every step." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lässt Streben und Rippen entlang der Lastpfade wachsen, wie Knochen. In jedem Schritt neu gerechnet."
+          }
+        }
+      }
+    },
+    "Hand over to the FEM (upright)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übergabe an die FEM (Radträger)"
+          }
+        }
+      }
+    },
+    "Hardpoints in the design position" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinematikpunkte in Konstruktionslage"
+          }
+        }
+      }
+    },
+    "Heave stiffness" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hubsteifigkeit"
+          }
+        }
+      }
+    },
+    "Heave stiffness [N/mm]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hubsteifigkeit [N/mm]"
+          }
+        }
+      }
+    },
+    "How much safety should remain?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wie viel Sicherheit soll bleiben?"
+          }
+        }
+      }
+    },
+    "If the optimised part exceeds yield ÷ safety factor away from loads and supports, the run repeats with more volume (up to four attempts)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Überschreitet das optimierte Bauteil abseits von Lasten und Lagern Streckgrenze ÷ Sicherheitsfaktor, wird mit mehr Volumen neu gerechnet (bis zu vier Versuche)."
+          }
+        }
+      }
+    },
+    "In the FEM module, give the upright one load on each joint face and hold it at the wheel bearing. Then choose those faces here: each manoeuvre becomes a FEM load case." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im FEM-Modul am Radträger je eine Last auf die drei Gelenkflächen setzen und ihn am Radlager festhalten. Dann hier diese Flächen wählen: Aus jedem Fahrmanöver wird ein FEM-Lastfall."
+          }
+        }
+      }
+    },
+    "In-plane: Ex %.1f GPa · Ey %.1f GPa · Gxy %.1f GPa · νxy %.2f" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In der Ebene: Ex %.1f GPa · Ey %.1f GPa · Gxy %.1f GPa · νxy %.2f"
+          }
+        }
+      }
+    },
+    "Inflow and outflow differ by %.2f %%. The solution has not converged yet." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zufluss und Abfluss unterscheiden sich um %.2f %%. Die Lösung ist noch nicht konvergiert."
+          }
+        }
+      }
+    },
+    "Internal flow has no angle of attack, ride height or yaw. Vary the inlet velocity or the cell size instead." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Durchströmung hat weder Anstellwinkel noch Bodenfreiheit oder Schräganströmung. Stattdessen Einlassgeschwindigkeit oder Zellgröße variieren."
+          }
+        }
+      }
+    },
+    "Isotropic hardening from the material's stress-strain curve or tangent modulus. Without either, the material hardly hardens after yield. Includes large deformation." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Isotrope Verfestigung aus der Spannungs-Dehnungs-Kurve oder dem Tangentenmodul des Materials. Fehlt beides, verfestigt das Material nach dem Fließen kaum. Schließt große Verformung ein."
+          }
+        }
+      }
+    },
+    "Kerb" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Randstein"
+          }
+        }
+      }
+    },
+    "Kinematics over wheel travel" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinematik über den Radhub"
+          }
+        }
+      }
+    },
+    "Laminar run: y⁺ is only an indication of the near-wall resolution." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laminare Rechnung: y⁺ ist nur ein Anhaltspunkt für die Auflösung an der Wand."
+          }
+        }
+      }
+    },
+    "Laminate" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laminat"
+          }
+        }
+      }
+    },
+    "Large deformation" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Große Verformung"
+          }
+        }
+      }
+    },
+    "Largest plastic strain" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Größte plastische Dehnung"
+          }
+        }
+      }
+    },
+    "Layup, from the bottom to the top" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lagenaufbau, von unten nach oben"
+          }
+        }
+      }
+    },
+    "Left wheel, double wishbone with pushrod. x forward, y left, z up, in millimetres; origin on the ground below the middle of the axle." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linkes Rad, Doppelquerlenker mit Druckstrebe. x nach vorn, y nach links, z nach oben, in Millimetern; Ursprung am Boden unter der Achsmitte."
+          }
+        }
+      }
+    },
+    "Linear share (0–1)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linearer Anteil (0–1)"
+          }
+        }
+      }
+    },
+    "Load paths (stiffest)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lastpfade (am steifsten)"
+          }
+        }
+      }
+    },
+    "Load paths gives the stiffest shape for the volume, often with thin webs. Bone structure limits the local density, so webs dissolve into a network of struts; it is a little less stiff but tolerates other load directions better." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lastpfade ergibt die steifste Form für das Volumen, oft mit dünnen Stegen. Knochenstruktur begrenzt die örtliche Dichte, sodass sich Stege in ein Netz aus Streben auflösen; das ist etwas weniger steif, verträgt aber andere Lastrichtungen besser."
+          }
+        }
+      }
+    },
+    "Load paths optimised, but the proposal exceeds the allowable stress. Allow more volume or enlarge the design space." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lastpfade optimiert, der Vorschlag überschreitet aber die zulässige Spannung. Mehr Volumen erlauben oder den Bauraum vergrößern."
+          }
+        }
+      }
+    },
+    "Load paths optimised; the proposal stays within the allowable stress away from loads and supports." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lastpfade optimiert; der Vorschlag bleibt abseits von Lasten und Lagern unter der zulässigen Spannung."
+          }
+        }
+      }
+    },
+    "Loads and supports" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lasten und Lager"
+          }
+        }
+      }
+    },
+    "Loss coefficient ζ" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verlustbeiwert ζ"
+          }
+        }
+      }
+    },
+    "Lost flow power" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verlorene Strömungsleistung"
+          }
+        }
+      }
+    },
+    "Lower ball joint" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unteres Kugelgelenk"
+          }
+        }
+      }
+    },
+    "Lower wishbone" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unterer Querlenker"
+          }
+        }
+      }
+    },
+    "Lower wishbone, front chassis point" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unterer Querlenker, vorderer Chassispunkt"
+          }
+        }
+      }
+    },
+    "Lower wishbone, rear chassis point" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unterer Querlenker, hinterer Chassispunkt"
+          }
+        }
+      }
+    },
+    "MPa" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MPa"
+          }
+        }
+      }
+    },
+    "Manoeuvre" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fahrmanöver"
+          }
+        }
+      }
+    },
+    "Manoeuvres" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fahrmanöver"
+          }
+        }
+      }
+    },
+    "Mass with driver" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masse mit Fahrer"
+          }
+        }
+      }
+    },
+    "Material kept" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbleibendes Material"
+          }
+        }
+      }
+    },
+    "Maximum stress" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maximalspannung"
+          }
+        }
+      }
+    },
+    "Mean velocity [m/s]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mittlere Geschwindigkeit [m/s]"
+          }
+        }
+      }
+    },
+    "Mean velocity through the core, air flow and heat ε·ṁ·cp·(T coolant − T air). Heating of the air in the core is not simulated." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mittlere Geschwindigkeit durch das Netz, Luftstrom und Wärme ε·ṁ·cp·(T Kühlmittel − T Luft). Die Erwärmung der Luft im Netz wird nicht simuliert."
+          }
+        }
+      }
+    },
+    "Mirror to a symmetric layup" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zu symmetrischem Aufbau spiegeln"
+          }
+        }
+      }
+    },
+    "Mx" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mx"
+          }
+        }
+      }
+    },
+    "Mxy" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mxy"
+          }
+        }
+      }
+    },
+    "My" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "My"
+          }
+        }
+      }
+    },
+    "No face was found at this point." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An dieser Stelle wurde keine Fläche gefunden."
+          }
+        }
+      }
+    },
+    "No point inside the duct was found behind the inlet. Check that the picked face belongs to the duct." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hinter dem Einlass wurde kein Punkt im Kanal gefunden. Prüfen, ob die gewählte Fläche zum Kanal gehört."
+          }
+        }
+      }
+    },
+    "Nonlinear and directional result" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nichtlineares und richtungsabhängiges Ergebnis"
+          }
+        }
+      }
+    },
+    "Normal (40,000 elements)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Normal (40.000 Elemente)"
+          }
+        }
+      }
+    },
+    "Normal stresses without the highest 0.5 % of nodes. Shear between layers is not judged." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Normalspannungen ohne die höchsten 0,5 % der Knoten. Schub zwischen den Schichten wird nicht bewertet."
+          }
+        }
+      }
+    },
+    "Nx" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nx"
+          }
+        }
+      }
+    },
+    "Nxy" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nxy"
+          }
+        }
+      }
+    },
+    "Ny" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ny"
+          }
+        }
+      }
+    },
+    "Only a symmetric layup can be handed to the FEM as one material; others warp under plain tension." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur ein symmetrischer Aufbau lässt sich als ein Material an die FEM übergeben; andere verziehen sich schon unter reinem Zug."
+          }
+        }
+      }
+    },
+    "Opening" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffnung"
+          }
+        }
+      }
+    },
+    "Openings" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffnungen"
+          }
+        }
+      }
+    },
+    "PVC foam core, 80 kg/m³" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PVC-Schaumkern, 80 kg/m³"
+          }
+        }
+      }
+    },
+    "Part with a cavity" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bauteil mit Hohlraum"
+          }
+        }
+      }
+    },
+    "Part with a cavity: walls with thickness, open at the ends. Flow volume: the body fills the space the fluid flows through." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bauteil mit Hohlraum: Wände mit Dicke, an den Enden offen. Strömungsvolumen: Der Körper füllt den Raum, durch den das Fluid strömt."
+          }
+        }
+      }
+    },
+    "Pick at least one inlet face." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mindestens eine Einlassfläche auswählen."
+          }
+        }
+      }
+    },
+    "Pick at least one outlet face." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mindestens eine Auslassfläche auswählen."
+          }
+        }
+      }
+    },
+    "Pick inlets" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einlässe wählen"
+          }
+        }
+      }
+    },
+    "Pick outlets" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auslässe wählen"
+          }
+        }
+      }
+    },
+    "Pitch, nose up [°]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nickwinkel, Nase hoch [°]"
+          }
+        }
+      }
+    },
+    "Plasticity (yielding)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plastizität (Fließen)"
+          }
+        }
+      }
+    },
+    "Plasticity and direction-dependent stiffness cannot be combined; the hardening data is isotropic." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plastizität und richtungsabhängige Steifigkeit lassen sich nicht kombinieren; die Verfestigungsdaten sind isotrop."
+          }
+        }
+      }
+    },
+    "Plasticity needs a yield strength in the material." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plastizität braucht eine Streckgrenze im Material."
+          }
+        }
+      }
+    },
+    "Ply" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lage"
+          }
+        }
+      }
+    },
+    "Ply materials (typical values: replace them with those of your data sheet)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lagenmaterialien (typische Werte: durch die des eigenen Datenblatts ersetzen)"
+          }
+        }
+      }
+    },
+    "Point" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Punkt"
+          }
+        }
+      }
+    },
+    "Pressure drop [Pa]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Druckverlust [Pa]"
+          }
+        }
+      }
+    },
+    "Printed rod 20 × 20 mm pulled along the build direction: strain" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gedruckter Stab 20 × 20 mm, Zug in Druckrichtung: Dehnung"
+          }
+        }
+      }
+    },
+    "Proposal σ / σallow" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorschlag σ / σzul"
+          }
+        }
+      }
+    },
+    "Pushrod acts on" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Druckstrebe greift an am"
+          }
+        }
+      }
+    },
+    "Pushrod, rocker side" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Druckstrebe, Seite Umlenkhebel"
+          }
+        }
+      }
+    },
+    "Pushrod, wishbone side" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Druckstrebe, Seite Querlenker"
+          }
+        }
+      }
+    },
+    "Quasi-static, design position, rigid links, tyre force at the contact point without self-aligning torque. No safety factor is included." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quasistatisch, Konstruktionslage, starre Lenker, Reifenkraft im Aufstandspunkt ohne Rückstellmoment. Ein Sicherheitsfaktor ist nicht enthalten."
+          }
+        }
+      }
+    },
+    "Radiator" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kühler"
+          }
+        }
+      }
+    },
+    "Radiator %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kühler %lld"
+          }
+        }
+      }
+    },
+    "Radiators and filters" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kühler und Filter"
+          }
+        }
+      }
+    },
+    "Radiators and filters (%lld)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kühler und Filter (%lld)"
+          }
+        }
+      }
+    },
+    "Re = %@: duct flow is laminar below about 2300. Choose the Laminar model." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Re = %@: Unter etwa 2300 ist eine Kanalströmung laminar. Das Modell Laminar wählen."
+          }
+        }
+      }
+    },
+    "Rear axle" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hinterachse"
+          }
+        }
+      }
+    },
+    "Rear downforce" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abtrieb hinten"
+          }
+        }
+      }
+    },
+    "Rear track" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spurweite hinten"
+          }
+        }
+      }
+    },
+    "Rebound travel" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausfederweg"
+          }
+        }
+      }
+    },
+    "Remove map" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Map entfernen"
+          }
+        }
+      }
+    },
+    "Ride height change [mm]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Änderung der Bodenfreiheit [mm]"
+          }
+        }
+      }
+    },
+    "Right-hand bend (outer wheel)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechtskurve (äußeres Rad)"
+          }
+        }
+      }
+    },
+    "Roll centre %.0f mm · caster %.1f° · kingpin inclination %.1f° · pushrod moves %.2f mm per mm of wheel travel" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rollzentrum %.0f mm · Nachlauf %.1f° · Spreizung %.1f° · Druckstrebe bewegt sich %.2f mm je mm Radhub"
+          }
+        }
+      }
+    },
+    "Rotating zone: blades push the air. The flow is a snapshot for this rotor position." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drehende Zone: Schaufeln schieben die Luft an. Die Strömung ist eine Momentaufnahme für diese Rotorstellung."
+          }
+        }
+      }
+    },
+    "Section loads per width" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schnittlasten je Breite"
+          }
+        }
+      }
+    },
+    "Select a FEM material with yield strength first (FEM → Setup)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zuerst ein FEM-Material mit Streckgrenze wählen (FEM → Setup)."
+          }
+        }
+      }
+    },
+    "Set cell size to %.3g mm" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zellgröße auf %.3g mm setzen"
+          }
+        }
+      }
+    },
+    "Set in the FEM. Check there which axes of the part are direction 1 and direction 3." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In der FEM eingesetzt. Dort prüfen, welche Achsen des Bauteils Richtung 1 und Richtung 3 sind."
+          }
+        }
+      }
+    },
+    "Share" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anteil"
+          }
+        }
+      }
+    },
+    "Share of the free design space that stays solid. Load and support faces come on top." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anteil des freien Bauraums, der massiv bleibt. Last- und Lagerflächen kommen hinzu."
+          }
+        }
+      }
+    },
+    "Smeared from a layup of %lld plies. In-plane stiffness only; the bending stiffness of the layup and its strength are not included." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verschmiert aus einem Aufbau mit %lld Lagen. Nur Steifigkeit in der Ebene; Biegesteifigkeit und Festigkeit des Aufbaus sind nicht enthalten."
+          }
+        }
+      }
+    },
+    "Solves the part in every iteration and moves material to the load paths. Load, support and preserve faces stay solid. No FEM result is needed beforehand; check the finished shape in FEM." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechnet das Bauteil in jeder Iteration und verschiebt Material zu den Lastpfaden. Last-, Lager- und Schutzflächen bleiben massiv. Ein FEM-Ergebnis ist vorher nicht nötig; die fertige Form in der FEM prüfen."
+          }
+        }
+      }
+    },
+    "Solving the full design space…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voller Bauraum wird gerechnet …"
+          }
+        }
+      }
+    },
+    "Static" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Statisch"
+          }
+        }
+      }
+    },
+    "Static (linear, large deformation, plasticity), modal (CalculiX *FREQUENCY) and linear buckling (*BUCKLE). Transient dynamics is reserved." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Statisch (linear, große Verformung, Plastizität), modal (CalculiX *FREQUENCY) und lineares Beulen (*BUCKLE). Transiente Dynamik ist noch nicht verfügbar."
+          }
+        }
+      }
+    },
+    "Static camber" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Statischer Sturz"
+          }
+        }
+      }
+    },
+    "Static pressure difference" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Statische Druckdifferenz"
+          }
+        }
+      }
+    },
+    "Static toe-in" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Statische Vorspur"
+          }
+        }
+      }
+    },
+    "Stiffness vs. full block" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Steifigkeit gegenüber Vollmaterial"
+          }
+        }
+      }
+    },
+    "Stress / allowable" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spannung / zulässig"
+          }
+        }
+      }
+    },
+    "Stress colors" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spannungsfarben"
+          }
+        }
+      }
+    },
+    "Stresses come from the voxel solver on the optimisation grid. Send the proposal to FEM before manufacturing." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Spannungen stammen aus dem Voxel-Löser auf dem Optimierungsraster. Den Vorschlag vor der Fertigung in der FEM prüfen."
+          }
+        }
+      }
+    },
+    "Structural analysis on the VM. Choose the analysis type, the material and the solver resources." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strukturanalyse auf der VM. Analyseart, Material und Rechenleistung wählen."
+          }
+        }
+      }
+    },
+    "Structure" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Struktur"
+          }
+        }
+      }
+    },
+    "Studies that move the body do not support radiators and filters: their boxes would stay in place." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Studien, die den Körper bewegen, unterstützen keine Kühler und Filter: Deren Quader blieben stehen."
+          }
+        }
+      }
+    },
+    "Suspension" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fahrwerk"
+          }
+        }
+      }
+    },
+    "Taken from the FEM setup." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus dem FEM-Setup übernommen."
+          }
+        }
+      }
+    },
+    "Taken over at %@ m/s: CdA %@ m², ClA %@ m², front %@ %%. The change with speed is included." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bei %@ m/s übernommen: CdA %@ m², ClA %@ m², vorn %@ %%. Die Änderung mit der Geschwindigkeit ist enthalten."
+          }
+        }
+      }
+    },
+    "Tension" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zug"
+          }
+        }
+      }
+    },
+    "Tension rod 20 × 20 mm above yield: strain" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugstab 20 × 20 mm über der Streckgrenze: Dehnung"
+          }
+        }
+      }
+    },
+    "That is %.0f %% of the elongation at break." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das sind %.0f %% der Bruchdehnung."
+          }
+        }
+      }
+    },
+    "The FEM has no loads yet." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die FEM hat noch keine Lasten."
+          }
+        }
+      }
+    },
+    "The FEM receives one smeared, direction-dependent solid material: x of the layup is direction 1, the thickness direction 3. In-plane stiffness is kept, the bending stiffness of the ply order and the strength are not." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die FEM erhält ein verschmiertes, richtungsabhängiges Volumenmaterial: x des Aufbaus ist Richtung 1, die Dickenrichtung ist Richtung 3. Die Steifigkeit in der Ebene bleibt erhalten, die Biegesteifigkeit aus der Lagenfolge und die Festigkeit nicht."
+          }
+        }
+      }
+    },
+    "The cells are coarse for this duct: %@ mm at a hydraulic diameter of %@ mm. An eighth of the diameter is a good start." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Zellen sind für diesen Kanal grob: %@ mm bei einem hydraulischen Durchmesser von %@ mm. Ein Achtel des Durchmessers ist ein guter Anfang."
+          }
+        }
+      }
+    },
+    "The coarse check found no continuous passage from the inlet to every opening. Very narrow passages can cause this; otherwise an opening belongs to another cavity." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die grobe Prüfung fand keinen durchgehenden Weg vom Einlass zu jeder Öffnung. Das kann an sehr engen Stellen liegen; sonst gehört eine Öffnung zu einem anderen Hohlraum."
+          }
+        }
+      }
+    },
+    "The duct is closed and connects all openings." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Kanal ist dicht und verbindet alle Öffnungen."
+          }
+        }
+      }
+    },
+    "The duct is closed, but not every opening was reached in the coarse check." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Kanal ist dicht, in der groben Prüfung wurde aber nicht jede Öffnung erreicht."
+          }
+        }
+      }
+    },
+    "The duct is not tight: from the inlet the flow reaches the outside. Pick every open end as inlet or outlet and close remaining holes in CAD." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Kanal ist nicht dicht: Vom Einlass gelangt die Strömung nach außen. Jedes offene Ende als Ein- oder Auslass wählen und übrige Löcher im CAD schließen."
+          }
+        }
+      }
+    },
+    "The face of “%@” no longer matches the geometry. Remove it and pick it again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Fläche von „%@“ passt nicht mehr zur Geometrie. Bitte entfernen und neu auswählen."
+          }
+        }
+      }
+    },
+    "The first cell lies in the log layer (30–300), as the wall functions assume." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die erste Zelle liegt in der logarithmischen Schicht (30–300), wie es die Wandfunktionen voraussetzen."
+          }
+        }
+      }
+    },
+    "The first cell reaches beyond the log layer. Refine the mesh at the wall; friction and separation are unreliable." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die erste Zelle reicht über die logarithmische Schicht hinaus. Netz an der Wand verfeinern; Reibung und Ablösung sind unzuverlässig."
+          }
+        }
+      }
+    },
+    "The geometry is" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Geometrie ist"
+          }
+        }
+      }
+    },
+    "The joints cannot carry the wheel load in this position. Check the hardpoints." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Gelenke können die Radlast in dieser Stellung nicht tragen. Kinematikpunkte prüfen."
+          }
+        }
+      }
+    },
+    "The layup is not symmetric: it warps when it cools down and when it is pulled." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Aufbau ist nicht symmetrisch: Er verzieht sich beim Abkühlen und unter Zug."
+          }
+        }
+      }
+    },
+    "The layup needs at least one ply with a thickness above zero." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Aufbau braucht mindestens eine Lage, und jede Lage eine Dicke über null."
+          }
+        }
+      }
+    },
+    "The linkage cannot be assembled at this wheel travel. Check the hardpoints." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Aufhängung lässt sich bei diesem Radhub nicht zusammensetzen. Kinematikpunkte prüfen."
+          }
+        }
+      }
+    },
+    "The loads may grow by a factor of %.2f until the part buckles." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Lasten dürfen um den Faktor %.2f wachsen, bis das Bauteil beult oder knickt."
+          }
+        }
+      }
+    },
+    "The opening “%@” cannot be closed: the edge of the picked face does not form a closed loop." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Öffnung „%@“ lässt sich nicht schließen: Der Rand der gewählten Fläche bildet keine geschlossene Schleife."
+          }
+        }
+      }
+    },
+    "The optimised material does not connect loads and supports. Allow more volume or a finer grid." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das optimierte Material verbindet Lasten und Lager nicht. Mehr Volumen oder ein feineres Raster zulassen."
+          }
+        }
+      }
+    },
+    "The part buckles below the applied load (factor %.2f)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Bauteil beult oder knickt schon unter der aufgebrachten Last (Faktor %.2f)."
+          }
+        }
+      }
+    },
+    "The part is too thin for many fine struts here; it was optimised for the shortest load paths instead." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Bauteil ist hier für viele feine Streben zu dünn; es wurde stattdessen auf die kürzesten Lastpfade optimiert."
+          }
+        }
+      }
+    },
+    "The part yields locally: %.2f %% plastic strain remains after unloading." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Bauteil fließt örtlich: %.2f %% plastische Dehnung bleiben nach dem Entlasten."
+          }
+        }
+      }
+    },
+    "The part yields up to %.2f %% plastic strain – too close to the elongation at break." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Bauteil fließt bis %.2f %% plastische Dehnung – zu nah an der Bruchdehnung."
+          }
+        }
+      }
+    },
+    "The ply material “%@” is missing or has invalid values." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Lagenmaterial „%@“ fehlt oder hat ungültige Werte."
+          }
+        }
+      }
+    },
+    "The result is the factor by which all loads must grow until the part buckles. Real parts buckle earlier because of imperfections; plan for a factor of 3 or more." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Ergebnis ist der Faktor, um den alle Lasten wachsen müssen, bis das Bauteil beult oder knickt. Echte Bauteile versagen wegen Formabweichungen früher; mindestens Faktor 3 einplanen."
+          }
+        }
+      }
+    },
+    "The solve converged only up to %.0f %% of the load. The part collapses or buckles near this load, or the mesh is too coarse." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Rechnung konvergierte nur bis %.0f %% der Last. Das Bauteil versagt nahe dieser Last, oder das Netz ist zu grob."
+          }
+        }
+      }
+    },
+    "The stiffness of this layup cannot be inverted." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Steifigkeit dieses Aufbaus lässt sich nicht invertieren."
+          }
+        }
+      }
+    },
+    "The viscous sublayer is resolved." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die viskose Unterschicht ist aufgelöst."
+          }
+        }
+      }
+    },
+    "The whole body moves, including wheels that belong to it. For a map over ride height, use a geometry without wheels or accept that they lift off or sink into the ground." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der ganze Körper bewegt sich, auch zugehörige Räder. Für eine Map über die Bodenfreiheit eine Geometrie ohne Räder verwenden oder hinnehmen, dass sie abheben oder in den Boden eintauchen."
+          }
+        }
+      }
+    },
+    "Thickness" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dicke"
+          }
+        }
+      }
+    },
+    "Thickness %.2f mm · %.2f kg/m²" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dicke %.2f mm · %.2f kg/m²"
+          }
+        }
+      }
+    },
+    "Thinnest member" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dünnste Strebe"
+          }
+        }
+      }
+    },
+    "This corner is on the" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Radaufhängung sitzt an der"
+          }
+        }
+      }
+    },
+    "This layup has a Poisson ratio above 0.49, which the FEM material cannot represent. Add 0° or 90° plies." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Aufbau hat eine Querkontraktionszahl über 0,49, die das FEM-Material nicht abbilden kann. 0°- oder 90°-Lagen ergänzen."
+          }
+        }
+      }
+    },
+    "This material has no direction-dependent stiffness values. Choose an anisotropic material or switch the option off." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Material hat keine richtungsabhängigen Steifigkeitswerte. Ein anisotropes Material wählen oder die Option ausschalten."
+          }
+        }
+      }
+    },
+    "This wheel lifts off. The load it loses is not added to the other wheels." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Rad hebt ab. Die fehlende Last wird den anderen Rädern nicht zugeschlagen."
+          }
+        }
+      }
+    },
+    "Tie rod" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spurstange"
+          }
+        }
+      }
+    },
+    "Tie rod %+.0f N · pushrod %+.0f N compression · legs of the wishbone without pushrod %+.0f / %+.0f N (front / rear, + tension)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spurstange %+.0f N · Druckstrebe %+.0f N Druck · Streben des Querlenkers ohne Druckstrebe %+.0f / %+.0f N (vorn / hinten, + Zug)"
+          }
+        }
+      }
+    },
+    "Tie rod, chassis side" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spurstange, Chassisseite"
+          }
+        }
+      }
+    },
+    "Tie rod, wheel side" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spurstange, Radseite"
+          }
+        }
+      }
+    },
+    "To the left [g]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach links [g]"
+          }
+        }
+      }
+    },
+    "Toe-in [°]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorspur [°]"
+          }
+        }
+      }
+    },
+    "Total pressure loss" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gesamtdruckverlust"
+          }
+        }
+      }
+    },
+    "Tyre radius" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reifenradius"
+          }
+        }
+      }
+    },
+    "Up in the part" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oben im Bauteil"
+          }
+        }
+      }
+    },
+    "Upper ball joint" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oberes Kugelgelenk"
+          }
+        }
+      }
+    },
+    "Upper wishbone" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oberer Querlenker"
+          }
+        }
+      }
+    },
+    "Upper wishbone, front chassis point" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oberer Querlenker, vorderer Chassispunkt"
+          }
+        }
+      }
+    },
+    "Upper wishbone, rear chassis point" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oberer Querlenker, hinterer Chassispunkt"
+          }
+        }
+      }
+    },
+    "Use as FEM material" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Als FEM-Material verwenden"
+          }
+        }
+      }
+    },
+    "Use in lap time simulation" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In der Rundenzeitsimulation verwenden"
+          }
+        }
+      }
+    },
+    "Used strength" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausgenutzte Festigkeit"
+          }
+        }
+      }
+    },
+    "Uses the E-moduli for directions 1, 2 and 3 of the material. For a print, direction 3 is the build direction; for a laminate, direction 1 is the fibre and 3 the thickness." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verwendet die E-Moduln des Materials für die Richtungen 1, 2 und 3. Bei einem Druckteil ist Richtung 3 die Druckrichtung; bei einem Laminat ist Richtung 1 die Faser und 3 die Dicke."
+          }
+        }
+      }
+    },
+    "Vertical stiffness of the whole car on its springs. Downforce compresses them, so the ride height and with it ClA and CdA change with speed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vertikale Steifigkeit des ganzen Autos auf seinen Federn. Der Abtrieb drückt sie zusammen, sodass sich Bodenfreiheit und damit ClA und CdA mit der Geschwindigkeit ändern."
+          }
+        }
+      }
+    },
+    "Volume flow" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volumenstrom"
+          }
+        }
+      }
+    },
+    "Wall resolution y⁺" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wandauflösung y⁺"
+          }
+        }
+      }
+    },
+    "Weight on the front axle" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gewicht auf der Vorderachse"
+          }
+        }
+      }
+    },
+    "Wheel centre" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Radmitte"
+          }
+        }
+      }
+    },
+    "Wheel contact" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Radaufstand"
+          }
+        }
+      }
+    },
+    "Wheel load ×" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Radlast ×"
+          }
+        }
+      }
+    },
+    "Wheel travel [mm]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Radhub [mm]"
+          }
+        }
+      }
+    },
+    "Wheelbase [mm]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Radstand [mm]"
+          }
+        }
+      }
+    },
+    "Without a ground, ride height has no effect. Choose a moving ground in the setup." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ohne Boden hat die Bodenfreiheit keine Wirkung. Im Setup einen bewegten Boden wählen."
+          }
+        }
+      }
+    },
+    "X from [mm]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "X von [mm]"
+          }
+        }
+      }
+    },
+    "X to [mm]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "X bis [mm]"
+          }
+        }
+      }
+    },
+    "Y from [mm]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Y von [mm]"
+          }
+        }
+      }
+    },
+    "Y to [mm]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Y bis [mm]"
+          }
+        }
+      }
+    },
+    "Yaw [°]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schräganströmung [°]"
+          }
+        }
+      }
+    },
+    "Yaw needs the full model. Switch off the symmetry plane." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schräganströmung braucht das volle Modell. Symmetrieebene ausschalten."
+          }
+        }
+      }
+    },
+    "Z from [mm]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Z von [mm]"
+          }
+        }
+      }
+    },
+    "Z to [mm]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Z bis [mm]"
+          }
+        }
+      }
+    },
+    "at face velocity [m/s]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "bei Anströmgeschwindigkeit [m/s]"
+          }
+        }
+      }
+    },
+    "constant" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "konstant"
+          }
+        }
+      }
+    },
+    "laminate" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laminat"
+          }
+        }
+      }
+    },
+    "pitch" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nickwinkel"
+          }
+        }
+      }
+    },
+    "suspension" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fahrwerk"
+          }
+        }
+      }
+    },
+    "yaw" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schräganströmung"
+          }
+        }
+      }
+    },
+    "ε = F/(E₃A)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ε = F/(E₃A)"
+          }
+        }
+      }
+    },
+    "“%@” and “%@” use the same face." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ und „%@“ verwenden dieselbe Fläche."
+          }
+        }
+      }
+    },
+    "“%@” needs a valid value: a velocity above zero for an inlet, a finite pressure for an outlet." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ braucht einen gültigen Wert: am Einlass eine Geschwindigkeit über null, am Auslass einen endlichen Druck."
+          }
+        }
+      }
+    },
     "%d helper bodies left out by name (jigs, envelopes, rule templates)." : {
       "localizations" : {
         "de" : {
@@ -5799,12 +8779,12 @@
         }
       }
     },
-    "0 selects all available VM cores minus two. A positive value is capped at the VM core count. The generated solve command exports OMP_NUM_THREADS before starting ccx." : {
+    "0 selects all available VM cores minus two. A positive value is capped at the VM core count. On Apple silicon the direct solver itself always uses one core, because its multithreaded version is unreliable there; assembly and result recovery use all threads." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "0 wählt alle verfügbaren VM-Kerne minus zwei. Ein positiver Wert wird auf die Kernzahl der VM begrenzt. Der erzeugte Rechenbefehl setzt OMP_NUM_THREADS, bevor ccx startet."
+            "value" : "0 wählt alle verfügbaren VM-Kerne minus zwei. Ein positiver Wert wird auf die Kernzahl der VM begrenzt. Auf Apple-Chips nutzt der direkte Löser selbst immer nur einen Kern, weil seine mehrkernige Fassung dort unzuverlässig ist; Zusammenbau und Auswertung nutzen alle Kerne."
           }
         }
       }
@@ -27812,16 +30792,6 @@
         }
       }
     },
-    "Laminar or RANS model. kOmegaSST writes k/ω, kEpsilon k/ε and SpalartAllmaras ν̃ start fields with wall functions. Prefer a turbulence model when Re is high (roughly Re > 2300)." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Laminar oder RANS-Modell. kOmegaSST schreibt k/ω-, kEpsilon k/ε- und SpalartAllmaras ν̃-Startfelder mit Wandfunktionen. Bei hoher Reynoldszahl (etwa Re > 2300) ein Turbulenzmodell wählen."
-          }
-        }
-      }
-    },
     "Laminar or RANS model. Prefer a turbulence model when Reynolds number is high (roughly Re > 2300)." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -28356,16 +31326,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "LES · WALE"
-          }
-        }
-      }
-    },
-    "Level-0 background size across the entire wind tunnel. snappyHexMesh refines locally at the body to levels 2–4 (about 1/4 to 1/16 of this size) and adds five prism layers. This is static refinement during meshing, not runtime-adaptive meshing." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Grundzellgröße (Level 0) im gesamten Windkanal. snappyHexMesh verfeinert am Körper lokal auf Level 2–4 (etwa 1/4 bis 1/16 dieser Größe) und fügt fünf Prismenschichten hinzu. Das ist eine statische Verfeinerung beim Vernetzen, keine adaptive Vernetzung zur Laufzeit."
           }
         }
       }
@@ -45939,16 +48899,6 @@
         }
       }
     },
-    "Sphere, Ø 100 mm, 20 m/s" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kugel, Ø 100 mm, 20 m/s"
-          }
-        }
-      }
-    },
     "Spline" : {
       "localizations" : {
         "de" : {
@@ -47549,16 +50499,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Studienname"
-          }
-        }
-      }
-    },
-    "Subcritical sphere: Cd ≈ 0.47 (Re ≈ 1.4·10⁵; Schlichting, Achenbach 1972)" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unterkritische Kugel: Cd ≈ 0,47 (Re ≈ 1,4·10⁵; Schlichting, Achenbach 1972)"
           }
         }
       }
@@ -56317,6 +59257,246 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "OpenCASCADE konnte die STEP-Datei nicht tessellieren."
+          }
+        }
+      }
+    },
+    "Laminar pipe Ø 20 × 400 mm, Re = 100: pressure loss" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laminares Rohr Ø 20 × 400 mm, Re = 100: Druckverlust"
+          }
+        }
+      }
+    },
+    "Hagen–Poiseuille 64/Re·L/D plus inlet loss 1.20 + 38/Re (Chen 1973)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hagen-Poiseuille 64/Re·L/D plus Einlaufverlust 1,20 + 38/Re (Chen 1973)"
+          }
+        }
+      }
+    },
+    "Turbulent pipe Ø 50 × 2000 mm, Re = 10⁵: pressure loss" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turbulentes Rohr Ø 50 × 2000 mm, Re = 10⁵: Druckverlust"
+          }
+        }
+      }
+    },
+    "Smooth pipe, Prandtl–Kármán λ = 0.0180, plus 0.07 for the developing profile" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glattes Rohr, Prandtl-Kármán λ = 0,0180, plus 0,07 für den Einlauf"
+          }
+        }
+      }
+    },
+    "Radiator core 200 × 200 mm in free flow, 10 m/s: velocity through the core" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kühlerkern 200 × 200 mm frei angeströmt, 10 m/s: Geschwindigkeit im Kern"
+          }
+        }
+      }
+    },
+    "Actuator disc with loss coefficient K = 1: v = U/(1 + K/4)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strahltheorie mit Verlustbeiwert K = 1: v = U/(1 + K/4)"
+          }
+        }
+      }
+    },
+    "Smooth disc Ø 100 mm at 6000 rpm: torque with rotating air zone against moving wall" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glatte Scheibe Ø 100 mm bei 6000 1/min: Drehmoment mit rotierender Luftzone gegenüber bewegter Wand"
+          }
+        }
+      }
+    },
+    "Both descriptions are exact for a body of revolution, so the ratio is 1" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beide Ansätze sind für einen Rotationskörper exakt, das Verhältnis ist also 1"
+          }
+        }
+      }
+    },
+    "Wing NACA 2412, aspect ratio 3, 0° to 4°: lift slope" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flügel NACA 2412, Streckung 3, 0° bis 4°: Auftriebsanstieg"
+          }
+        }
+      }
+    },
+    "Helmbold: dCl/dα = 2πΛ/(2 + √(Λ² + 4))" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Helmbold: dCl/dα = 2πΛ/(2 + √(Λ² + 4))"
+          }
+        }
+      }
+    },
+    "The case has no pressure and flow at its openings." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Fall enthält keinen Druck und Durchfluss an den Öffnungen."
+          }
+        }
+      }
+    },
+    "The case has no torque of the rotating part." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Fall enthält kein Drehmoment des rotierenden Teils."
+          }
+        }
+      }
+    },
+    "The case has no flow through the radiator core." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Fall enthält keine Strömung durch den Kühlerkern."
+          }
+        }
+      }
+    },
+    "Sphere, laminar flow at Re = 100: drag" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kugel, laminare Strömung bei Re = 100: Widerstand"
+          }
+        }
+      }
+    },
+    "Schiller–Naumann: Cd = 24/Re·(1 + 0.15·Re^0.687)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schiller–Naumann: Cd = 24/Re·(1 + 0,15·Re^0,687)"
+          }
+        }
+      }
+    },
+    "Level-0 background size across the entire wind tunnel. snappyHexMesh refines locally at the body to levels 2–4 (about 1/4 to 1/16 of this size) and adds five prism layers. This is static refinement during meshing, not runtime-adaptive meshing. Wings need about 1/10 of their chord, also when they are part of a vehicle." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grundzellgröße (Level 0) im gesamten Windkanal. snappyHexMesh verfeinert am Körper lokal auf Level 2–4 (etwa 1/4 bis 1/16 dieser Größe) und fügt fünf Prismenschichten hinzu. Das ist eine statische Verfeinerung beim Vernetzen, keine adaptive Vernetzung zur Laufzeit. Flügel brauchen etwa 1/10 ihrer Profiltiefe, auch wenn sie zu einem Fahrzeug gehören."
+          }
+        }
+      }
+    },
+    "The cells are coarse for this body. Use %@ mm or less (1/5 of the length along the flow)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Zellen sind für diesen Körper grob. Nimm höchstens %@ mm (1/5 der Länge in Strömungsrichtung)."
+          }
+        }
+      }
+    },
+    "The cells are too coarse for this thin body: lift can come out up to 50 %% too low. Use %@ mm or less (1/10 of the length along the flow)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Zellen sind für diesen dünnen Körper zu grob: Der Auftrieb kann bis zu 50 %% zu niedrig herauskommen. Nimm höchstens %@ mm (1/10 der Länge in Strömungsrichtung)."
+          }
+        }
+      }
+    },
+    "This angle-of-attack case was created with Kernfield 1.10.10 or older. With STEP geometry the angle was lost during meshing. Run the study again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Anstellwinkel-Fall wurde mit Kernfield 1.10.10 oder älter erstellt. Bei STEP-Geometrie ging der Winkel beim Vernetzen verloren. Führe die Studie neu aus."
+          }
+        }
+      }
+    },
+    "This case was created with Kernfield 1.10.10 or older. The automatic wind tunnel was too low for thin bodies, so the lift is too high. Create the case again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Fall wurde mit Kernfield 1.10.10 oder älter erstellt. Der automatische Windkanal war für dünne Körper zu niedrig, der Auftrieb ist deshalb zu hoch. Erstelle den Fall neu."
+          }
+        }
+      }
+    },
+    "This result was calculated with Kernfield 1.10.10 or older. On Apple silicon the equation solver could return wrong values on several cores without a message. Run the case again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Ergebnis wurde mit Kernfield 1.10.10 oder älter berechnet. Auf Apple Silicon konnte der Gleichungslöser mit mehreren Kernen ohne Meldung falsche Werte liefern. Rechne den Fall neu."
+          }
+        }
+      }
+    },
+    "Too coarse for the shape of this body" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zu grob für die Form dieses Körpers"
+          }
+        }
+      }
+    },
+    "Laminar or RANS model. kOmegaSST writes k/ω, kEpsilon k/ε and SpalartAllmaras ν̃ start fields with wall functions. Prefer a turbulence model when Re is high (roughly Re > 2300)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laminar oder RANS-Modell. kOmegaSST schreibt k/ω-, kEpsilon k/ε- und SpalartAllmaras ν̃-Startfelder mit Wandfunktionen. Bei hoher Reynoldszahl (etwa Re > 2300) ein Turbulenzmodell wählen."
+          }
+        }
+      }
+    },
+    "At this Reynolds number the flow around round bodies separates laminar. The turbulence models cannot show that: drag of spheres and cylinders comes out up to half too low. Bodies with sharp edges are not affected." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bei dieser Reynoldszahl löst die Strömung an runden Körpern laminar ab. Die Turbulenzmodelle können das nicht abbilden: Der Widerstand von Kugeln und Zylindern kommt bis zur Hälfte zu niedrig heraus. Körper mit scharfen Kanten sind nicht betroffen."
           }
         }
       }

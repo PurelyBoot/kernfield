@@ -77,17 +77,18 @@ extension WorkbenchModel {
             topoStatusText = L("Create or open a .kernfield project first.")
             return
         }
-        guard let solid = cachedImportedVoxelSolid, let densities = topoDensityField else {
+        guard let solid = topoProposalDesignSpace, let densities = topoDensityField else {
             topoStatusText = TopologyResultExportError.noResult.errorDescription ?? L("No result.")
             return
         }
         let smoothing = topoSurfaceSmoothing
+        let field = topoOptimizationResult?.surfaceField
         let projectName = project.name
         let run = topoRunHistory.first(where: { $0.id == topoSelectedRunID })?.number
         do {
             let relative = try await Task.detached(priority: .userInitiated) { () -> String in
                 let kept = TopologyResultExport.keptSolid(designSpace: solid, densities: densities)
-                let mesh = try TopologyResultExport.smoothedShellMesh(from: kept, preserving: solid, smoothing: smoothing)
+                let mesh = try TopologyResultExport.smoothedShellMesh(from: kept, preserving: solid, smoothing: smoothing, field: field)
                 let folder = bundle.appendingPathComponent(Self.cadImportFolder, isDirectory: true)
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 let stem = ProjectExportNaming.sanitizeStem("\(projectName)-topo-opt")

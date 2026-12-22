@@ -85,6 +85,26 @@ struct DensityOptimizationOptions: Sendable {
     var convergenceTolerance: Double = 0.01
     /// OC bisection end criterion (l2 − l1)/(l1 + l2).
     var bisectionTolerance: Double = 1e-3
+    var localVolume: LocalVolumeLimit? = nil
+}
+
+/// Upper bound on the material share in a neighbourhood of every element.
+/// Walls and thick members split into a network of struts, like trabecular
+/// bone (idea: Wu et al. 2018, "Infill optimization"). Applied as a growing
+/// penalty on the sensitivities, so small violations remain.
+struct LocalVolumeLimit: Sendable {
+    /// Neighbourhood radius, same unit as the grid spacing.
+    var radius: Double
+    /// Largest material share in the neighbourhood (0…1).
+    var limit: Double
+    /// Penalty weight relative to the stiffness sensitivities at full strength.
+    var weight: Double = 10
+
+    /// Strength over the run (progress 0…1): grows while the layout forms, then
+    /// fades so the finished struts settle on stiffness alone.
+    static func strength(progress t: Double) -> Double {
+        t < 0.4 ? t / 0.4 : (t < 0.7 ? 1 : max(0.1, 1 - 0.9 * (t - 0.7) / 0.3))
+    }
 }
 
 /// Grid, masks and the chain from variables to densities.
@@ -352,6 +372,9 @@ enum DensityOptimizer {
         var cancelled = false
         var sinceBeta = 0
         let count = parametrization.elementCount
+        let neighbourhood = options.localVolume.map {
+            DensityFilter(dims: parametrization.dims, spacing: parametrization.spacing, radius: $0.radius, mask: parametrization.designable)
+        }
         for iteration in 1...max(1, options.maxIterations) {
             if isCancelled() { cancelled = true; break }
             var moduli = [Double](repeating: 0, count: count)
@@ -359,6 +382,20 @@ enum DensityOptimizer {
             let (compliance, energies) = evaluator.evaluate(moduli: moduli)
             var dcRho = [Double](repeating: 0, count: count)
             for e in 0..<count where inMesh[e] { dcRho[e] = -p * (1 - eMin) * pow(max(rho[e], 0), p - 1) * energies[e] }
+            if let local = options.localVolume, let neighbourhood {
+                let share = neighbourhood.apply(rho.indices.map { parametrization.designable[$0] ? rho[$0] : 0 })
+                let push = neighbourhood.adjoint(share.indices.map { parametrization.designable[$0] ? max(0, share[$0] - local.limit) : 0 })
+                let strongest = push.max() ?? 0
+                // Scale by the volume-weighted mean sensitivity: load introductions
+                // are orders of magnitude above it and would swamp the penalty.
+                var weighted = 0.0, volume = 0.0
+                for e in 0..<count where parametrization.designable[e] { weighted -= rho[e] * dcRho[e]; volume += rho[e] }
+                if strongest > 0, volume > 0 {
+                    let ramp = LocalVolumeLimit.strength(progress: Double(iteration) / Double(options.maxIterations))
+                    let scale = local.weight * ramp * (weighted / volume) / max(strongest, 1 - local.limit)
+                    for e in 0..<count where parametrization.designable[e] { dcRho[e] += scale * push[e] }
+                }
+            }
             let dc = parametrization.gradient(x, beta: beta, dcRho)
             let dvx = parametrization.gradient(x, beta: beta, parametrization.volumeGradient)
 
@@ -367,8 +404,7 @@ enum DensityOptimizer {
             var candidate = x
             var candidateRho = rho
             let lower = parametrization.lower, upper = parametrization.upper
-            while (l2 - l1) / (l1 + l2) > options.bisectionTolerance {
-                let lmid = 0.5 * (l2 + l1)
+            func update(_ lmid: Double) {
                 for i in 0..<x.count {
                     guard upper[i] > lower[i] else { candidate[i] = lower[i]; continue }
                     let num = max(0, -dc[i]), den = dvx[i] * lmid
@@ -378,7 +414,22 @@ enum DensityOptimizer {
                     candidate[i] = max(lower[i], max(x[i] - options.move, min(upper[i], min(x[i] + options.move, value))))
                 }
                 candidateRho = parametrization.densities(candidate, beta: beta)
-                if parametrization.volumeFraction(candidateRho) > options.volumeFraction { l1 = lmid } else { l2 = lmid }
+            }
+            // Far below every sensitivity all useful elements sit at their upper move limit.
+            // If even that stays below the target, the bisection would only halve l2
+            // more than a thousand times down to zero.
+            var strongestRatio = 0.0
+            for i in 0..<x.count where upper[i] > lower[i] && dvx[i] > 0 { strongestRatio = max(strongestRatio, -dc[i] / dvx[i]) }
+            l1 = strongestRatio * 1e-12
+            update(l1)
+            // Without any useful sensitivity there is nothing to trade; keep the layout.
+            if strongestRatio > 0, parametrization.volumeFraction(candidateRho) > options.volumeFraction {
+                while (l2 - l1) / (l1 + l2) > options.bisectionTolerance {
+                    let lmid = 0.5 * (l2 + l1)
+                    guard lmid > l1, lmid < l2 else { break }
+                    update(lmid)
+                    if parametrization.volumeFraction(candidateRho) > options.volumeFraction { l1 = lmid } else { l2 = lmid }
+                }
             }
             var change = 0.0
             for i in 0..<x.count { change = max(change, abs(candidate[i] - x[i])) }

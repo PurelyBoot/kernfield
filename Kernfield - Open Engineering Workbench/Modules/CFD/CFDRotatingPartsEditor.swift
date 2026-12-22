@@ -99,6 +99,10 @@ struct CFDRotatingPartsEditor: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            if value.region == .cylinder {
+                Toggle("Bladed rotor: turn the air around it too (MRF)", isOn: part.rotatesSurroundingAir)
+                    .help(L("For fans, propellers and spoked rims. The air in a slightly larger cylinder is solved in the rotating frame with the rotor frozen in place. Every wall inside that cylinder should belong to the rotor."))
+            }
             if let box = model.geometryBoundingBox {
                 let radius = maximumRadius(value, body: box)
                 Text(String(format: L("ω = %.1f rad/s · surface speed up to %.1f m/s"), value.omega, value.omega * radius / 1000))
@@ -106,9 +110,9 @@ struct CFDRotatingPartsEditor: View {
                     .foregroundStyle(.secondary)
             }
             if let assessment = assessments[value.id] {
-                Label(assessment.message, systemImage: assessment.isSurfaceOfRevolution ? "checkmark.seal" : "exclamationmark.triangle")
+                Label(value.usesRotatingZone && assessment.area > 0 ? L("Rotating zone: blades push the air. The flow is a snapshot for this rotor position.") : assessment.message, systemImage: assessment.isSurfaceOfRevolution || value.usesRotatingZone ? "checkmark.seal" : "exclamationmark.triangle")
                     .font(.caption)
-                    .foregroundStyle(assessment.isSurfaceOfRevolution ? Color.green : Color.orange)
+                    .foregroundStyle(assessment.isSurfaceOfRevolution || value.usesRotatingZone ? Color.green : Color.orange)
             }
         }
     }

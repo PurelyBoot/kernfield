@@ -161,6 +161,26 @@ final class CFDRotatingPartsTests: XCTestCase {
         XCTAssertEqual(CFDShaftTorqueResult.parse("3 ((1 2 3) (0 0 0) (1 2 3))").first?.moment, SIMD3(1, 2, 3))
     }
 
+    /// Rows of a real OpenFOAM 13 run (reference case cfd.mrf, disc at 6000 rpm):
+    /// it writes forces.dat with forces and moments, no moment.dat.
+    func testTorqueIsReadFromOpenFOAM13ForcesFile() throws {
+        let root = try temporaryFolder()
+        var part = CFDRotatingPart()
+        part.axis = .plusX
+        try CFDRotationCaseRecord(parts: [part], body: body).save(caseURL: root)
+        let folder = root.appendingPathComponent("postProcessing/shaftTorque_vehicle/0")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try """
+        # Forces
+        # CofR        : (1.000000e-02 0.000000e+00 0.000000e+00)
+        # Time        forces(pressure viscous)\tmoments(pressure viscous)
+        0             \t((0.000000e+00 0.000000e+00 0.000000e+00) (6.065779e-03 -1.018332e-05 1.315710e-05)) ((0.000000e+00 0.000000e+00 0.000000e+00) (-2.308608e-03 -2.099347e-07 1.814010e-07))
+        541           \t((1.429600e-01 -1.073707e-04 1.100507e-04) (-4.634364e-04 1.398567e-05 -5.038041e-05)) ((1.590680e-05 -6.444998e-06 9.438312e-06) (-1.711185e-03 -1.154249e-08 -4.160954e-07))
+        """.write(to: folder.appendingPathComponent("forces.dat"), atomically: true, encoding: .utf8)
+        let result = try XCTUnwrap(CFDShaftTorqueResult.readAll(casePath: root.path, transient: false).first)
+        XCTAssertEqual(result.torque, 1.590680e-05 - 1.711185e-03, accuracy: 1e-12)
+    }
+
     func testRotationAssessmentSeparatesRevolvedFromBladedSurfaces() throws {
         // A 24-sided prism about X is close to a cylinder; a box about X is not.
         var cylinder = "solid c\n"

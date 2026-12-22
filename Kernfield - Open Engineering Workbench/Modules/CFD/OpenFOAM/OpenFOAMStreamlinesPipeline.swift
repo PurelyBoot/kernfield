@@ -311,7 +311,17 @@ struct OpenFOAMStreamlinesPipeline {
             field: workingField,
             body: body
         )
+        // A duct is seeded at its inlets, a little inside the opening.
+        let duct = CFDInternalFlowCaseRecord.load(caseURL: URL(fileURLWithPath: casePath))
         let rawSeeds: [SIMD3<Float>]
+        if let duct {
+            rawSeeds = duct.inlets.flatMap { inlet in
+                inlet.seeds.map { seed in
+                    let p = (seed + inlet.inward * inlet.hydraulicDiameter * 0.03) / 1000
+                    return SIMD3(Float(p.x), Float(p.y), Float(p.z))
+                }
+            }
+        } else {
         switch seedMode {
         case .rake:
             // A full rake over the whole body width and height (12 × 14
@@ -338,8 +348,9 @@ struct OpenFOAMStreamlinesPipeline {
                 pointsPerRing: perRing
             )
         }
+        }
         // Seeds must sit inside the volume VTK bbox — otherwise every ribbon dies immediately.
-        let seeds = clampSeedsToField(rawSeeds, field: workingField, flow: flow, body: body)
+        let seeds = duct == nil ? clampSeedsToField(rawSeeds, field: workingField, flow: flow, body: body) : rawSeeds
 
         let bodyExtent = max(
             body.max.x - body.min.x,
@@ -348,7 +359,8 @@ struct OpenFOAMStreamlinesPipeline {
             1e-4
         )
         var occupancy: CFDBodyOccupancy?
-        if let surface = OpenFOAMSurfacePreviewPipeline.findPreferredSurfaceVTK(in: casePath),
+        // Inside a duct the walls enclose the flow; an occupancy grid would block it.
+        if duct == nil, let surface = OpenFOAMSurfacePreviewPipeline.findPreferredSurfaceVTK(in: casePath),
            let poly = try? VTKLegacyPolyDataReader().read(from: surface) {
             let surfacePoints = subsampledPoints(poly.points, maxCount: 120_000)
             // Shell only on large bodies — fillInterior can seal the whole domain AABB.
@@ -362,7 +374,7 @@ struct OpenFOAMStreamlinesPipeline {
         }
 
         var integrator = CFDStreamlineIntegrator()
-        integrator.maxSampleDistance = Float(bodyExtent) * 0.45
+        integrator.maxSampleDistance = Float(bodyExtent) * (duct == nil ? 0.45 : 0.02)
         integrator.bodyOccupancy = occupancy
         integrator.stepLengthFraction = bodyExtent > 5 ? 0.0025 : 0.0035
         integrator.maxSteps = bodyExtent > 5 ? 1_600 : 1_100

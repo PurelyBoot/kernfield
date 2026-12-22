@@ -140,11 +140,15 @@ struct CFDModuleView: View {
             AnalysisGeometryPicker(moduleID: "cfd.openfoam")
             // Flow and up direction decide which face is inlet, outlet, floor
             // and side, so they come before the size factors.
+            if model.cfdSettings.caseKind == .internalFlow {
+                CFDInternalFlowEditor()
+            } else {
             flowOrientationBox(model: model)
             if model.experienceSettings.level == .basic {
                 basicDomainPage(model: model)
             } else {
                 domainSettingsBox(model: model)
+            }
             }
             CFDStepFooter(
                 canContinue: !model.importedGeometryPath.isEmpty && model.currentComputationalDomain != nil,
@@ -158,7 +162,7 @@ struct CFDModuleView: View {
     private func problemPage(model: WorkbenchModel) -> some View {
         @Bindable var model = model
         let expert = model.experienceSettings.level == .expert
-        if model.experienceSettings.level == .basic { return AnyView(basicProblemPage(model: model)) }
+        if model.experienceSettings.level == .basic, model.cfdSettings.caseKind != .internalFlow { return AnyView(basicProblemPage(model: model)) }
 
         return AnyView(VStack(alignment: .leading, spacing: 16) {
             if model.importedGeometryPath.isEmpty {
@@ -255,6 +259,9 @@ struct CFDModuleView: View {
 
             GroupBox("2 · Boundary conditions") {
                 Form {
+                    if model.cfdSettings.caseKind == .internalFlow {
+                        LabeledContent("Openings", value: model.cfdSettings.openings.map(\.name).joined(separator: ", "))
+                    } else {
                     LabeledContent {
                         HStack(spacing: 8) {
                             Text(verbatim: model.cfdSettings.orientationSummary + " · " + model.cfdSettings.groundMode.title)
@@ -283,6 +290,13 @@ struct CFDModuleView: View {
                             CFDRotatingPartsEditor()
                         }
                         .accessibilityIdentifier("cfd.rotation.group")
+                        DisclosureGroup(model.cfdSettings.porousZones.isEmpty
+                                        ? L("Radiators and filters")
+                                        : L("Radiators and filters (\(model.cfdSettings.porousZones.count))")) {
+                            CFDPorousZonesEditor()
+                        }
+                        .accessibilityIdentifier("cfd.porous.group")
+                    }
                     }
                     if !model.cfdSettings.bodyParts.isEmpty {
                         HStack {
@@ -306,18 +320,21 @@ struct CFDModuleView: View {
                             .labelsHidden()
                             .frame(maxWidth: 120)
                     } label: {
-                        FieldInfoLabel(title: L("Cell size [mm]"), info: L("Level-0 background size across the entire wind tunnel. snappyHexMesh refines locally at the body to levels 2–4 (about 1/4 to 1/16 of this size) and adds five prism layers. This is static refinement during meshing, not runtime-adaptive meshing."))
+                        FieldInfoLabel(title: L("Cell size [mm]"), info: L("Level-0 background size across the entire wind tunnel. snappyHexMesh refines locally at the body to levels 2–4 (about 1/4 to 1/16 of this size) and adds five prism layers. This is static refinement during meshing, not runtime-adaptive meshing. Wings need about 1/10 of their chord, also when they are part of a vehicle."))
                     }
+                    cellSizeAdvice
                     if let estimate = model.meshCellEstimate {
                         cellAmpel(estimate)
                     }
-                    CFDMeshTopologyPickerView(
-                        topology: $model.cfdSettings.meshTopology,
-                        groundMode: model.cfdSettings.groundMode,
-                        check: model.cfdMeshTopologyCheck,
-                        layout: model.cfdMeshTopologyLayout,
-                        onSelectGroundFreeFlow: { model.cfdSettings.groundMode = .freeFlow }
-                    )
+                    if model.cfdSettings.caseKind != .internalFlow {
+                        CFDMeshTopologyPickerView(
+                            topology: $model.cfdSettings.meshTopology,
+                            groundMode: model.cfdSettings.groundMode,
+                            check: model.cfdMeshTopologyCheck,
+                            layout: model.cfdMeshTopologyLayout,
+                            onSelectGroundFreeFlow: { model.cfdSettings.groundMode = .freeFlow }
+                        )
+                    }
                 }
                 .padding(.vertical, 4)
             }
@@ -510,13 +527,15 @@ struct CFDModuleView: View {
                 }.padding(.vertical, 4)
             }
             GroupBox("3 · Mesh") {
+                let sizes = CFDBodyResolution.basicSizes(for: model.geometryBoundingBox, flowDirection: model.cfdSettings.flowDirection)
                 VStack(alignment: .leading, spacing: 10) {
-                    CFDBasicChoice(title: L("Quick mesh"), detail: L("Larger cells · faster first result"), symbol: "square.grid.2x2", selected: model.cfdSettings.cellSizeMillimetres == 100) {
-                        model.cfdSettings.cellSizeMillimetres = 100
+                    CFDBasicChoice(title: L("Quick mesh"), detail: L("Larger cells · faster first result"), symbol: "square.grid.2x2", selected: abs(model.cfdSettings.cellSizeMillimetres - sizes.quick) < 1e-6) {
+                        model.cfdSettings.cellSizeMillimetres = sizes.quick
                     }
-                    CFDBasicChoice(title: L("Detailed mesh"), detail: L("Smaller cells · more computation"), symbol: "square.grid.3x3", selected: model.cfdSettings.cellSizeMillimetres == 50) {
-                        model.cfdSettings.cellSizeMillimetres = 50
+                    CFDBasicChoice(title: L("Detailed mesh"), detail: L("Smaller cells · more computation"), symbol: "square.grid.3x3", selected: abs(model.cfdSettings.cellSizeMillimetres - sizes.detailed) < 1e-6) {
+                        model.cfdSettings.cellSizeMillimetres = sizes.detailed
                     }
+                    cellSizeAdvice
                     if let estimate = model.meshCellEstimate { cellAmpel(estimate) }
                     CFDMeshTopologyBasicChoices(
                         topology: $model.cfdSettings.meshTopology,
@@ -834,13 +853,15 @@ struct CFDModuleView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Cell size defines the level-0 background across the wind tunnel. Meshing then statically refines around the body with snappyHexMesh (surface levels 2–4, compact distance bands, 5 prism layers). It does not adapt cells while the solver runs. Pipeline: blockMesh → surfaceFeatures → snappyHexMesh → checkMesh.")
                         .foregroundStyle(.secondary)
-                    CFDMeshTopologyPickerView(
-                        topology: $model.cfdSettings.meshTopology,
-                        groundMode: model.cfdSettings.groundMode,
-                        check: model.cfdMeshTopologyCheck,
-                        layout: model.cfdMeshTopologyLayout,
-                        onSelectGroundFreeFlow: { model.cfdSettings.groundMode = .freeFlow }
-                    )
+                    if model.cfdSettings.caseKind != .internalFlow {
+                        CFDMeshTopologyPickerView(
+                            topology: $model.cfdSettings.meshTopology,
+                            groundMode: model.cfdSettings.groundMode,
+                            check: model.cfdMeshTopologyCheck,
+                            layout: model.cfdMeshTopologyLayout,
+                            onSelectGroundFreeFlow: { model.cfdSettings.groundMode = .freeFlow }
+                        )
+                    }
 
                     if let estimate = model.meshCellEstimate {
                         cellAmpel(estimate)
@@ -1030,7 +1051,11 @@ struct CFDModuleView: View {
                         )
                     }
 
-                    if let forces = model.forceCoefficients {
+                    if let duct = model.cfdInternalFlowResult {
+                        Divider()
+                        CFDInternalFlowResultView(result: duct)
+                        CFDWallAndZoneResultsView()
+                    } else if let forces = model.forceCoefficients {
                         Divider()
                         Label(
                             forces.assessment.message,
@@ -1083,6 +1108,7 @@ struct CFDModuleView: View {
                                 Text("Lift \(forces.liftDirection ?? "")").foregroundStyle(.secondary)
                                 Text(String(format: "%.4f N", forces.liftForce)).font(.body.monospaced())
                             }
+                            CFDWallAndZoneResultsView()
                             ForEach(model.cfdShaftTorques) { shaft in
                                 GridRow {
                                     Text("\(shaft.name) · \(CFDStudy.format(shaft.rpm)) rpm").foregroundStyle(.secondary)
@@ -1165,6 +1191,10 @@ struct CFDModuleView: View {
             if !model.openFOAMCasePath.isEmpty {
                 ComputeTimingSummaryView(casePath: model.openFOAMCasePath)
             }
+            OutdatedResultNotes(notes: OutdatedResultCheck.cfdNotes(
+                casePath: model.openFOAMCasePath, box: model.geometryBoundingBox,
+                flowDirection: model.cfdSettings.flowDirection,
+                automaticTunnel: model.cfdSettings.caseKind == .externalFlow && model.cfdSettings.domainSizing.mode != .manualBounds))
             GroupBox("Results case") {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Choose any OpenFOAM case on the shared mount to inspect existing results. This does not rerun the solver.")
@@ -1611,6 +1641,16 @@ struct CFDModuleView: View {
             model.refreshAvailableOpenFOAMCases()
             if model.cfdSurfaceMesh == nil, !model.openFOAMCasePath.isEmpty {
                 model.loadCFDSurfacePreview()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var cellSizeAdvice: some View {
+        if let size = model.cfdFinerCellSizeNeeded {
+            HStack {
+                Label(L("Too coarse for the shape of this body"), systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                Button(String(format: L("Set cell size to %.3g mm"), size)) { model.cfdSettings.cellSizeMillimetres = size }
             }
         }
     }

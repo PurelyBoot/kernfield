@@ -61,6 +61,15 @@ struct SimulationSettings {
     var symmetryPatch: String?
     /// Rotating body / body parts (external flow only).
     var rotatingParts: [CFDRotatingPart] = []
+    /// Radiators, filters and screens as porous boxes.
+    var porousZones: [CFDPorousZone] = []
+    /// Inlets and outlets of an internal-flow case; empty for the wind tunnel.
+    var openings: [CFDOpeningPatch] = []
+    var internalGeometry: CFDInternalGeometryKind = .hollowPart
+
+    var isInternalFlow: Bool { !openings.isEmpty }
+    /// The case writes values besides the body forces that have to settle.
+    var hasConvergenceMonitors: Bool { isInternalFlow || !porousZones.isEmpty || !rotatingParts.isEmpty }
 
     /// Up direction normal to the flow, used for ground, lift and frame.
     var resolvedUpDirection: CFDUpDirection {
@@ -151,7 +160,7 @@ extension SimulationSettings {
 extension CFDAnalysisSettings {
     func asSimulationSettings() -> SimulationSettings {
         let ground: GroundMode
-        switch groundMode {
+        switch caseKind == .internalFlow ? .freeFlow : groundMode {
         case .freeFlow: ground = .freeFlow
         case .fixedGround: ground = .fixedGround
         case .movingGround: ground = .movingGround
@@ -165,7 +174,7 @@ extension CFDAnalysisSettings {
             dynamicViscosity: dynamicViscosity,
             characteristicLength: characteristicLengthMetres,
             groundMode: ground,
-            sideBoundaries: sideBoundaries,
+            sideBoundaries: caseKind == .internalFlow ? [:] : sideBoundaries,
             groundVelocity: groundVelocity,
             flowDirection: SimulationFlowDirection(rawValue: flowDirection.rawValue) ?? .plusX,
             upDirection: effectiveUpDirection,
@@ -180,9 +189,12 @@ extension CFDAnalysisSettings {
             referenceAreaMode: referenceAreaMode,
             flowStartMode: flowStartMode,
             animationFrameCount: animationFrameCount,
-            meshTopology: meshTopology,
+            meshTopology: caseKind == .internalFlow ? .cartesian : meshTopology,
             symmetryPatch: appliesSymmetryPlane ? CFDSymmetryPlane.patchName(flowDirection: flowDirection, upDirection: effectiveUpDirection) : nil,
-            rotatingParts: caseKind == .externalFlow ? rotatingParts : []
+            rotatingParts: caseKind == .externalFlow ? rotatingParts : [],
+            porousZones: caseKind == .externalFlow ? porousZones : [],
+            openings: caseKind == .internalFlow ? openings.filter { $0.role != .wall } : [],
+            internalGeometry: internalGeometry
         )
     }
 }
@@ -261,6 +273,8 @@ struct CaseMetadata: Codable {
     let temperatureCelsius: Double?
     /// Up direction (floor normal); nil in cases written before it existed.
     var upDirection: String? = nil
+    /// Kernfield version that wrote the case; nil up to 1.10.10.
+    var appVersion: String? = nil
 
     static func from(settings: SimulationSettings, caseName: String, stlPath: String?) -> CaseMetadata {
         CaseMetadata(
@@ -284,7 +298,8 @@ struct CaseMetadata: Codable {
             referenceAreaOverride: settings.referenceAreaOverride,
             fluidKind: settings.fluidKind.rawValue,
             temperatureCelsius: settings.temperatureCelsius,
-            upDirection: settings.resolvedUpDirection.rawValue
+            upDirection: settings.resolvedUpDirection.rawValue,
+            appVersion: OutdatedResultCheck.currentVersion
         )
     }
 

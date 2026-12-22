@@ -9,6 +9,8 @@ struct ForceCoefficientSample: Equatable, Sendable {
     let time: Double
     let cd: Double
     let cl: Double
+    /// Pitching moment coefficient, when the file has the column.
+    var cm: Double? = nil
 }
 
 struct ForceCoefficientsResult: Equatable, Sendable {
@@ -28,6 +30,8 @@ struct ForceCoefficientsResult: Equatable, Sendable {
     var referenceArea: Double = 0
     /// Set for transient cases: `cd`/`cl` are means from this time onward.
     var averagingStartTime: Double? = nil
+    /// Cm·lRef: M/(q·A) about the origin and the positive span axis [m].
+    var momentLength: Double? = nil
 
     var isTimeAveraged: Bool { averagingStartTime != nil }
     var latestCd: Double { history.last?.cd ?? cd }
@@ -214,7 +218,7 @@ final class ForceCoeffsReader {
             let halfModelFactor = CFDSymmetryPlane.referenceAreaFactor(ofCaseAt: caseURL)
             let areaScale = caseArea.map { $0 / (referenceArea * halfModelFactor) } ?? 1
             let history = parsed.history.map {
-                ForceCoefficientSample(time: $0.time, cd: $0.cd * areaScale, cl: $0.cl * areaScale)
+                ForceCoefficientSample(time: $0.time, cd: $0.cd * areaScale, cl: $0.cl * areaScale, cm: $0.cm.map { $0 * areaScale })
             }
             // Transient: time average over the second half of the run, after start-up.
             // Adaptive Δt (adjustTimeStep) makes a sample mean wrong; weight by Δt.
@@ -247,7 +251,10 @@ final class ForceCoeffsReader {
                     liftDirection: Self.headerVector(named: "liftDir", in: content),
                     history: history,
                     referenceArea: referenceArea,
-                    averagingStartTime: averagingStart
+                    averagingStartTime: averagingStart,
+                    momentLength: Self.headerScalar(named: "lRef", in: content).flatMap { length in
+                        Self.meanMoment(window.isEmpty ? Array(history.suffix(1)) : window).map { $0 * length }
+                    }
                 )
             )
         } catch {
@@ -290,6 +297,17 @@ final class ForceCoeffsReader {
             .compactMap { url in Double(url.lastPathComponent).map { (time: $0, url: url) } }
             .sorted { $0.time < $1.time }
             .map(\.url)
+    }
+
+    /// Time-weighted mean of Cm; nil when a sample has none.
+    static func meanMoment(_ samples: [ForceCoefficientSample]) -> Double? {
+        guard let last = samples.last?.cm, samples.allSatisfy({ $0.cm != nil }) else { return nil }
+        var sum = 0.0, duration = 0.0
+        for (a, b) in zip(samples, samples.dropFirst()) where b.time > a.time {
+            sum += (b.cm ?? 0) * (b.time - a.time)
+            duration += b.time - a.time
+        }
+        return duration > 0 ? sum / duration : last
     }
 
     /// Time mean of Cd/Cl for adaptive Δt. Each sample is taken as the value over
@@ -370,16 +388,16 @@ final class ForceCoeffsReader {
             throw ForceCoeffsReaderError.unreadableData
         }
 
-        let parsedLines = dataLines.compactMap { line -> (time: Double, cd: Double, cl: Double)? in
+        let parsedLines = dataLines.compactMap { line -> (time: Double, cd: Double, cl: Double, cm: Double?)? in
             let values = line
                 .split(whereSeparator: { $0.isWhitespace || $0 == "\t" })
                 .compactMap { Double($0) }
             guard values.count >= 3 else { return nil }
             if values.count >= 4 {
                 // Time, Cm, Cd, Cl[, …]
-                return (values[0], values[2], values[3])
+                return (values[0], values[2], values[3], values[1])
             }
-            return (values[0], values[1], values[2])
+            return (values[0], values[1], values[2], nil)
         }
 
         guard let latest = parsedLines.last else {
@@ -388,7 +406,7 @@ final class ForceCoeffsReader {
         let samples = parsedLines.map { (cd: $0.cd, cl: $0.cl) }
         return ParsedCoefficients(
             time: latest.time, cd: latest.cd, cl: latest.cl, samples: samples,
-            history: parsedLines.map { ForceCoefficientSample(time: $0.time, cd: $0.cd, cl: $0.cl) }
+            history: parsedLines.map { ForceCoefficientSample(time: $0.time, cd: $0.cd, cl: $0.cl, cm: $0.cm) }
         )
     }
 

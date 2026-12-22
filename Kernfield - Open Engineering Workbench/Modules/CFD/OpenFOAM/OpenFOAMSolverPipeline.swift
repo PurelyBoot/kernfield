@@ -87,8 +87,8 @@ struct OpenFOAMSolverPipeline {
         for name in entries where (Double(name).map { $0 > 0 } ?? false) || name.hasPrefix("processor") {
             try? fileManager.removeItem(at: caseURL.appendingPathComponent(name))
         }
-        for output in ["postProcessing/forceCoeffs1", OpenFOAMVortexPipeline.outputDirectory,
-                       "postProcessing/\(OpenFOAMVortexPipeline.frameFunctionName)"] {
+        for output in ["postProcessing/forceCoeffs1", "postProcessing/\(CFDWallResolution.functionName)", OpenFOAMVortexPipeline.outputDirectory,
+                       "postProcessing/\(OpenFOAMVortexPipeline.frameFunctionName)"] + CFDInternalFlowWriter.outputDirectories(caseURL: caseURL) {
             try? fileManager.removeItem(at: caseURL.appendingPathComponent(output))
         }
         return true
@@ -308,6 +308,14 @@ struct OpenFOAMSolverPipeline {
     /// Columns are found by name in the `# Time Cm Cd Cl …` header.
     static let forceConvergenceAwk = #"/^#/ { if ($2 == "Time") { for (i = 3; i <= NF; i++) { if ($i == "Cd") cd = i - 1; if ($i == "Cl") cl = i - 1 } } next } cd && cl && NF >= cl && NF >= cd { k++; d[k % w] = $cd; l[k % w] = $cl } END { if (!cd || !cl || k < n || k < w) exit 1; for (i = 0; i < w; i++) { x = d[i]; y = l[i]; if (i == 0 || x < a) a = x; if (i == 0 || x > b) b = x; if (i == 0 || y < c) c = y; if (i == 0 || y > e) e = y; sd += x; sy += y } md = sd / w; my = sy / w; s = md < 0 ? -md : md; if (s < 0.001) s = 0.001; t = my < 0 ? -my : my; if (t < s) t = s; exit !((b - a) <= tol * s && (e - c) <= tol * t) }"#
 
+    /// awk program for the other monitored values (flow through a radiator,
+    /// opening pressures, rotor torque): exit 0 when every column stays within
+    /// `tol` × the length of the mean row over the last `w` iterations.
+    static let monitorConvergenceAwk = #"/^#/ { next } NF > 1 { gsub(/[()]/, " "); $0 = $0; k++; t[k] = $1; c = NF; for (i = 2; i <= NF; i++) v[k, i] = $i } END { if (k < 2 || t[k] - t[1] < w - 1) exit 1; for (i = 2; i <= c; i++) { n = 0; s = 0; for (j = k; j > 0 && t[j] >= t[k] - w; j--) { x = v[j, i]; if (n == 0 || x < a) a = x; if (n == 0 || x > b) b = x; s += x; n++ } if (b - a > band) band = b - a; m += (s / n) * (s / n) } exit !(band <= tol * sqrt(m)) }"#
+
+    /// Values that can still drift while the forces on the body have settled.
+    static let monitorFiles = "postProcessing/coreFlow_*/*/*.dat postProcessing/opening*/*/*.dat postProcessing/shaftTorque_*/*/*.dat"
+
     /// Background loop in the VM, in the folder the solver runs in (so it
     /// also works with the working copy, where forces never reach the Mac
     /// before the end). When forces have settled it sets `stopAt writeNow`;
@@ -324,6 +332,9 @@ struct OpenFOAMSolverPipeline {
             + "kf_f=$(ls -t postProcessing/forceCoeffs1/*/forceCoeffs*.dat postProcessing/forceCoeffs1/*/coefficient*.dat 2>/dev/null | head -n 1); "
             + "[ -n \"$kf_f\" ] || continue; "
             + "if awk -v w=\"$kf_w\" -v n=\"$kf_n\" -v tol=\"$kf_t\" '\(forceConvergenceAwk)' \"$kf_f\"; then "
+            + "kf_open=''; for kf_m in \(monitorFiles); do [ -f \"$kf_m\" ] || continue; "
+            + "awk -v w=\"$kf_w\" -v tol=\"$kf_t\" '\(monitorConvergenceAwk)' \"$kf_m\" || { kf_open=1; break; }; done; "
+            + "[ -z \"$kf_open\" ] || continue; "
             + "sed -i 's/^stopAt[[:space:]].*;/stopAt          writeNow;/' system/controlDict; touch .kernfield.converged; "
             + "echo \"Kernfield: Cd and Cl settled within $kf_t over the last $kf_w iterations at iteration $(awk '!/^#/ && NF {t = $1} END {print t}' \"$kf_f\"); stopping.\" >\(convergenceLog); break; fi; "
             + "done ) & kf_watch=$!; fi;"

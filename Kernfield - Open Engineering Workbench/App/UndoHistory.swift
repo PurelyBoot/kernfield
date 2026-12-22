@@ -20,6 +20,8 @@ struct WorkbenchInputSnapshot: Equatable {
     var rocketCurves: RocketFlightCurvesSettings
     var formulaStudent: FormulaStudentSettings
     var gears: GearSizingSettings
+    var suspension: SuspensionSettings
+    var laminate: LaminateSettings
     var cad: CADPartDocument
     var materials: [EngineeringMaterial]
     var assemblies: [EngineeringAssembly]
@@ -33,6 +35,8 @@ struct WorkbenchInputSnapshot: Equatable {
         rocketJet = model.rocketJetSettings
         rocketCurves = model.rocketCurveSettings
         formulaStudent = model.formulaStudentSettings
+        suspension = model.suspensionSettings
+        laminate = model.laminateSettings
         gears = model.gearSizingSettings
         cad = model.cadDocument
         materials = model.project.customMaterials
@@ -49,6 +53,8 @@ struct WorkbenchInputSnapshot: Equatable {
         if model.rocketSettings != rocket { model.rocketSettings = rocket }
         if model.rocketJetSettings != rocketJet { model.rocketJetSettings = rocketJet }
         if model.rocketCurveSettings != rocketCurves { model.rocketCurveSettings = rocketCurves }
+        if model.suspensionSettings != suspension { model.suspensionSettings = suspension }
+        if model.laminateSettings != laminate { model.laminateSettings = laminate }
         if model.formulaStudentSettings != formulaStudent { model.formulaStudentSettings = formulaStudent }
         if model.gearSizingSettings != gears { model.gearSizingSettings = gears }
         if model.cadDocument != cad { model.cadDocument = cad }
@@ -78,6 +84,8 @@ struct WorkbenchInputSnapshot: Equatable {
         compare("rocketCurves", rocketCurves, other.rocketCurves)
         compare("formulaStudent", formulaStudent, other.formulaStudent)
         compare("gears", gears, other.gears)
+        compare("suspension", suspension, other.suspension)
+        compare("laminate", laminate, other.laminate)
         if cad != other.cad { parts.append(("cad", [])) }
         if materials != other.materials { parts.append(("materials", [])) }
         if assemblies != other.assemblies { parts.append(("assemblies", [])) }
@@ -166,6 +174,8 @@ enum UndoFieldNames {
         case "rocketCurves": return L("thrust curve")
         case "formulaStudent": return "Formula Student"
         case "gears": return L("gear")
+        case "suspension": return L("suspension")
+        case "laminate": return L("laminate")
         default: return scope
         }
     }

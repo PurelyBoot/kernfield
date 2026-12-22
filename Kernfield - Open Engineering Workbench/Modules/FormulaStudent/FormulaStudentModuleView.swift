@@ -296,6 +296,9 @@ struct FormulaStudentModuleView: View {
                 numberField(L("CdA"), $model.formulaStudentSettings.cdA, "m²")
                 numberField(L("ClA"), $model.formulaStudentSettings.clA, "m²")
                 numberField(L("Battery capacity"), $model.formulaStudentSettings.batteryCapacityKWh, "kWh")
+                if model.formulaStudentSettings.aeroTable != nil {
+                    FormulaStudentAeroTableRow()
+                }
                 sliderField(L("Front aero balance"), value: $model.formulaStudentSettings.frontAeroBalance, range: 0.2...0.8, percent: true)
                 numberField(L("Tire friction μ"), $model.formulaStudentSettings.tireFriction, "")
                 numberField(L("Drive-slip target"), $model.formulaStudentSettings.allowedDriveSlipPercent, "%")

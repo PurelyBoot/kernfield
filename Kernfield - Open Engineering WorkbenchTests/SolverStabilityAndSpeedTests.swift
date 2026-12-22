@@ -272,6 +272,30 @@ final class SolverStabilityAndSpeedTests: XCTestCase {
         XCTAssertFalse(try awkSettled("# no header\n1 2 3\n"))
     }
 
+    /// The body forces settle long before the flow through a radiator does
+    /// (reference case cfd.radiator: 9.2 instead of 8 m/s when stopped early).
+    func testMonitoredValuesHoldTheRunOpen() throws {
+        func settled(_ rows: [String]) throws -> Bool {
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("monitor-\(UUID().uuidString).dat")
+            defer { try? FileManager.default.removeItem(at: file) }
+            try ("# Time\tvolAverage(U)\n" + rows.joined(separator: "\n") + "\n").write(to: file, atomically: true, encoding: .utf8)
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/awk")
+            process.arguments = ["-v", "w=100", "-v", "tol=0.005", OpenFOAMSolverPipeline.monitorConvergenceAwk, file.path]
+            try process.run()
+            process.waitUntilExit()
+            return process.terminationStatus == 0
+        }
+        let times = Array(stride(from: 0, through: 400, by: 10))
+        XCTAssertTrue(try settled(times.map { "\($0) (\(8 + 2 * exp(-Double($0) / 40)) 1e-6 -1e-6)" }))
+        XCTAssertFalse(try settled(times.map { "\($0) (\(8 + 2 * exp(-Double($0) / 490)) 1e-6 -1e-6)" }), "core flow still falling")
+        XCTAssertFalse(try settled(["0 (8 0 0)", "50 (8 0 0)"]), "shorter than the window")
+        XCTAssertTrue(try settled(times.map { "\($0) 0.0" }), "fixed outlet pressure")
+        let command = solverCommand(continuing: false)
+        XCTAssertTrue(command.contains("postProcessing/coreFlow_*/*/*.dat"))
+        XCTAssertFalse(OpenFOAMSolverPipeline.monitorConvergenceAwk.contains("'"), "the program is passed in single quotes")
+    }
+
     func testWatcherRunsOnlyForFreshRunsAndRestoresStopAt() {
         let fresh = solverCommand(continuing: false)
         XCTAssertTrue(fresh.contains("system/\(CaseBuilder.forceConvergenceFileName)"))
@@ -331,11 +355,11 @@ final class SolverStabilityAndSpeedTests: XCTestCase {
             pidFileName: ".kernfield.ccx.pid",
             solverThreads: 6
         )
-        for variable in ["NUMBER_OF_CPUS", "CCX_NPROCS_STIFFNESS", "CCX_NPROCS_RESULTS", "CCX_NPROCS_EQUATION_SOLVER"] {
+        for variable in ["NUMBER_OF_CPUS", "CCX_NPROC_STIFFNESS", "CCX_NPROC_RESULTS", "CCX_NPROC_EQUATION_SOLVER"] {
             XCTAssertTrue(command.contains("\(variable)=\"$requested_threads\""), variable)
         }
         // Thread variables are exported before ccx starts.
-        let export = command.range(of: "CCX_NPROCS_STIFFNESS")!.lowerBound
+        let export = command.range(of: "CCX_NPROC_STIFFNESS")!.lowerBound
         let start = command.range(of: "stdbuf -oL -eL ccx")!.lowerBound
         XCTAssertLessThan(export, start)
         // PaStiX/PARDISO only when ccx links them, and only for direct steps.
@@ -344,6 +368,12 @@ final class SolverStabilityAndSpeedTests: XCTestCase {
         XCTAssertLessThan(command.range(of: "kf_direct=PASTIX")!.lowerBound, start)
         XCTAssertLessThan(command.range(of: "OpenMP thread(s)")!.lowerBound, command.range(of: "kf_direct=PASTIX")!.lowerBound,
                           "the log is started before the solver note is appended")
+        // Multithreaded SPOOLES gives wrong results on arm64; the override has
+        // to come after the general export and before the start.
+        let single = command.range(of: "export CCX_NPROC_EQUATION_SOLVER=1;")!.lowerBound
+        XCTAssertTrue(command.contains("aarch64|arm64)"))
+        XCTAssertLessThan(export, single)
+        XCTAssertLessThan(single, start)
     }
 
     /// Real CalculiX 2.x result (Kernfield VM, 17 Dec 2026): steel cantilever

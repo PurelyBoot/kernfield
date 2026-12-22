@@ -58,6 +58,30 @@ enum TopologyResultExport {
             ("preserved_face_regions", "\(settings.preserveRegions.count)", "region"),
             ("validation", "requires_new_FEM_mesh_and_solve", "")
         ]
+        if let bionic = result.bionic { return bionicReport(result: result, settings: settings, summary: bionic, total: total, kept: kept) }
+        return "metric,value,unit\n" + rows.map { "\($0.0),\($0.1),\($0.2)" }.joined(separator: "\n") + "\n"
+    }
+
+    private static func bionicReport(result: TopologyOptimizationResult, settings: TopologyOptimizationSettings,
+                                     summary: TopologyBionicSummary, total: Int, kept: Int) -> String {
+        let rows: [(String, String, String)] = [
+            ("method", "SIMP compliance minimisation (re-solved every iteration)", ""),
+            ("design_cells", "\(total)", "voxel"),
+            ("kept_cells", "\(kept)", "voxel"),
+            ("kept_volume_fraction", String(format: "%.6f", result.volumeFractionAchieved), "1"),
+            ("volume_target_first", String(format: "%.4f", settings.bionicVolumeFraction), "1"),
+            ("volume_target_accepted", String(format: "%.4f", summary.volumeTarget), "1"),
+            ("attempts", "\(summary.attempts)", ""),
+            ("iterations", "\(result.iterations)", ""),
+            ("cell_size", String(format: "%.4f", summary.cellMillimetres), "mm"),
+            ("stiffness_relative_to_design_space", String(format: "%.6f", summary.relativeStiffness), "1"),
+            ("max_displacement", String(format: "%.6g", summary.maxDisplacementMetres * 1e3), "mm"),
+            ("stress_p99_5_away_from_loads_and_supports", String(format: "%.6g", summary.designStressPa), "Pa"),
+            ("stress_peak", String(format: "%.6g", summary.peakStressPa), "Pa"),
+            ("allowable_stress", String(format: "%.6g", result.allowableStressPa), "Pa"),
+            ("meets_allowable_stress", summary.meetsStressLimit ? "yes" : "no", ""),
+            ("validation", "voxel_solver_only_requires_FEM", "")
+        ]
         return "metric,value,unit\n" + rows.map { "\($0.0),\($0.1),\($0.2)" }.joined(separator: "\n") + "\n"
     }
 
@@ -147,10 +171,11 @@ enum TopologyResultExport {
     static func smoothedShellMesh(
         from solid: VoxelSolid,
         preserving original: VoxelSolid? = nil,
-        smoothing: TopologySurfaceSmoothing = .strong
+        smoothing: TopologySurfaceSmoothing = .strong,
+        field: [Float]? = nil
     ) throws -> STLMesh {
         guard smoothing != .off else { return try exportShellMesh(from: solid) }
-        return try TopologySmoothSurface.build(from: solid, original: original, smoothing: smoothing).mesh
+        return try TopologySmoothSurface.build(from: solid, original: original, smoothing: smoothing, field: field).mesh
     }
 
     private struct VertexKey: Hashable {
@@ -177,10 +202,11 @@ enum TopologyResultExport {
         densities: [Float],
         projectBundleURL: URL,
         projectName: String,
-        smoothing: TopologySurfaceSmoothing = .strong
+        smoothing: TopologySurfaceSmoothing = .strong,
+        field: [Float]? = nil
     ) throws -> (stlURL: URL, relativeSTL: String, mesh: STLMesh, displayName: String) {
         let solid = keptSolid(designSpace: designSpace, densities: densities)
-        let mesh = try smoothedShellMesh(from: solid, preserving: designSpace, smoothing: smoothing)
+        let mesh = try smoothedShellMesh(from: solid, preserving: designSpace, smoothing: smoothing, field: field)
         guard mesh.triangleCount > 0 else { throw TopologyResultExportError.emptyMesh }
 
         let geometryDir = try ProjectExportNaming.geometryDirectory(projectBundleURL: projectBundleURL)
@@ -203,10 +229,11 @@ enum TopologyResultExport {
         densities: [Float],
         projectBundleURL: URL?,
         projectName: String,
-        smoothing: TopologySurfaceSmoothing = .strong
+        smoothing: TopologySurfaceSmoothing = .strong,
+        field: [Float]? = nil
     ) throws -> URL {
         let solid = keptSolid(designSpace: designSpace, densities: densities)
-        let mesh = try smoothedShellMesh(from: solid, preserving: designSpace, smoothing: smoothing)
+        let mesh = try smoothedShellMesh(from: solid, preserving: designSpace, smoothing: smoothing, field: field)
         guard mesh.triangleCount > 0 else { throw TopologyResultExportError.emptyMesh }
 
         let stem = ProjectExportNaming.sanitizeStem("\(projectName)-topo-opt")
@@ -236,10 +263,11 @@ enum TopologyResultExport {
         densities: [Float],
         projectBundleURL: URL?,
         projectName: String,
-        smoothing: TopologySurfaceSmoothing = .strong
+        smoothing: TopologySurfaceSmoothing = .strong,
+        field: [Float]? = nil
     ) throws -> URL {
         let solid = keptSolid(designSpace: designSpace, densities: densities)
-        let mesh = try smoothedShellMesh(from: solid, preserving: designSpace, smoothing: smoothing)
+        let mesh = try smoothedShellMesh(from: solid, preserving: designSpace, smoothing: smoothing, field: field)
         guard mesh.triangleCount > 0 else { throw TopologyResultExportError.emptyMesh }
 
         let stem = ProjectExportNaming.sanitizeStem("\(projectName)-topo-opt")

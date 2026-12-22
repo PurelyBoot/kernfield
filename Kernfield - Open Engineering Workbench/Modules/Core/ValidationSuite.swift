@@ -42,6 +42,9 @@ struct ValidationOutcome: Identifiable, Equatable {
 }
 
 enum ValidationCatalog {
+    /// Keeps the solver folders of the reference cases for inspection.
+    @MainActor static var keepsCaseFolders = false
+
     @MainActor static var all: [ValidationCase] {
         CFDValidationCases.all + FEMValidationCases.all + ThermalValidationCases.all
     }

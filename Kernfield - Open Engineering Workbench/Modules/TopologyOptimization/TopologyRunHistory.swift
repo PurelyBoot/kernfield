@@ -21,7 +21,10 @@ struct TopologyRunRecord: Identifiable, Sendable {
     var volumeRemovedFraction: Double { 1 - result.volumeFractionAchieved }
 
     var settingsSummary: String {
-        String(format: L("%@ · SF %.2f · strut %.1f mm"), settings.geometryStyle.title, settings.safetyFactor, settings.latticeStrutMillimetres)
+        if settings.geometryStyle == .bionic {
+            return String(format: L("%@ · target %.0f %% · SF %.2f"), settings.bionicStructure.title, settings.bionicVolumeFraction * 100, settings.safetyFactor)
+        }
+        return String(format: L("%@ · SF %.2f · strut %.1f mm"), settings.geometryStyle.title, settings.safetyFactor, settings.latticeStrutMillimetres)
     }
 
     /// Verified SF ÷ target SF; nil until the proposal was re-solved in FEM.

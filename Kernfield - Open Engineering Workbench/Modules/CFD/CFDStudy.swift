@@ -39,12 +39,15 @@ enum CFDStudyKind: Codable, Equatable, Sendable {
     case meshIndependence
     /// Single runs with the current settings (overnight queue).
     case queue
+    /// Ride height × pitch × yaw with ClA, CdA and front balance.
+    case aeroMap(CFDAeroMapSetup)
 
     var title: String {
         switch self {
         case .parameter(let parameter): return L("Parameter study · \(parameter.title)")
         case .meshIndependence: return L("Mesh independence study")
         case .queue: return L("Queue")
+        case .aeroMap: return L("Aero map")
         }
     }
 }
@@ -81,11 +84,17 @@ struct CFDStudyJob: Identifiable, Codable, Equatable, Sendable {
     var angleOfAttackDegrees: Double?
     var inletVelocity: Double?
     var cellSizeMillimetres: Double?
+    /// Aero map: change of ride height and yaw of the body.
+    var rideHeightMillimetres: Double?
+    var yawDegrees: Double?
 
     var status: CFDStudyJobStatus = .queued
     var casePath: String?
     var cd: Double?
     var cl: Double?
+    /// Reference area of `cd` and `cl` [m²] and M/(q·A) about the origin [m].
+    var referenceArea: Double?
+    var momentLength: Double?
     var cells: Int?
     var message: String?
 }
@@ -109,6 +118,23 @@ struct CFDStudy: Codable, Equatable, Sendable {
             return job
         }
         return CFDStudy(name: name, kind: .parameter(parameter), jobs: jobs)
+    }
+
+    /// Every combination of the given attitudes; the body is moved, the wind stays.
+    static func aeroMap(rideHeights: [Double], pitches: [Double], yaws: [Double], setup: CFDAeroMapSetup, name: String) -> CFDStudy {
+        var jobs: [CFDStudyJob] = []
+        for yaw in yaws.isEmpty ? [0] : yaws {
+            for pitch in pitches.isEmpty ? [0] : pitches {
+                for height in rideHeights.isEmpty ? [0] : rideHeights {
+                    var job = CFDStudyJob(label: "h \(format(height)) mm · \(L("pitch")) \(format(pitch))° · \(L("yaw")) \(format(yaw))°", value: height)
+                    job.rideHeightMillimetres = height
+                    job.angleOfAttackDegrees = pitch
+                    job.yawDegrees = yaw
+                    jobs.append(job)
+                }
+            }
+        }
+        return CFDStudy(name: name, kind: .aeroMap(setup), jobs: jobs)
     }
 
     static let meshRefinementRatio = 2.0.squareRoot()
@@ -150,13 +176,19 @@ struct CFDStudy: Codable, Equatable, Sendable {
     }
 
     func csv() -> String {
-        var lines = ["label,value,status,cells,cd,cl,case"]
+        let map = CFDAeroMap(study: self)
+        var lines = ["label,value,status,cells,cd,cl,case" + (map == nil ? "" : ",ride_height_mm,pitch_deg,yaw_deg,cda_m2,cla_m2,front_balance")]
         for job in jobs {
-            let fields = [
+            var fields = [
                 job.label, Self.format(job.value), job.status.rawValue,
                 job.cells.map(String.init) ?? "", job.cd.map { String(format: "%.6f", $0) } ?? "",
                 job.cl.map { String(format: "%.6f", $0) } ?? "", job.casePath ?? "",
             ]
+            if let map {
+                let point = map.points.first { $0.id == job.id }
+                fields += [job.rideHeightMillimetres, job.angleOfAttackDegrees, job.yawDegrees, point?.cdA, point?.clA, point?.frontBalance]
+                    .map { $0.map { String(format: "%.6g", $0) } ?? "" }
+            }
             lines.append(fields.map { $0.contains(",") ? "\"\($0)\"" : $0 }.joined(separator: ","))
         }
         return lines.joined(separator: "\n") + "\n"
@@ -440,29 +472,16 @@ enum CFDStudyGeometry {
     static func rotateCaseSTL(
         caseURL: URL, angleOfAttackDegrees: Double, flowDirection: CFDFlowDirection, upDirection: CFDUpDirection? = nil
     ) throws {
-        guard angleOfAttackDegrees != 0 else { return }
-        // Pitching would move rotating parts off their axes (and drop the STL regions).
-        if CFDRotationCaseRecord.load(caseURL: caseURL)?.entries.isEmpty == false {
-            throw NSError(domain: "CFDStudy", code: 1, userInfo: [
-                NSLocalizedDescriptionKey: L("Angle-of-attack studies do not support rotating parts. Pitch the geometry in CAD or remove the rotating parts.")
-            ])
-        }
-        let folder = caseURL.appendingPathComponent("constant/triSurface", isDirectory: true)
-        let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
-            .filter { $0.pathExtension.lowercased() == "stl" }
-        for url in files {
-            let triangles = try STLIntegrity.readASCII(url)
-            guard !triangles.isEmpty else { continue }
-            let rotated = rotate(triangles, angleOfAttackDegrees: angleOfAttackDegrees, flowDirection: flowDirection, upDirection: upDirection)
-            try STLIntegrity.writeASCII(rotated, name: url.deletingPathExtension().lastPathComponent, to: url)
-        }
+        try CFDBodyPose(pitchDegrees: angleOfAttackDegrees, flowDirection: flowDirection,
+                        upDirection: (upDirection ?? .automatic(for: flowDirection)).resolved(for: flowDirection)).apply(caseURL: caseURL)
     }
 
     static func rotate(
         _ triangles: [STLIntegrity.Triangle],
         angleOfAttackDegrees: Double,
         flowDirection: CFDFlowDirection,
-        upDirection: CFDUpDirection? = nil
+        upDirection: CFDUpDirection? = nil,
+        centre fixedCentre: SIMD3<Double>? = nil
     ) -> [STLIntegrity.Triangle] {
         let axes = CFDPressureSection.Axes(flowDirection: flowDirection, upDirection: upDirection)
         var flow = SIMD3<Double>(repeating: 0)
@@ -474,7 +493,7 @@ enum CFDStudyGeometry {
             low = simd_min(low, simd_min(a, simd_min(b, c)))
             high = simd_max(high, simd_max(a, simd_max(b, c)))
         }
-        let centre = (low + high) / 2
+        let centre = fixedCentre ?? (low + high) / 2
         let alpha = angleOfAttackDegrees * .pi / 180
         let (cosA, sinA) = (cos(alpha), sin(alpha))
         func turn(_ p: SIMD3<Double>) -> SIMD3<Double> {

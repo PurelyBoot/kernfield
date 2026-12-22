@@ -18,8 +18,8 @@ import simd
 ///
 /// Exact for surfaces of revolution about the axis (shafts, discs, tyres,
 /// cones): the wall then slides along itself. Blades, flats and spokes push
-/// fluid, which a moving wall cannot do; those need a rotating zone (MRF) or
-/// a moving mesh, which Kernfield does not write yet.
+/// fluid, which a moving wall cannot do; for those a cylinder part can turn
+/// its surrounding air too (`usesRotatingZone`, MRF: frozen rotor position).
 struct CFDRotatingPart: Identifiable, Equatable, Codable, Sendable {
     enum Region: String, CaseIterable, Identifiable, Codable, Sendable {
         case wholeBody
@@ -51,11 +51,16 @@ struct CFDRotatingPart: Identifiable, Equatable, Codable, Sendable {
     /// centred on the origin.
     var radiusMillimetres: Double = 100
     var lengthMillimetres: Double = 100
+    /// Bladed rotor: solve the air around the part in a rotating frame (MRF).
+    var rotatesSurroundingAir = false
+
+    /// MRF needs its own zone, so it applies to cylinder parts only.
+    var usesRotatingZone: Bool { rotatesSurroundingAir && region == .cylinder }
 
     init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, region, axis, rpm, usesBodyCentre, originX, originY, originZ, radiusMillimetres, lengthMillimetres
+        case id, name, region, axis, rpm, usesBodyCentre, originX, originY, originZ, radiusMillimetres, lengthMillimetres, rotatesSurroundingAir
     }
 
     init(from decoder: Decoder) throws {
@@ -71,6 +76,7 @@ struct CFDRotatingPart: Identifiable, Equatable, Codable, Sendable {
         originZ = try c.decodeIfPresent(Double.self, forKey: .originZ) ?? 0
         radiusMillimetres = try c.decodeIfPresent(Double.self, forKey: .radiusMillimetres) ?? 100
         lengthMillimetres = try c.decodeIfPresent(Double.self, forKey: .lengthMillimetres) ?? 100
+        rotatesSurroundingAir = try c.decodeIfPresent(Bool.self, forKey: .rotatesSurroundingAir) ?? false
     }
 
     /// Angular velocity in rad/s.
@@ -275,8 +281,8 @@ struct CFDShaftTorqueResult: Identifiable, Equatable, Sendable {
     }
 
     /// Reads `postProcessing/shaftTorque_<patch>/<time>/moment*.dat`
-    /// (OpenFOAM 13: time, total xyz, pressure xyz, viscous xyz; older
-    /// versions in parentheses). Steady: last value; transient: mean of the
+    /// (time, total xyz, pressure xyz, viscous xyz) or OpenFOAM 13's
+    /// `forces.dat` (time, forces and moments as pressure and viscous parts). Steady: last value; transient: mean of the
     /// second half. Continued runs are joined in time order.
     static func read(casePath: String, entry: CFDRotationCaseRecord.Entry, transient: Bool) -> CFDShaftTorqueResult? {
         let root = URL(fileURLWithPath: casePath).appendingPathComponent("postProcessing/\(functionName(patch: entry.patch))")
@@ -284,9 +290,10 @@ struct CFDShaftTorqueResult: Identifiable, Equatable, Sendable {
         var samples: [(time: Double, moment: SIMD3<Double>)] = []
         for folder in times.sorted(by: { (Double($0.lastPathComponent) ?? 0) < (Double($1.lastPathComponent) ?? 0) }) {
             guard let file = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil))?
-                .first(where: { $0.lastPathComponent.lowercased().hasPrefix("moment") }),
+                .filter({ $0.pathExtension == "dat" && ["moment", "forces"].contains(where: $0.lastPathComponent.lowercased().hasPrefix) })
+                .max(by: { $0.lastPathComponent < $1.lastPathComponent }),
                   let text = try? String(contentsOf: file, encoding: .utf8) else { continue }
-            samples += parse(text)
+            samples += file.lastPathComponent.lowercased().hasPrefix("forces") ? parseForces(text) : parse(text)
         }
         guard !samples.isEmpty else { return nil }
         let window = transient && samples.count >= 2 ? Array(samples[(samples.count / 2)...]) : [samples[samples.count - 1]]
@@ -296,6 +303,18 @@ struct CFDShaftTorqueResult: Identifiable, Equatable, Sendable {
             name: entry.part.name, patch: entry.patch, rpm: entry.part.rpm,
             torque: torque, power: -torque * entry.part.omega, isTimeAveraged: window.count > 1
         )
+    }
+
+    /// `time ((pressure) (viscous) …) ((pressure) (viscous) …)`: forces, then moments.
+    static func parseForces(_ text: String) -> [(time: Double, moment: SIMD3<Double>)] {
+        text.split(whereSeparator: \.isNewline).compactMap { line in
+            guard !line.trimmingCharacters(in: .whitespaces).hasPrefix("#") else { return nil }
+            let numbers = line.split(whereSeparator: { $0.isWhitespace || $0 == "(" || $0 == ")" }).compactMap { Double($0) }
+            guard numbers.count >= 13, (numbers.count - 1) % 6 == 0, numbers.allSatisfy(\.isFinite) else { return nil }
+            var moment = SIMD3<Double>()
+            for (index, value) in numbers[(1 + (numbers.count - 1) / 2)...].enumerated() { moment[index % 3] += value }
+            return (numbers[0], moment)
+        }
     }
 
     static func parse(_ text: String) -> [(time: Double, moment: SIMD3<Double>)] {

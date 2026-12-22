@@ -42,6 +42,13 @@ struct FEMNodalResults: Sendable {
     var displayVonMises: Double?
     /// True when median/p95 |u| is non-physical vs model size (singular / unconstrained).
     var isDisplacementPathological: Bool = false
+    /// Largest equivalent plastic strain (PEEQ); nil without plasticity.
+    var maxPlasticStrain: Double? = nil
+    /// Share of the load reached by the last converged increment (1 = all).
+    var loadFraction: Double? = nil
+    /// 99.5th percentile of tension and compression along global x, y, z [Pa].
+    var tensileStress: SIMD3<Double>? = nil
+    var compressiveStress: SIMD3<Double>? = nil
 
     /// Display scale of the safety-factor field: values above are shown as "safe".
     static func safetyFactorDisplayMaximum(designSafetyFactor: Double) -> Double { max(3, designSafetyFactor * 2) }
@@ -261,11 +268,15 @@ struct CalculiXResultsReader {
         var displacements: [Int: SIMD3<Double>] = [:]
         var stresses: [Int: (sxx: Double, syy: Double, szz: Double, sxy: Double, syz: Double, szx: Double)] = [:]
 
+        var plastic: [Int: Double] = [:]
+        var stepValue: Double?
+
         var index = 0
         while index < lines.count {
             let line = lines[index]
             let trimmed = line.trimmingCharacters(in: .whitespaces)
 
+            if trimmed.hasPrefix("100C") { stepValue = CalculiXFRDBlocks.headerValue(line) ?? stepValue }
             if trimmed.hasPrefix("2C") || line.contains("    2C") {
                 index += 1
                 while index < lines.count {
@@ -340,6 +351,8 @@ struct CalculiXResultsReader {
                                     sxy: parsed.values[3], syz: parsed.values[4], szx: parsed.values[5]
                                 )
                             }
+                        case .plasticStrain:
+                            if let parsed = Self.parseFRDFloatRow(row, valueCount: 1) { plastic[parsed.id] = parsed.values[0] }
                         case .other:
                             break
                         }
@@ -408,6 +421,9 @@ struct CalculiXResultsReader {
         let pathological = p95 > max(extent * 0.8, 0.25)
             || p50 > max(extent * 0.4, 0.1)
 
+        func component(_ pick: (SIMD3<Double>) -> Double) -> Double {
+            max(0, FEMNodalResults.percentile(stresses.values.map { pick(SIMD3($0.sxx, $0.syy, $0.szz)) }, 0.995))
+        }
         return FEMNodalResults(
             nodes: nodes,
             surfaceTriangles: surface,
@@ -415,7 +431,11 @@ struct CalculiXResultsReader {
             displayDisplacementMagnitude: p95,
             maxVonMises: maxVM,
             displayVonMises: displayVM,
-            isDisplacementPathological: pathological
+            isDisplacementPathological: pathological,
+            maxPlasticStrain: plastic.values.max(),
+            loadFraction: stepValue,
+            tensileStress: stresses.isEmpty ? nil : SIMD3(component { $0.x }, component { $0.y }, component { $0.z }),
+            compressiveStress: stresses.isEmpty ? nil : SIMD3(component { -$0.x }, component { -$0.y }, component { -$0.z })
         )
     }
 
@@ -424,6 +444,7 @@ struct CalculiXResultsReader {
     private enum ResultBlock {
         case disp
         case stress
+        case plasticStrain
         case other
     }
 
@@ -433,6 +454,7 @@ struct CalculiXResultsReader {
         let upper = trimmed.uppercased()
         if upper.contains("DISP") { return .disp }
         if upper.contains("STRESS") { return .stress }
+        if tokens(trimmed).dropFirst().first?.uppercased() == "PE" { return .plasticStrain }
         return .other
     }
 

@@ -21,13 +21,13 @@ final class CFDWorkflowAndTurbulenceTests: XCTestCase {
     }
 
     func testUnavailableOrUnknownCaseKindFallsBackToExternalFlow() throws {
-        for raw in ["internalFlow", "somethingFromTheFuture"] {
+        for raw in ["somethingFromTheFuture"] {
             var object = try JSONSerialization.jsonObject(with: JSONEncoder().encode(CFDAnalysisSettings.standard)) as! [String: Any]
             object["caseKind"] = raw
             let decoded = try JSONDecoder().decode(CFDAnalysisSettings.self, from: JSONSerialization.data(withJSONObject: object))
             XCTAssertEqual(decoded.caseKind, .externalFlow, raw)
         }
-        XCTAssertFalse(CFDCaseKind.internalFlow.isAvailable)
+        XCTAssertTrue(CFDCaseKind.internalFlow.isAvailable)
     }
 
     func testChannelSettingsPersistWithProject() throws {

@@ -57,7 +57,22 @@ extension WorkbenchModel {
                     : String(format: "icoFoam (laminar, transient) · Δt = %.3g s · end %.4g s", b.timeStep, b.endTime)),
                 ("Re", String(format: "%.0f", b.reynoldsNumber))
             ]
-        case .externalFlow, .internalFlow:
+        case .internalFlow:
+            let s = cfdSettings
+            var rows: [(String, String)] = [
+                (L("Case type"), s.caseKind.title),
+                (L("Geometry"), importedGeometryPath.isEmpty ? "—" : URL(fileURLWithPath: importedGeometryPath).lastPathComponent),
+                (L("Fluid"), "\(s.fluid.title) · \(s.fluidPropertySummary)")
+            ]
+            rows += s.openings.map { ($0.name, $0.role == .inlet ? String(format: "%.4g m/s", $0.value) : String(format: "%.4g Pa", $0.value)) }
+            rows += [
+                (L("Solver"), "\(s.solver.rawValue) · \(s.turbulenceModel)"),
+                (s.solver.isTransient ? L("Time steps") : L("Iterations"), String(format: "%.0f", s.endTimeOrIterations)),
+                (L("Cell size"), String(format: "%.4g mm", s.cellSizeMillimetres))
+            ]
+            if let reynolds = cfdDuctReynoldsNumber { rows.append(("Re", String(format: "%.0f", reynolds))) }
+            return rows
+        case .externalFlow:
             let s = cfdSettings
             var rows: [(String, String)] = [
                 (L("Case type"), s.caseKind.title),
@@ -100,7 +115,7 @@ extension WorkbenchModel {
         if computeSettings.macPath.isEmpty { error(L("Set the Mac mount path in Settings.")) }
         switch cfdSettings.caseKind {
         case .internalFlow:
-            error(L("Internal flow is in preparation: inlet/outlet patches are not written yet."))
+            cfdInternalFlowIssues(error: error, warning: warning)
         case .channel:
             if let message = cfdSettings.channel.validationMessage { error(message) }
             cfdSettings.channel.warnings.forEach(warning)
@@ -137,8 +152,17 @@ extension WorkbenchModel {
                let box = geometryBoundingBox, let gap = s.manualFloorGap(for: box), gap > 1e-6 {
                 warning(L("The ground (\(s.effectiveUpDirection.floorPatch)) lies \(String(format: "%.4g", gap)) mm below the geometry. Use “Use calculated limits” to put the floor at the underside of the body."))
             }
+            if let size = cfdFinerCellSizeNeeded, let box = geometryBoundingBox {
+                let text = String(format: "%.3g", size)
+                warning(CFDBodyResolution.isThin(box, flowDirection: s.flowDirection)
+                    ? L("The cells are too coarse for this thin body: lift can come out up to 50 % too low. Use \(text) mm or less (1/10 of the length along the flow).")
+                    : L("The cells are coarse for this body. Use \(text) mm or less (1/5 of the length along the flow)."))
+            }
             if s.turbulenceModel == CFDTurbulenceModel.laminar.rawValue, s.reynoldsNumber > 2300 {
                 warning(L("Laminar selected at Re > 2300."))
+            }
+            if CFDBodyResolution.missesLaminarSeparation(turbulenceModel: s.turbulenceModel, reynolds: s.reynoldsNumber) {
+                warning(L("At this Reynolds number the flow around round bodies separates laminar. The turbulence models cannot show that: drag of spheres and cylinders comes out up to half too low. Bodies with sharp edges are not affected."))
             }
             cfdSymmetryPlanarity.filter { !$0.isPlanar }.map(\.message).forEach(error)
             if let check = cfdMeshTopologyCheck {

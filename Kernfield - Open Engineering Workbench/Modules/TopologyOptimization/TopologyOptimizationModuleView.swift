@@ -48,7 +48,7 @@ struct TopologyOptimizationModuleView: View {
             openExternalInput: { model.openCaseInputOutsideModule($0) },
             header: { VStack(alignment: .leading, spacing: 4) {
                 Text("Topo-Opt").font(.largeTitle.weight(.semibold))
-                Text("Stress-guided design proposal · validate with a new FEM solve").font(.title3).foregroundStyle(.secondary)
+                Text(isBionic ? L("Bionic structures along the load paths") : L("Stress-guided design proposal · validate with a new FEM solve")).font(.title3).foregroundStyle(.secondary)
             } },
             preview: { height in
                 CaseWorkflowPreviewPanel(title: L("Design space"), systemImage: "cube.transparent", storageKey: "topo-case-preview") {
@@ -66,6 +66,14 @@ struct TopologyOptimizationModuleView: View {
         )
     }
 
+    private var isBionic: Bool { model.topoSettings.geometryStyle == .bionic }
+
+    /// Loads and supports the bionic run needs; it does not need a solved case.
+    private var hasBionicBoundaryConditions: Bool {
+        let fem = model.femSettings
+        return !(fem.surfaceLoads.isEmpty && fem.surfaceMoments.isEmpty) && (!fem.surfaceSupports.isEmpty || fem.autoFixMinZ)
+    }
+
     private func topoChecks(_ step: TopologyOptimizationWorkbenchStep) -> [CaseStepCheck] {
         if step == .results {
             return [CaseStepCheck(id: "result", title: L("Proposal"),
@@ -78,7 +86,11 @@ struct TopologyOptimizationModuleView: View {
             CaseStepCheck(id: "geometry", title: L("Design space"),
                           detail: hasGeometry ? L("Geometry available.") : L("Import geometry before running."),
                           state: hasGeometry || step == .setup ? .pass : .fail, focus: CaseExternalInput.geometry),
-            CaseStepCheck(id: "fem", title: L("FEM reference"),
+            isBionic
+                ? CaseStepCheck(id: "fem", title: L("Loads and supports"),
+                                detail: hasBionicBoundaryConditions ? L("Taken from the FEM setup.") : L("Define a load and a support in FEM → Setup. A FEM solve is not needed."),
+                                state: hasBionicBoundaryConditions || step == .setup ? .pass : .fail, focus: CaseExternalInput.fem)
+                : CaseStepCheck(id: "fem", title: L("FEM reference"),
                           detail: hasFEM ? L("FEM result available.") : L("Solve the original geometry in FEM first."),
                           state: hasFEM || step == .setup ? .pass : .fail, focus: CaseExternalInput.fem)
         ]
@@ -93,7 +105,11 @@ struct TopologyOptimizationModuleView: View {
             CaseLaunchSummaryItem(id: "safety", title: L("Safety factor"),
                                   value: settings.safetyFactor.formatted(.number.precision(.fractionLength(0...2))),
                                   systemImage: "shield", step: .setup),
-            CaseLaunchSummaryItem(id: "threshold", title: L("Removal threshold"),
+            isBionic
+                ? CaseLaunchSummaryItem(id: "threshold", title: L("Material kept"),
+                                        value: settings.bionicVolumeFraction.formatted(.percent.precision(.fractionLength(0))),
+                                        systemImage: "leaf", step: .setup)
+                : CaseLaunchSummaryItem(id: "threshold", title: L("Removal threshold"),
                                   value: settings.underutilizedThreshold.formatted(.percent.precision(.fractionLength(0))),
                                   systemImage: "scissors", step: .setup),
             CaseLaunchSummaryItem(id: "preserve", title: L("Preserved faces"), value: "\(settings.preserveRegions.count)",
@@ -148,7 +164,13 @@ struct TopologyOptimizationModuleView: View {
         return VStack(alignment: .leading, spacing: 20) {
             simpleModeNote
             CaseChoiceGrid(
-                title: L("How boldly should material be removed?"),
+                title: L("What should the structure look like?"),
+                options: TopologyGeometryStyle.simpleChoices,
+                selection: $model.topoSettings.geometryStyle
+            )
+            if isBionic { bionicControls(model: model) }
+            CaseChoiceGrid(
+                title: isBionic ? L("How much safety should remain?") : L("How boldly should material be removed?"),
                 options: TopologyRemovalChoice.allCases.map {
                     CaseChoiceOption(value: $0, title: $0.title, detail: $0.detail, systemImage: $0.systemImage,
                                      badge: $0 == .balanced ? L("Recommended") : nil)
@@ -164,11 +186,6 @@ struct TopologyOptimizationModuleView: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
-            CaseChoiceGrid(
-                title: L("What should the structure look like?"),
-                options: TopologyGeometryStyle.simpleChoices,
-                selection: $model.topoSettings.geometryStyle
-            )
             if let material {
                 Label(L("Material from FEM: \(material.name)"), systemImage: "cube")
                     .font(.callout)
@@ -183,7 +200,91 @@ struct TopologyOptimizationModuleView: View {
         }
     }
 
+    /// Settings of the load-path optimisation, shared by both modes.
+    private func bionicControls(model: WorkbenchModel) -> some View {
+        @Bindable var model = model
+        return VStack(alignment: .leading, spacing: 12) {
+            LabeledContent {
+                Picker("Structure", selection: $model.topoSettings.bionicStructure) {
+                    ForEach(TopologyBionicStructure.allCases) { Text($0.title).tag($0) }
+                }
+                .labelsHidden()
+            } label: {
+                FieldInfoLabel(title: L("Structure"), info: L("Load paths gives the stiffest shape for the volume, often with thin webs. Bone structure limits the local density, so webs dissolve into a network of struts; it is a little less stiff but tolerates other load directions better."))
+            }
+            LabeledContent {
+                HStack {
+                    Slider(value: $model.topoSettings.bionicVolumeFraction, in: 0.05...0.7, step: 0.01)
+                    Text(model.topoSettings.bionicVolumeFraction.formatted(.percent.precision(.fractionLength(0))))
+                        .font(.caption.monospaced()).frame(width: 40, alignment: .trailing)
+                }
+            } label: {
+                FieldInfoLabel(title: L("Material to keep"), info: L("Share of the free design space that stays solid. Load and support faces come on top."))
+            }
+            Toggle("Add material until the safety factor holds", isOn: $model.topoSettings.bionicEnforceStress)
+                .fieldInfo(L("If the optimised part exceeds yield ÷ safety factor away from loads and supports, the run repeats with more volume (up to four attempts)."))
+            LabeledContent {
+                HStack {
+                    TextField("Thinnest member", value: $model.topoSettings.bionicMemberMillimetres, format: .number.precision(.fractionLength(0...1)))
+                    Text("mm")
+                }
+                .frame(maxWidth: 140)
+            } label: {
+                FieldInfoLabel(title: L("Thinnest member"), info: L("Approximate minimum strut thickness. 0 chooses about 2.4 grid cells."))
+            }
+            LabeledContent {
+                Picker("Resolution", selection: $model.topoSettings.bionicMaxElements) {
+                    Text("Fast (15,000 elements)").tag(15_000)
+                    Text("Normal (40,000 elements)").tag(40_000)
+                    Text("Fine (100,000 elements)").tag(100_000)
+                }
+                .labelsHidden()
+            } label: {
+                FieldInfoLabel(title: L("Resolution"), info: L("Finer grids resolve thinner struts and take longer. The FEM element size is the finest possible grid."))
+            }
+        }
+    }
+
     private func detailedSetupPage(model: WorkbenchModel) -> some View {
+        if model.topoSettings.geometryStyle == .bionic { return AnyView(bionicSetupPage(model: model)) }
+        return AnyView(peelSetupPage(model: model))
+    }
+
+    private func bionicSetupPage(model: WorkbenchModel) -> some View {
+        @Bindable var model = model
+        return GroupBox("Design goal") {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Finds the stiffest shape for the chosen amount of material. Every iteration solves the part again with the loads and supports from FEM, so struts and ribs grow where the forces run.")
+                    .foregroundStyle(.secondary)
+                LabeledContent {
+                    Picker("Form", selection: $model.topoSettings.geometryStyle) {
+                        ForEach(TopologyGeometryStyle.allCases) { Text($0.title).tag($0) }
+                    }
+                    .labelsHidden()
+                } label: { Text("Structural style") }
+                bionicControls(model: model)
+                LabeledContent {
+                    HStack {
+                        Slider(value: $model.topoSettings.safetyFactor, in: 1.0...4.0, step: 0.1)
+                        Text(String(format: "%.1f", model.topoSettings.safetyFactor))
+                            .font(.caption.monospaced()).frame(width: 36, alignment: .trailing)
+                    }
+                } label: { Text("Safety factor") }
+                LabeledContent {
+                    Stepper(value: $model.topoSettings.maxIterations, in: 20...200, step: 10) {
+                        Text("\(model.topoSettings.maxIterations)").monospacedDigit()
+                    }
+                    .frame(maxWidth: 200)
+                } label: { Text("Maximum iterations") }
+                if model.selectedFEMMaterial?.yieldStrengthPa == nil {
+                    Text("Select a FEM material with yield strength first (FEM → Setup).").foregroundStyle(.orange)
+                }
+            }
+            .padding(.vertical, 4)
+        }
+    }
+
+    private func peelSetupPage(model: WorkbenchModel) -> some View {
         @Bindable var model = model
         let material = model.selectedFEMMaterial
         let yield = material?.yieldStrengthPa
@@ -524,7 +625,7 @@ struct TopologyOptimizationModuleView: View {
         VStack(alignment: .leading, spacing: 16) {
             GroupBox("Run") {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Uses the original FEM von Mises field to remove underused surface cells. Load/support and selected preserve faces stay fixed. The modified geometry has no calculated stress or safety factor until you re-solve FEM.")
+                    Text(isBionic ? L("Solves the part in every iteration and moves material to the load paths. Load, support and preserve faces stay solid. No FEM result is needed beforehand; check the finished shape in FEM.") : L("Uses the original FEM von Mises field to remove underused surface cells. Load/support and selected preserve faces stay fixed. The modified geometry has no calculated stress or safety factor until you re-solve FEM."))
                         .foregroundStyle(.secondary)
 
                     if model.isComputeBusy {
@@ -545,12 +646,16 @@ struct TopologyOptimizationModuleView: View {
                     }
                     .fieldInfo(L("Maps FEM von Mises onto the design voxels and peels underused skin under the allowable stress (yield ÷ safety factor). Faces with loads/supports and Design-space preserve picks stay as passive material. Requires a successful FEM solve and a material with yield strength."))
                     .disabled(
-                        model.cachedImportedVoxelSolid == nil
-                            || model.isComputeBusy
+                        model.isComputeBusy
                             || model.selectedFEMMaterial?.yieldStrengthPa == nil
-                            || model.femNodalResults?.maxVonMises == nil
+                            || (isBionic
+                                ? !hasBionicBoundaryConditions || model.importedGeometryPath.isEmpty
+                                : model.cachedImportedVoxelSolid == nil || model.femNodalResults?.maxVonMises == nil)
                     )
                     .keyboardShortcut(.defaultAction)
+                    if model.topoCancelFlag != nil {
+                        Button("Stop", systemImage: "stop.fill", role: .cancel) { model.cancelBionicTopologyOptimization() }
+                    }
                 }
                 .padding(.vertical, 4)
             }
@@ -571,11 +676,19 @@ struct TopologyOptimizationModuleView: View {
                         HStack(spacing: 10) {
                             resultMetric(L("Volume kept"), value: String(format: "%.0f%%", result.volumeFractionAchieved * 100), color: .teal)
                             resultMetric(L("Volume removed"), value: String(format: "%.0f%%", (1 - result.volumeFractionAchieved) * 100), color: .orange)
-                            resultMetric(L("Peel passes"), value: "\(result.iterations)", color: .blue)
+                            if let bionic = result.bionic {
+                                resultMetric(L("Stiffness vs. full block"), value: String(format: "%.0f%%", bionic.relativeStiffness * 100), color: .blue)
+                                resultMetric(L("Stress / allowable"), value: String(format: "%.0f%%", bionic.designStressPa / max(result.allowableStressPa, 1) * 100),
+                                             color: bionic.meetsStressLimit ? .green : .red)
+                            } else {
+                                resultMetric(L("Peel passes"), value: "\(result.iterations)", color: .blue)
+                            }
                         }
-                        Text("Colors show the ORIGINAL FEM stress divided by the reference allowable. They are not stresses of the modified shape.")
+                        Text(result.bionic == nil
+                             ? L("Colors show the ORIGINAL FEM stress divided by the reference allowable. They are not stresses of the modified shape.")
+                             : L("Colors show the stress of the proposal from the voxel solver. Peaks directly at loads and supports are not part of the stress figure."))
                             .font(.caption)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(result.bionic == nil ? .orange : .secondary)
                         Text(result.stopReason).font(.callout).foregroundStyle(.secondary)
                         Text("\(result.protectedCellCount.formatted()) protected cells · \(result.densities.filter { $0 < 0.5 }.count.formatted()) empty grid cells (including original void)")
                             .font(.caption).foregroundStyle(.secondary)

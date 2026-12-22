@@ -651,7 +651,7 @@ struct FEMModuleView: View {
         return VStack(alignment: .leading, spacing: 16) {
             GroupBox("Analysis") {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Linear elasticity on the VM. Choose the analysis type, the material and the solver resources.")
+                    Text("Structural analysis on the VM. Choose the analysis type, the material and the solver resources.")
                         .foregroundStyle(.secondary)
                     Form {
                         LabeledContent {
@@ -673,7 +673,7 @@ struct FEMModuleView: View {
                         } label: {
                             FieldInfoLabel(
                                 title: L("Analysis type"),
-                                info: L("Static linear elasticity and modal analysis (CalculiX *FREQUENCY: eigenfrequencies and mode shapes) are implemented. Transient dynamics is reserved.")
+                                info: L("Static (linear, large deformation, plasticity), modal (CalculiX *FREQUENCY) and linear buckling (*BUCKLE). Transient dynamics is reserved.")
                             )
                         }
                         if model.femSettings.analysisKind == .modal {
@@ -722,11 +722,12 @@ struct FEMModuleView: View {
                         } label: {
                             FieldInfoLabel(
                                 title: L("CalculiX threads"),
-                                info: L("0 selects all available VM cores minus two. A positive value is capped at the VM core count. The generated solve command exports OMP_NUM_THREADS before starting ccx.")
+                                info: L("0 selects all available VM cores minus two. A positive value is capped at the VM core count. On Apple silicon the direct solver itself always uses one core, because its multithreaded version is unreliable there; assembly and result recovery use all threads.")
                             )
                         }
                     }
                     .formStyle(.columns)
+                    FEMNonlinearSettingsEditor()
 
                     if let material = model.selectedFEMMaterial {
                         VStack(alignment: .leading, spacing: 4) {
@@ -1555,12 +1556,14 @@ struct FEMModuleView: View {
         @Bindable var model = model
 
         return VStack(alignment: .leading, spacing: 16) {
-            if let modal = model.femModalResults, model.femSettings.analysisKind == .modal {
+            OutdatedResultNotes(notes: OutdatedResultCheck.femNotes(casePath: model.calculiXCasePath))
+            if let modal = model.femModalResults, modal.isBuckling == (model.femSettings.analysisKind == .buckling) {
                 FEMModalPanel(modal: modal)
             }
             if let assessment = model.femResultAssessment, model.femModalResults == nil {
                 FEMResultDashboard(assessment: assessment)
             }
+            if model.femModalResults == nil { FEMNonlinearResultPanel() }
             if let material = model.selectedFEMMaterial {
                 FEMMaterialReferenceCharts(material: material, peakVonMisesPa: model.femNodalResults?.maxVonMises)
             }

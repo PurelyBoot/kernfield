@@ -194,6 +194,9 @@ struct CalculiXInpWriter {
         }
 
         let isModal = settings.analysisKind == .modal
+        if let problem = settings.nonlinear.problem(material: material, kind: settings.analysisKind) {
+            throw CalculiXInpWriterError.writeFailed(problem)
+        }
         guard !fixedSets.isEmpty || isModal else {
             throw CalculiXInpWriterError.writeFailed(
                 L("No supports defined. Enable auto min-Z fix or pick a support face.")
@@ -364,9 +367,11 @@ struct CalculiXInpWriter {
         onProgress(L("Writing CalculiX nodes and elements…"), 0.76)
 
         let step: Step = isModal
-            ? .frequency(modes: max(1, settings.modalModeCount),
-                         lowerHz: fixedSets.isEmpty ? (settings.modalExcludeRigidBodyModes ? Self.rigidBodyCutoffHz : 1e-3) : 0)
-            : .staticLinear
+            // A lower bound on *FREQUENCY only filters what CalculiX has solved,
+            // so the six rigid-body modes are requested on top and left out when reading.
+            ? .frequency(modes: max(1, settings.modalModeCount) + (fixedSets.isEmpty && settings.modalExcludeRigidBodyModes ? 6 : 0))
+            : settings.analysisKind == .buckling ? .buckling(modes: max(1, settings.nonlinear.bucklingModeCount))
+            : settings.nonlinear.isNonlinear ? .staticNonlinear : .staticLinear
         var text = Self.inpContents(
             mesh: mesh,
             material: material,
@@ -376,6 +381,7 @@ struct CalculiXInpWriter {
             nodalForces: nodalForces,
             rigidBodies: rigidBodies,
             step: step,
+            nonlinear: settings.nonlinear,
             memoryGiB: solverMemoryGiB,
             incompatibleModes: usesIncompatibleModes,
             onProgress: { fraction in
@@ -548,9 +554,12 @@ struct CalculiXInpWriter {
 
     enum Step: Equatable, Sendable {
         case staticLinear
-        /// Eigenfrequencies; `lowerHz` > 0 shifts the solve so rigid-body modes of
-        /// an unsupported part stay out of the requested range.
-        case frequency(modes: Int, lowerHz: Double)
+        /// The lowest eigenfrequencies.
+        case frequency(modes: Int)
+        /// Load ramped in increments with equilibrium iterations.
+        case staticNonlinear
+        /// Factors by which the loads must grow until the part buckles.
+        case buckling(modes: Int)
     }
 
     /// Modes below this are treated as rigid-body motion of an unsupported part.
@@ -565,6 +574,7 @@ struct CalculiXInpWriter {
         nodalForces: [Int: SIMD3<Double>] = [:],
         rigidBodies: [RigidBodyCoupling] = [],
         step: Step = .staticLinear,
+        nonlinear: FEMNonlinearSettings = .init(),
         memoryGiB: Double? = nil,
         incompatibleModes: Bool = true,
         onProgress: (Double) -> Void = { _ in }
@@ -617,12 +627,9 @@ struct CalculiXInpWriter {
             lines.append(contentsOf: chunkedCSV(body.nodeIDs.sorted(), perLine: 16))
         }
 
-        lines.append("*MATERIAL, NAME=Mat1")
-        lines.append("*ELASTIC")
-        lines.append(String(format: "%.8g, %.8g", material.youngsModulusPa, material.poissonsRatio))
-        lines.append("*DENSITY")
-        lines.append(String(format: "%.8g", material.densityKgM3))
-        lines.append("*SOLID SECTION, ELSET=Eall, MATERIAL=Mat1")
+        // Modal and buckling analyses linearise about the elastic state.
+        let isPlastic = step == .staticNonlinear && nonlinear.plasticity
+        lines.append(contentsOf: FEMMaterialCards.lines(material: material, settings: nonlinear, plastic: isPlastic))
         for body in rigidBodies {
             lines.append("*RIGID BODY, NSET=\(body.name), REF NODE=\(body.referenceNode.id), ROT NODE=\(body.rotationNode.id)")
         }
@@ -638,21 +645,28 @@ struct CalculiXInpWriter {
             }
         }
 
-        lines.append("*STEP")
-        if case .frequency(let modes, let lowerHz) = step {
+        lines.append(step == .staticNonlinear ? "*STEP, NLGEOM, INC=500" : "*STEP")
+        if case .frequency(let modes) = step {
             lines.append("*FREQUENCY")
-            lines.append(lowerHz > 0 ? String(format: "%d, , %.6g", modes, lowerHz) : "\(modes)")
+            lines.append("\(modes)")
             lines.append("*NODE FILE")
             lines.append("U")
             lines.append("*END STEP")
             lines.append("")
             return lines.joined(separator: "\n")
         }
-        lines.append(Self.staticStepKeyword(
-            nodeCount: mesh.nodes.count,
-            equations: Self.equationCount(elementType: solveElementType, mesh: mesh),
-            memoryGiB: memoryGiB
-        ))
+        if case .buckling(let modes) = step {
+            lines.append("*BUCKLE")
+            lines.append("\(modes)")
+        } else {
+            lines.append(Self.staticStepKeyword(
+                nodeCount: mesh.nodes.count,
+                equations: Self.equationCount(elementType: solveElementType, mesh: mesh),
+                memoryGiB: memoryGiB
+            ))
+            // First increment, full load, smallest and largest increment.
+            if step == .staticNonlinear { lines.append("0.1, 1., 1e-6, 0.25") }
+        }
         if abs(gravityMagnitude) > 1e-12 {
             lines.append("*DLOAD")
             lines.append(String(format: "Eall, GRAV, %.8g, 0., 0., -1.", abs(gravityMagnitude)))
@@ -694,8 +708,10 @@ struct CalculiXInpWriter {
         }
         lines.append("*NODE FILE")
         lines.append("U")
-        lines.append("*EL FILE")
-        lines.append("S, E")
+        if case .buckling = step {} else {
+            lines.append("*EL FILE")
+            lines.append(isPlastic ? "S, E, PEEQ" : "S, E")
+        }
         lines.append("*END STEP")
         lines.append("")
         return lines.joined(separator: "\n")
