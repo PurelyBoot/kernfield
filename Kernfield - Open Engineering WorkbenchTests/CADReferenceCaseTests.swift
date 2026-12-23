@@ -37,6 +37,7 @@ final class CADReferenceCaseTests: XCTestCase {
 
     /// Ring profile 40 × 40 mm square minus Ø 20 mm, extruded 10 mm: V = (a² − πd²/4)·h. Tolerance 0.5 %.
     func testExtrudedRingVolume() throws {
+        try requireGmsh()
         let square = CADFeature(name: "r", kind: .sketchRectangle, parameters: ["x": 0, "y": 0, "width": 40, "height": 40, "angle": 0], sketchPlane: .xy)
         let hole = CADFeature(name: "c", kind: .sketchCircle, parameters: ["x": 0, "y": 0, "diameter": 20], sketchPlane: .xy)
         var extrude = CADFeature.primitive(.sketchExtrude)
@@ -48,6 +49,7 @@ final class CADReferenceCaseTests: XCTestCase {
 
     /// 10 × 10 mm square at radius 20…30 mm revolved 360° and 180°: Pappus, V = θ·r̄·A. Tolerance 1 %.
     func testRevolvedRingFollowsPappus() throws {
+        try requireGmsh()
         let profile = CADFeature(name: "r", kind: .sketchRectangle, parameters: ["x": 25, "y": 0, "width": 10, "height": 10, "angle": 0], sketchPlane: .xz)
         for angle in [360.0, 180.0] {
             var revolve = CADFeature.primitive(.revolve)
@@ -70,6 +72,7 @@ final class CADReferenceCaseTests: XCTestCase {
 
     /// Fillet r = 5 mm on a 100 mm edge removes (1 − π/4)·r²·L. Tolerance 5 % of the removed volume (faceting of the preview: +3 %).
     func testFilletRemovesCircularSpandrel() throws {
+        try requireGmsh()
         let box = CADFeature.primitive(.box)
         var fillet = CADFeature.primitive(.fillet)
         fillet.sourceFeatureID = box.id
@@ -81,6 +84,7 @@ final class CADReferenceCaseTests: XCTestCase {
 
     /// Two-distance chamfer 4 × 6 mm on a 100 mm edge removes ½·d₁·d₂·L. Tolerance 0.5 %.
     func testTwoDistanceChamferRemovesTriangularPrism() throws {
+        try requireGmsh()
         let box = CADFeature.primitive(.box)
         var chamfer = CADFeature.primitive(.chamfer)
         chamfer.sourceFeatureID = box.id

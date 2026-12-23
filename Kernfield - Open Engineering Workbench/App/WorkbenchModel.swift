@@ -149,6 +149,8 @@ final class WorkbenchModel {
     var cadPreviewError: String?
     /// Set when another module (Topo-Opt) wants the CAD studio opened.
     var cadStudioRequested = false
+    /// The work mesh of the edited CAD part is ready: show it in Geometry.
+    var cadStudioCloseRequested = false
     /// True while `CADStudioView` is on screen (menu commands stay contextual).
     var cadStudioActive = false
     /// One-shot menu / palette action consumed by the open CAD studio.

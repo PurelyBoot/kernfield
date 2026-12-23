@@ -275,10 +275,10 @@ struct CADStudioView: View {
                 .buttonStyle(.bordered)
                 .help(L("Uses the part as project geometry and opens FEM to check it."))
                 .disabled(model.isCADEvaluating || !OpenCASCADEBRepService.hasSolidFeature(model.cadDocument))
-            Button(model.isCADEvaluating ? L("Building B-rep…") : L("Use as project geometry")) { model.buildCADBRep() }
+            Button(model.isCADEvaluating ? L("Building B-rep…") : L("Use as project geometry")) { model.meshCADPart() }
                 .buttonStyle(.bordered)
-                .help(L("Writes the STEP master and STL work mesh and activates them for FEM, CFD and Topo-Opt."))
-                .disabled(model.isCADEvaluating || !OpenCASCADEBRepService.hasSolidFeature(model.cadDocument))
+                .help(L("Choose the mesh quality, then build the work mesh for FEM, CFD and Topo-Opt from the edited part."))
+                .disabled(model.projectBundleURL == nil || model.isSTEPImportRunning || model.isCADEvaluating || !OpenCASCADEBRepService.hasSolidFeature(model.cadDocument))
             Button(L("Save"), action: save).buttonStyle(.borderedProminent)
         }
         .padding(.horizontal, 14).padding(.vertical, 10)

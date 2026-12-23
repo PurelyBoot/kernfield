@@ -1,5 +1,11 @@
 # Kernfield 1.13 · Build 1
 
+**1.13.2:** STEP files can be edited in the CAD studio before they are tessellated.
+**Edit in CAD first** in the STEP import opens every solid as its own exact body;
+**Use as project geometry** then asks for the mesh quality. STEP parts already in
+the project have **Edit in CAD** in Geometry. Files from 100 MB on need parts left
+out first.
+
 **1.13.1:** STEP files that stop early (interrupted export, copy or download) are
 refused before the import with a clear message. Before, OpenCASCADE's syntax
 error appeared after a long wait. This also covers the STEP import into CAD.

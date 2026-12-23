@@ -72,6 +72,11 @@ struct GeometryWorkbenchView: View {
         }
         .onAppear { openRequestedCADStudio() }
         .onChange(of: model.cadStudioRequested) { _, _ in openRequestedCADStudio() }
+        .onChange(of: model.cadStudioCloseRequested) { _, requested in
+            guard requested else { return }
+            model.cadStudioCloseRequested = false
+            if isPresentingCADStudio { leaveCADStudio() }
+        }
         .onChange(of: isPresentingCADStudio) { _, isStudio in
             guard isStudio else { return }
             DispatchQueue.main.async { KernfieldMainWindowSizer.shared.enterCADStudio() }
@@ -159,6 +164,10 @@ struct GeometryWorkbenchView: View {
                                         Button("Activate", systemImage: "checkmark.circle") {
                                             model.activateGeometryReference(reference)
                                         }
+                                        if reference.masterRelativePath != nil {
+                                            Button("Edit in CAD", systemImage: "cube.transparent") { model.editGeometryInCAD(reference) }
+                                                .disabled(model.isSTEPImportRunning)
+                                        }
                                         Button("Remove and move files to Trash", role: .destructive) {
                                             model.removeGeometryReference(reference)
                                         }
@@ -177,6 +186,11 @@ struct GeometryWorkbenchView: View {
                                 if active.formatHint == "step" || active.formatHint == "stl" {
                                     Button("Separate objects", systemImage: "square.split.2x1") { model.separateGeometryObjects(active) }
                                         .disabled(model.isGeometrySplitBusy)
+                                }
+                                if active.masterRelativePath != nil {
+                                    Button("Edit in CAD", systemImage: "cube.transparent") { model.editGeometryInCAD(active) }
+                                        .disabled(model.isSTEPImportRunning)
+                                        .help("Opens a copy of the STEP in the CAD studio. This part stays unchanged; the edited one is added as a new part.")
                                 }
                                 Button("Remove selected object", role: .destructive) {
                                     model.removeGeometryReference(active)
@@ -512,6 +526,22 @@ private struct STEPImportSheet: View {
                         .buttonStyle(.borderedProminent)
                         .disabled(model.isSTEPTessellationBusy || unitScale <= 0 || clmaxMillimetres <= 0 || nothingIncluded)
                     }
+                    if pending?.isFromCAD == false {
+                        Divider()
+                        VStack(alignment: .trailing, spacing: 6) {
+                            Text("Change the shape first? No mesh is built yet.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Button("Edit in CAD first", systemImage: "cube.transparent") {
+                                commitScaleText()
+                                model.openPendingSTEPInCAD()
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(model.isSTEPTessellationBusy || unitScale <= 0 || nothingIncluded)
+                            .help("Opens the STEP with this scale and part selection as exact CAD bodies: cut, extrude, round, combine. Then choose the mesh quality.")
+                        }
+                    }
                     if nothingIncluded {
                         Text("Include at least one part.")
                             .font(.caption)
@@ -684,7 +714,7 @@ private struct STEPRetessellatePanel: View {
                 .disabled(model.isSTEPTessellationBusy)
             }
 
-            if let job = model.stepImportJob, job.stage == .retessellation {
+            if let job = model.stepImportJob, job.stage == .retessellation || job.stage == .cadBodies {
                 STEPImportProgressPanel(job: job)
             } else if !model.stepImportStatusText.isEmpty, !model.isSTEPTessellationBusy {
                 Text(model.stepImportStatusText)

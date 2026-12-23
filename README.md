@@ -107,7 +107,12 @@ in a small panel:
   changing a value rebuilds the model. Cyclic references are reported.
 - Assemblies: components with offset and rotation, rigid, revolute and slider
   joints with limits, interference check with overlap volume.
-- STEP export (AP214/AP242 header) and STEP import as an editable body.
+- STEP export (AP214/AP242 header) and STEP import as editable bodies.
+- **Edit in CAD first** in the STEP import opens the file as exact bodies, one
+  per solid, before anything is meshed. **Use as project geometry** then asks for
+  the mesh quality. Existing STEP parts have **Edit in CAD** in Geometry. Files
+  from 100 MB on need parts left out first; the original features of the other
+  CAD program are not part of a STEP file.
 
 ### CFD
 

@@ -11,7 +11,7 @@ import Foundation
 
 /// A running STEP preview, work-mesh or re-tessellation step.
 struct STEPImportJobState: Identifiable {
-    enum Stage: Equatable { case preview, workMesh, retessellation }
+    enum Stage: Equatable { case preview, workMesh, retessellation, cadBodies }
 
     let id = UUID()
     var stage: Stage
@@ -27,6 +27,7 @@ struct STEPImportJobState: Identifiable {
         case .preview: return L("Building STEP preview")
         case .workMesh: return L("Generating work mesh")
         case .retessellation: return L("Re-tessellating STEP master")
+        case .cadBodies: return L("Opening STEP in CAD")
         }
     }
 
@@ -45,7 +46,8 @@ extension WorkbenchModel {
 
     /// Starts the STEP preview in the background and opens the import sheet,
     /// which shows progress until the preview is ready.
-    func startSTEPImport(from url: URL, projectBundleURL: URL) {
+    /// With `cadDocument`, the edited CAD part is first written to `url`.
+    func startSTEPImport(from url: URL, projectBundleURL: URL, cadDocument: CADPartDocument? = nil) {
         guard stepImportJob == nil else {
             statusMessage = L("A STEP import is already running.")
             return
@@ -66,10 +68,24 @@ extension WorkbenchModel {
             let accessed = url.startAccessingSecurityScopedResource()
             defer { if accessed { url.stopAccessingSecurityScopedResource() } }
             let result: Result<PendingSTEPImport, Error>
+            defer { if cadDocument != nil { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) } }
             do {
-                result = .success(try GeometryImportService().beginSTEPImport(
+                if let cadDocument {
+                    report(STEPImportProgress(phase: .healing))
+                    try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try OpenCASCADEBRepService.exportSTEP(
+                        document: cadDocument, projectBundleURL: projectBundleURL, to: url, schema: .ap214, cancellation: cancellation
+                    )
+                }
+                var pending = try GeometryImportService().beginSTEPImport(
                     from: url, intoProjectBundle: projectBundleURL, cancellation: cancellation, progress: report
-                ))
+                )
+                if let cadDocument {
+                    // CAD dimensions are known; nothing to guess from the size.
+                    pending.unitScale = cadDocument.unitSystem == .metres ? 1000 : 1
+                    pending.isFromCAD = true
+                }
+                result = .success(pending)
             } catch {
                 result = .failure(error)
             }
@@ -90,7 +106,7 @@ extension WorkbenchModel {
                 return
             }
             var pending = pending
-            if let structure = pending.assembly, structure.isAssembly, pending.selection.isEmpty {
+            if let structure = pending.assembly, structure.isAssembly, pending.selection.isEmpty, !pending.isFromCAD {
                 // Construction helpers found by name start out hidden, so the
                 // first view shows the vehicle, not its envelopes and jigs.
                 for node in STEPAssemblySelection.suggestedHelperNodes(in: structure) {
@@ -176,6 +192,7 @@ extension WorkbenchModel {
                         ?? L("STEP work mesh ready (\(imported.triangleCount) triangles).")
                     self.selection = .geometry
                     self.cfdStep = .domain
+                    if pending.isFromCAD { self.cadStudioCloseRequested = true }
                 case .failure(let error):
                     // Keep the sheet with the chosen scale / quality usable.
                     var restored = pending
@@ -301,7 +318,7 @@ extension WorkbenchModel {
     }
 
     /// Progress callback for a background Gmsh run; ignores stale jobs.
-    private func stepImportProgressReporter(jobID: UUID) -> @Sendable (STEPImportProgress) -> Void {
+    func stepImportProgressReporter(jobID: UUID) -> @Sendable (STEPImportProgress) -> Void {
         { [weak self] progress in
             Task { @MainActor [weak self] in
                 guard let self, self.stepImportJob?.id == jobID else { return }

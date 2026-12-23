@@ -73,6 +73,7 @@ final class CADParameterTests: XCTestCase {
     }
 
     func testParametricExtrudeDepthRebuildsTheSolid() throws {
+        try requireGmsh()
         var document = CADPartDocument.standard
         document.parameters = [CADParameter(name: "Hoehe", expression: "12.5 * 2")]
         let circle = CADFeature(name: "c", kind: .sketchCircle, parameters: ["x": 0, "y": 0, "diameter": 20], sketchPlane: .xy)
@@ -130,6 +131,7 @@ final class CADSketchCurveTests: XCTestCase {
     }
 
     func testNACAWingIsExtrudedWithSplines() throws {
+        try requireGmsh()
         var profile = CADFeature.primitive(.sketchNACA)
         profile.sketchPlane = .xy
         let region = try XCTUnwrap(CADSketchProfiles.regions(of: [profile], plane: .xy).first)
@@ -201,6 +203,7 @@ final class CADAssemblyAndSTEPTests: XCTestCase {
     }
 
     func testInterferenceFollowsTheSlider() throws {
+        try requireGmsh()
         var (document, parent, child) = twoBoxes()
         document.joints = [CADJoint(name: "S", kind: .slider, parentID: parent.id, childID: child.id, axis: [1, 0, 0], value: 60)]
         let overlap = try OpenCASCADEBRepService.interferences(document: document)
@@ -211,6 +214,7 @@ final class CADAssemblyAndSTEPTests: XCTestCase {
     }
 
     func testRevolutePlacementMovesTheBody() throws {
+        try requireGmsh()
         var (document, parent, child) = twoBoxes()
         document.joints = [CADJoint(name: "R", kind: .revolute, parentID: parent.id, childID: child.id, axis: [0, 0, 1], value: 90)]
         let preview = try OpenCASCADEBRepService.evaluatePreview(document: document)
@@ -221,6 +225,7 @@ final class CADAssemblyAndSTEPTests: XCTestCase {
     }
 
     func testSTEPExportCarriesTheSchemaAndImportsAsABody() throws {
+        try requireGmsh()
         var document = CADPartDocument.standard
         document.features = [CADFeature.primitive(.box)]
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("KernfieldSTEP-\(UUID().uuidString).step")

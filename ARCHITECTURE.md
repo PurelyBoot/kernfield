@@ -215,7 +215,12 @@ A project is a directory `Name.kernfield` containing `project.json`,
   picks use the full mesh, highlights of a simplified mesh are an overlay).
 - Geometry references have stable IDs. A STEP import keeps the STEP file as the
   master and an STL as the work mesh (`STEPImportLimits.requireCompleteSTEP`
-  refuses files without an end marker before copying); G-code imports add a voxel sidecar. A new
+  refuses files without an end marker before copying). `openPendingSTEPInCAD`
+  and `editGeometryInCAD` (`WorkbenchModel+STEPEditing`) take a STEP into the CAD
+  history instead: `STEPForCAD` copies it (selected parts only), caches it as
+  `.brep` (reads about 10× faster on every edit) and adds one `importedBody` per
+  solid (`parameters["solid"]`, `["scale"]`; above 250 solids one body).
+  `meshCADPart` writes the edited part as STEP and reuses the import sheet. G-code imports add a voxel sidecar. A new
   STEP work mesh also has a hash-bound `.faces.json` sidecar, generated from the
   same Gmsh surface mesh (the .geo meshes once and saves both files itself;
   a second `-2 -o` pass would re-triangulate the STL and break the map). A

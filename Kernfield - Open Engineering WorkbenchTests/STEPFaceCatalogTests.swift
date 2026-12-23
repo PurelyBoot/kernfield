@@ -46,6 +46,7 @@ final class STEPFaceCatalogTests: XCTestCase {
     }
 
     func testCFDCaseKeepsSTEPForMeshStage() throws {
+        try requireGmsh()
         let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .appendingPathComponent("Fixtures/STEPFaceCatalog")
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("kernfield-step-case-\(UUID().uuidString)")

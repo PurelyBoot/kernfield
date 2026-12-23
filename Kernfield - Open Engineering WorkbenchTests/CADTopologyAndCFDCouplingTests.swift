@@ -15,6 +15,7 @@ final class TopologyToCADTests: XCTestCase {
     /// The smoothed Topo-Opt surface becomes an OpenCASCADE solid that later
     /// CAD features can cut, i.e. a real editable body and not just a mesh.
     func testTopologyProposalBecomesAnEditableCADBody() throws {
+        try requireGmsh()
         let n = 12
         let design = VoxelSolid(nx: n, ny: n, nz: 4, minX: -6, minY: -6, minZ: 0, dx: 1, dy: 1, dz: 1, solid: Array(repeating: true, count: n * n * 4))
         var densities = [Float](repeating: 1, count: n * n * 4)

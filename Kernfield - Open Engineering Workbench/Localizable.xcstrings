@@ -64760,6 +64760,146 @@
           }
         }
       }
+    },
+    "Opening STEP in CAD" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "STEP wird im CAD geöffnet"
+          }
+        }
+      }
+    },
+    "Opening in CAD cancelled." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffnen im CAD abgebrochen."
+          }
+        }
+      }
+    },
+    "STEP opened as %lld CAD bodies; earlier CAD solids are suppressed in the timeline. Edit it, then choose Use as project geometry." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "STEP als CAD-Körper geöffnet (%lld). Frühere CAD-Körper sind in der Zeitleiste unterdrückt. Bearbeiten, dann „Als Projektgeometrie verwenden“ wählen."
+          }
+        }
+      }
+    },
+    "STEP opened as %lld CAD bodies. Edit it, then choose Use as project geometry." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "STEP als CAD-Körper geöffnet (%lld). Bearbeiten, dann „Als Projektgeometrie verwenden“ wählen."
+          }
+        }
+      }
+    },
+    "%@ is too large to edit in CAD, because every change is computed again. Leave out parts in the import first." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ sind zu groß für das CAD, weil jede Änderung neu berechnet wird. Zuerst im Import Teile weglassen."
+          }
+        }
+      }
+    },
+    "The STEP file contains no closed solid, only surfaces. CAD needs solids." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die STEP-Datei enthält keinen geschlossenen Körper, nur Flächen. Das CAD braucht Volumenkörper."
+          }
+        }
+      }
+    },
+    "%@ · body %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · Körper %2$lld"
+          }
+        }
+      }
+    },
+    "The STEP file has fewer bodies than the feature history expects. Import it again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die STEP-Datei hat weniger Körper, als die Zeitleiste erwartet. Datei neu importieren."
+          }
+        }
+      }
+    },
+    "Choose the mesh quality, then build the work mesh for FEM, CFD and Topo-Opt from the edited part." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Netzqualität wählen, dann aus dem bearbeiteten Teil das Arbeitsnetz für FEM, CFD und Topo-Opt erzeugen."
+          }
+        }
+      }
+    },
+    "Edit in CAD" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im CAD bearbeiten"
+          }
+        }
+      }
+    },
+    "Opens a copy of the STEP in the CAD studio. This part stays unchanged; the edited one is added as a new part." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffnet eine Kopie der STEP im CAD-Studio. Dieses Teil bleibt unverändert, das bearbeitete kommt als neues Teil dazu."
+          }
+        }
+      }
+    },
+    "Change the shape first? No mesh is built yet." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Form vorher ändern? Es ist noch nichts vernetzt."
+          }
+        }
+      }
+    },
+    "Edit in CAD first" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erst im CAD bearbeiten"
+          }
+        }
+      }
+    },
+    "Opens the STEP with this scale and part selection as exact CAD bodies: cut, extrude, round, combine. Then choose the mesh quality." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffnet die STEP mit diesem Maßstab und dieser Teileauswahl als exakte CAD-Körper: schneiden, extrudieren, verrunden, verbinden. Danach die Netzqualität wählen."
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

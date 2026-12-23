@@ -51,14 +51,14 @@ enum OpenCASCADEBRepService {
     }
 
     /// Writes the evaluated part as STEP for exchange (Fusion, other CAD).
-    static func exportSTEP(document: CADPartDocument, projectBundleURL: URL?, to url: URL, schema: STEPSchema) throws {
+    static func exportSTEP(document: CADPartDocument, projectBundleURL: URL?, to url: URL, schema: STEPSchema, cancellation: STEPImportCancellation? = nil) throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("kernfield-step-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let stl = directory.appendingPathComponent("part.stl")
         try? FileManager.default.removeItem(at: url)
         let statements = try geoStatements(for: document, mode: .export(stepURL: url, stlURL: stl), bundle: projectBundleURL)
-        _ = try runGmsh(statements, arguments: ["-0"])
+        _ = try runGmsh(statements, arguments: ["-0"], cancellation: cancellation)
         guard FileManager.default.fileExists(atPath: url.path) else { throw Error.evaluationFailed("") }
         try stampSchema(schema, at: url)
     }
@@ -122,7 +122,7 @@ enum OpenCASCADEBRepService {
         let mshURL = directory.appendingPathComponent("preview.msh")
         let bodyMapURL = directory.appendingPathComponent("bodies.txt")
         let statements = try geoStatements(for: document, mode: .preview(mshURL: mshURL, bodyMapURL: bodyMapURL), bundle: projectBundleURL)
-        _ = try runGmsh(statements, arguments: ["-2", "-o", mshURL.path])
+        _ = try runGmsh(statements, arguments: ["-2", "-o", mshURL.path, "-nt", String(previewThreads)])
         let bodyMap = (try? String(contentsOf: bodyMapURL, encoding: .utf8)) ?? ""
         return try CADBRepPreviewReader.read(mshText: String(contentsOf: mshURL, encoding: .utf8), bodyMap: bodyMap)
     }
@@ -140,7 +140,28 @@ enum OpenCASCADEBRepService {
         case interference(mshURL: URL, mapURL: URL)
     }
 
-    private static func runGmsh(_ statements: [String], arguments: [String]) throws -> String {
+    private static var previewThreads: Int { min(8, max(1, ProcessInfo.processInfo.activeProcessorCount - 2)) }
+
+    /// OpenCASCADE's own format next to the STEP: it reads about ten times
+    /// faster, and the CAD studio reads the file again on every edit.
+    static func bodyCacheURL(for step: URL) -> URL { step.deletingPathExtension().appendingPathExtension("brep") }
+
+    /// Writes the cache and returns the number of solids in the STEP file.
+    static func cacheImportedBodies(stepURL: URL, cancellation: STEPImportCancellation? = nil) throws -> Int {
+        let countURL = FileManager.default.temporaryDirectory.appendingPathComponent("kernfield-solids-\(UUID().uuidString).txt")
+        defer { try? FileManager.default.removeItem(at: countURL) }
+        _ = try runGmsh([
+            "SetFactory(\"OpenCASCADE\");",
+            "kfAll[] = ShapeFromFile(\"\(escape(stepURL.path))\");",
+            "kfSolids[] = Volume{:};",
+            "Printf(\"%g\", #kfSolids[]) > \"\(escape(countURL.path))\";",
+            "Save \"\(escape(bodyCacheURL(for: stepURL).path))\";"
+        ], arguments: ["-0"], cancellation: cancellation)
+        let text = try String(contentsOf: countURL, encoding: .utf8)
+        return Int(Double(text.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0)
+    }
+
+    private static func runGmsh(_ statements: [String], arguments: [String], cancellation: STEPImportCancellation? = nil) throws -> String {
         let geoURL = FileManager.default.temporaryDirectory.appendingPathComponent("kernfield-occ-\(UUID().uuidString).geo")
         try statements.joined(separator: "\n").write(to: geoURL, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: geoURL) }
@@ -152,9 +173,12 @@ enum OpenCASCADEBRepService {
         process.standardError = log
         try process.run()
         KernfieldManagedProcessRegistry.shared.register(process)
+        cancellation?.attach(process)
+        defer { cancellation?.detach() }
         let data = log.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         KernfieldManagedProcessRegistry.shared.unregister(process)
+        try cancellation?.throwIfCancelled()
         let output = String(data: data, encoding: .utf8) ?? ""
         guard process.terminationStatus == 0, !output.contains("Error   :") else {
             throw Error.evaluationFailed(readableError(output))
@@ -169,6 +193,9 @@ enum OpenCASCADEBRepService {
         }
         if output.contains("KERNFIELD_EDGES_MISSING") {
             return L("The edges selected for a fillet or chamfer no longer exist on the body. Select the edges again.")
+        }
+        if output.contains("KERNFIELD_SOLID_MISSING") {
+            return L("The STEP file has fewer bodies than the feature history expects. Import it again.")
         }
         let lines = output.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
         if let error = lines.first(where: { $0.hasPrefix("Error") }) {
@@ -199,6 +226,8 @@ enum OpenCASCADEBRepService {
         // Explicit tags stay clear of the auxiliary curves and faces OCC
         // creates for the previous feature.
         var tag = 1000
+        var importedLists: [String: String] = [:]
+        let hasImportedBody = document.features.contains { $0.isEnabled && $0.kind == .importedBody }
         /// Adds a region-based solid to the history with the chosen operation.
         /// Automatic cuts every body the new solid overlaps and otherwise keeps
         /// it as a new body.
@@ -600,8 +629,36 @@ enum OpenCASCADEBRepService {
                 guard FileManager.default.fileExists(atPath: url.path) else {
                     throw Error.evaluationFailed(L("The STEP file of \(feature.name) is missing: \(url.lastPathComponent)"))
                 }
+                // Bodies of one file are read together, once.
+                let scale = feature.parameters["scale"] ?? 1
+                let key = "\(url.path)|\(scale)"
+                let solid = feature.parameters["solid"].map { Int($0) }
+                if solid == nil || importedLists[key] == nil {
+                    let all = "importedAll\(tag)"
+                    let cache = bodyCacheURL(for: url)
+                    let source = FileManager.default.fileExists(atPath: cache.path) ? cache : url
+                    statements.append("Geometry.OCCScaling = \(number(scale));")
+                    statements.append("\(all)[] = ShapeFromFile(\"\(escape(source.path))\");")
+                    statements.append("Geometry.OCCScaling = 1;")
+                    if solid != nil {
+                        importedLists[key] = all
+                        // Bodies whose feature was deleted or suppressed leave the model.
+                        let wanted = document.features.filter {
+                            $0.isEnabled && $0.kind == .importedBody && $0.sourcePath == feature.sourcePath && ($0.parameters["scale"] ?? 1) == scale
+                        }.compactMap { $0.parameters["solid"].map { Int($0) } }
+                        let condition = Set(wanted).sorted().map { "kfI != \($0)" }.joined(separator: " && ")
+                        statements.append("For kfI In {0:#\(all)[]-1}")
+                        statements.append("  If (\(condition)) Recursive Delete { Volume{\(all)[kfI]}; } EndIf")
+                        statements.append("EndFor")
+                    }
+                }
                 let out = "imported\(tag)"
-                statements.append("\(out)[] = ShapeFromFile(\"\(escape(url.path))\");")
+                if let solid, let all = importedLists[key] {
+                    statements.append("If (\(solid) >= #\(all)[]) Error(\"KERNFIELD_SOLID_MISSING\"); EndIf")
+                    statements.append("\(out)[] = {\(all)[\(solid)]};")
+                } else {
+                    statements.append("\(out)[] = importedAll\(tag)[];")
+                }
                 produce(feature.id, "\(out)[]")
                 tag += 1000
             case .sketchRectangle, .sketchCircle, .sketchLine, .sketchArc, .sketchSpline, .sketchNACA:
@@ -640,13 +697,10 @@ enum OpenCASCADEBRepService {
         // with open edges. Only faces of volumes belong to the part.
         statements += [
             "kfVolumeFaces[] = Abs(Boundary{ Volume{:}; });",
-            "kfAllFaces[] = Surface{:};",
-            "For kfS In {0:#kfAllFaces[]-1}",
-            "  kfUsed = 0;",
-            "  For kfV In {0:#kfVolumeFaces[]-1}",
-            "    If (kfVolumeFaces[kfV] == kfAllFaces[kfS]) kfUsed = 1; EndIf",
-            "  EndFor",
-            "  If (kfUsed == 0) Recursive Delete { Surface{kfAllFaces[kfS]}; } EndIf",
+            "kfStrayFaces[] = Surface{:};",
+            "kfStrayFaces[] -= {kfVolumeFaces[]};",
+            "For kfS In {0:#kfStrayFaces[]-1}",
+            "  Recursive Delete { Surface{kfStrayFaces[kfS]}; }",
             "EndFor"
         ]
         switch mode {
@@ -656,8 +710,9 @@ enum OpenCASCADEBRepService {
             // as a syntax error, even though the same construct is accepted by
             // other releases. A later boolean feature will explicitly request the
             // appropriate OCC operation instead of silently fusing every body.
+            // Parts of an imported assembly stay separate solids, as in its STEP.
+            if !hasImportedBody { statements.append("Coherence;") }
             statements += [
-                "Coherence;",
                 "Mesh.MeshSizeMax = 2.0;",
                 "Mesh.MeshSizeMin = 0.5;",
                 "Save \"\(escape(stepURL.path))\";",
@@ -681,9 +736,12 @@ enum OpenCASCADEBRepService {
                     statements.append("Printf(\"%g \(body.id.uuidString)\", \(body.expression)) >> \"\(map)\";")
                 }
             }
+            // Imported parts have thousands of faces: a lighter display mesh
+            // keeps every edit at seconds.
+            statements += hasImportedBody
+                ? ["Mesh.MeshSizeFromCurvature = 12;", "Mesh.MinimumCirclePoints = 12;"]
+                : ["Mesh.MeshSizeFromCurvature = 24;", "Mesh.MinimumCirclePoints = 24;"]
             statements += [
-                "Mesh.MeshSizeFromCurvature = 24;",
-                "Mesh.MinimumCirclePoints = 24;",
                 "Mesh 2;",
                 "Save \"\(escape(mshURL.path))\";"
             ]

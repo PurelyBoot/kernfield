@@ -3,6 +3,7 @@ import XCTest
 
 final class OpenCASCADEBRepServiceTests: XCTestCase {
     func testBuildsSTEPAndSTLFromBox() throws {
+        try requireGmsh()
         let bundle = FileManager.default.temporaryDirectory
             .appendingPathComponent("KernfieldOCC-\(UUID().uuidString).kernfield", isDirectory: true)
         try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
@@ -20,6 +21,7 @@ final class OpenCASCADEBRepServiceTests: XCTestCase {
     }
 
     func testBuildsSTEPAndSTLFromLinearPattern() throws {
+        try requireGmsh()
         let bundle = FileManager.default.temporaryDirectory
             .appendingPathComponent("KernfieldOCCPattern-\(UUID().uuidString).kernfield", isDirectory: true)
         try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
@@ -41,6 +43,7 @@ final class OpenCASCADEBRepServiceTests: XCTestCase {
     }
 
     func testBuildsSTEPAndSTLFromRevolve() throws {
+        try requireGmsh()
         let bundle = FileManager.default.temporaryDirectory
             .appendingPathComponent("KernfieldOCCRevolve-\(UUID().uuidString).kernfield", isDirectory: true)
         try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
@@ -60,6 +63,7 @@ final class OpenCASCADEBRepServiceTests: XCTestCase {
     }
 
     func testPartialRectangleRevolveAroundSketchAxis() throws {
+        try requireGmsh()
         let bundle = FileManager.default.temporaryDirectory
             .appendingPathComponent("KernfieldPartialRevolve-\(UUID().uuidString).kernfield", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: bundle) }
@@ -80,6 +84,7 @@ final class OpenCASCADEBRepServiceTests: XCTestCase {
     }
 
     func testRevolveWithSplitStraightEdgeOnAxis() throws {
+        try requireGmsh()
         // The vertical axis is split at y=0 by the sketch. OCC rejects that
         // intermediate vertex during a 270° revolve unless it is simplified.
         let segments: [(Double, Double, Double, Double)] = [
@@ -107,6 +112,7 @@ final class OpenCASCADEBRepServiceTests: XCTestCase {
     }
 
     func testFilletAndChamferProduceBReps() throws {
+        try requireGmsh()
         for kind in [CADFeatureKind.fillet, .chamfer] {
             let bundle = FileManager.default.temporaryDirectory
                 .appendingPathComponent("KernfieldEdge-\(UUID().uuidString).kernfield", isDirectory: true)
@@ -127,6 +133,7 @@ final class OpenCASCADEBRepServiceTests: XCTestCase {
     }
 
     func testSweepLoftShellPocketAndCircularPatternProduceBReps() throws {
+        try requireGmsh()
         let bundle = FileManager.default.temporaryDirectory
             .appendingPathComponent("KernfieldAdditionalBReps-\(UUID().uuidString).kernfield", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: bundle) }

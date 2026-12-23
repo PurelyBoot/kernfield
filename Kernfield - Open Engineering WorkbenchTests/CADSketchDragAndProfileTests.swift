@@ -198,6 +198,7 @@ final class CADBRepPreviewTests: XCTestCase {
     }
 
     func testPreviewMapsBodiesAndEdgesToFeatures() throws {
+        try requireGmsh()
         let box = CADFeature.primitive(.box)
         let result = try preview([box])
         XCTAssertEqual(result.bodies.count, 1)
@@ -212,6 +213,7 @@ final class CADBRepPreviewTests: XCTestCase {
     }
 
     func testFilletOnSelectedEdgeIsRecomputed() throws {
+        try requireGmsh()
         let box = CADFeature.primitive(.box)
         let edge = topLongEdge(try preview([box]))
         var fillet = CADFeature.primitive(.fillet)
@@ -227,6 +229,7 @@ final class CADBRepPreviewTests: XCTestCase {
     }
 
     func testChamferOnSelectedEdgeIsRecomputed() throws {
+        try requireGmsh()
         let box = CADFeature.primitive(.box)
         let edge = topLongEdge(try preview([box]))
         var chamfer = CADFeature.primitive(.chamfer)
@@ -238,6 +241,7 @@ final class CADBRepPreviewTests: XCTestCase {
     }
 
     func testFilletFollowsModerateParameterChange() throws {
+        try requireGmsh()
         var box = CADFeature.primitive(.box)
         let edge = topLongEdge(try preview([box]))
         var fillet = CADFeature.primitive(.fillet)
@@ -249,7 +253,8 @@ final class CADBRepPreviewTests: XCTestCase {
         XCTAssertEqual(result.edges.count, 15)
     }
 
-    func testMissingEdgesGiveReadableError() {
+    func testMissingEdgesGiveReadableError() throws {
+        try requireGmsh()
         let box = CADFeature.primitive(.box)
         var fillet = CADFeature.primitive(.fillet)
         fillet.sourceFeatureID = box.id
@@ -267,6 +272,7 @@ final class CADBRepPreviewTests: XCTestCase {
     }
 
     func testExtrudeSelectedRingProfile() throws {
+        try requireGmsh()
         var extrude = CADFeature.primitive(.sketchExtrude)
         extrude.sketchPlane = .xy
         extrude.profileSeeds = [CADPoint2D(15, 15)]
@@ -278,6 +284,7 @@ final class CADBRepPreviewTests: XCTestCase {
     }
 
     func testExtrudeSeveralProfilesBecomesOneBody() throws {
+        try requireGmsh()
         var extrude = CADFeature.primitive(.sketchExtrude)
         extrude.sketchPlane = .xy
         extrude.profileSeeds = [CADPoint2D(15, 15), CADPoint2D(0, 0)]
@@ -288,6 +295,7 @@ final class CADBRepPreviewTests: XCTestCase {
     }
 
     func testCutExtrudeRemovesMaterialFromBody() throws {
+        try requireGmsh()
         let box = CADFeature.primitive(.box)
         var cut = CADFeature.primitive(.sketchExtrude)
         cut.sketchPlane = .xy
@@ -300,6 +308,7 @@ final class CADBRepPreviewTests: XCTestCase {
     }
 
     func testRegionExtrudeExportsSTEP() throws {
+        try requireGmsh()
         let bundle = FileManager.default.temporaryDirectory.appendingPathComponent("KernfieldRegion-\(UUID().uuidString).kernfield", isDirectory: true)
         try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: bundle) }
@@ -427,6 +436,7 @@ final class CADChamferModeTests: XCTestCase {
 
     /// Box edge between the top face (z = 20) and the front face (y = −25).
     func testAsymmetricChamferIsRecomputedAndFlips() throws {
+        try requireGmsh()
         let box = CADFeature.primitive(.box)
         var document = CADPartDocument.standard
         document.features = [box]
@@ -487,6 +497,7 @@ final class CADRevolveExportTests: XCTestCase {
     }
 
     func testRevolvedProfilesExportAsClosedSolids() throws {
+        try requireGmsh()
         let bundle = FileManager.default.temporaryDirectory.appendingPathComponent("KernfieldRevolveClosed-\(UUID().uuidString).kernfield", isDirectory: true)
         try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: bundle) }

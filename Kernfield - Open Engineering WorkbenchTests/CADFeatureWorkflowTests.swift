@@ -24,6 +24,7 @@ final class CADFeatureWorkflowTests: XCTestCase {
     }
 
     func testPreviewFacesAreIdentifiedAndPlanar() throws {
+        try requireGmsh()
         let faces = try preview([CADFeature.primitive(.box)]).faces
         XCTAssertEqual(faces.count, 6)
         XCTAssertTrue(faces.allSatisfy(\.isPlanar))
@@ -34,6 +35,7 @@ final class CADFeatureWorkflowTests: XCTestCase {
     }
 
     func testPressPullJoinsAndCuts() throws {
+        try requireGmsh()
         let box = CADFeature.primitive(.box)
         let top = try topFace(of: box)
         var pull = CADFeature.primitive(.sketchExtrude)
@@ -48,6 +50,7 @@ final class CADFeatureWorkflowTests: XCTestCase {
     }
 
     func testShellRemovesSelectedFace() throws {
+        try requireGmsh()
         let box = CADFeature.primitive(.box)
         var shell = CADFeature.primitive(.shell)
         shell.sourceFeatureID = box.id
@@ -58,6 +61,7 @@ final class CADFeatureWorkflowTests: XCTestCase {
     }
 
     func testSketchOnFaceExtrudesFromThatFace() throws {
+        try requireGmsh()
         let box = CADFeature.primitive(.box)
         var circle = CADFeature(name: "c", kind: .sketchCircle, parameters: ["x": 0, "y": 0, "diameter": 20], sketchPlane: .xy)
         circle.sketchOffset = 20
@@ -78,6 +82,7 @@ final class CADFeatureWorkflowTests: XCTestCase {
     }
 
     func testExtrudeStartOffsetAndSymmetric() throws {
+        try requireGmsh()
         let circle = CADFeature(name: "c", kind: .sketchCircle, parameters: ["x": 0, "y": 0, "diameter": 10], sketchPlane: .xy)
         var extrude = CADFeature.primitive(.sketchExtrude)
         extrude.sketchPlane = .xy
@@ -93,6 +98,7 @@ final class CADFeatureWorkflowTests: XCTestCase {
     }
 
     func testMirrorPlaneAndPatternDirections() throws {
+        try requireGmsh()
         let box = CADFeature.primitive(.box)
         var mirror = CADFeature.primitive(.mirror)
         mirror.sourceFeatureID = box.id
@@ -144,6 +150,7 @@ final class CADFeatureWorkflowTests: XCTestCase {
     /// A chamfer created before the chamfer types existed changes once its
     /// type is switched to distance and angle and the angle is set.
     func testDistanceAngleChamferChangesTheBody() throws {
+        try requireGmsh()
         let box = CADFeature.primitive(.box)
         let edges = try preview([box]).edges
         let edge = try XCTUnwrap(edges.first { (e: CADBRepPreview.Edge) -> Bool in

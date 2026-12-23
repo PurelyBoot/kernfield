@@ -81,10 +81,7 @@ extension WorkbenchModel {
         let scale = await Task.detached { () -> Double in
             if let known = (try? STEPFaceCatalog.load(forSTL: stl))?.unitScale { return known }
             // Older work meshes did not store the scale: compare the sizes.
-            guard let box, let own = try? GmshSTEPConverter.boundingBox(masterURL: URL(fileURLWithPath: step)) else { return 1 }
-            let length = simd_length(own.max - own.min)
-            let target = simd_length(SIMD3(box.length, box.width, box.height))
-            return length > 0 && target > 0 && abs(target / length - 1) > 0.02 ? target / length : 1
+            return box.map { Self.stepUnitScale(step: URL(fileURLWithPath: step), meshBox: $0) } ?? 1
         }.value
         return FEMTetGeometrySource(stepPath: step, unitScale: scale)
     }

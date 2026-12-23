@@ -81,6 +81,8 @@ struct PendingSTEPImport: Equatable, Sendable {
     /// Assembly tree read by OpenCASCADE; `previewSTLURL` then holds one
     /// coarse mesh per part in tree order. Nil without OpenCASCADE.
     var assembly: STEPAssemblyStructure? = nil
+    /// Written by the CAD studio: its scale is known, and it was edited already.
+    var isFromCAD = false
     /// Parts the user leaves out or mirrors before the work mesh is built.
     var selection = STEPAssemblySelection()
 
