@@ -31,4 +31,5 @@ their place; brand lives in precise details (the mark, one accent colour).
 ## Anti-references
 - Toolbars of a dozen unlabeled icons.
 - Dashboards of identical cards repeating what the sidebar already says.
-- Monospace and progress rings used as a "technical" costume.
+- Monospace used as a "technical" costume. Rings only for the live load in the
+  sidebar footer.

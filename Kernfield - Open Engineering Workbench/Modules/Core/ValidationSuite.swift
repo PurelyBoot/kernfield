@@ -20,6 +20,8 @@ struct ValidationCase: Identifiable {
     let tolerance: Double
     let unit: String
     let needsCompute: Bool
+    /// Names of the calculations of a case that compares several, in order.
+    var runLabels: [String] = [""]
     /// Computes the module's value for this case.
     let run: @MainActor (WorkbenchModel) async throws -> Double
 
@@ -32,13 +34,45 @@ struct ValidationCase: Identifiable {
     }
 }
 
-struct ValidationOutcome: Identifiable, Equatable {
-    enum State: Equatable { case notRun, running, passed, failed, error(String) }
+/// A value found on the way to the result, e.g. the cell count or Cl at 0°.
+struct ValidationFigure: Codable, Equatable, Sendable, Identifiable {
+    let label: String
+    let value: String
+    var id: String { label }
+}
+
+struct ValidationOutcome: Identifiable, Equatable, Codable {
+    enum State: Equatable, Codable { case notRun, running, passed, failed, error(String) }
     let id: String
     var state: State = .notRun
     var value: Double?
     var deviation: Double?
     var finishedAt: Date?
+    var seconds: Double?
+    var appVersion: String?
+    var figures: [ValidationFigure]?
+    /// Kept case folder (only when the user asked to keep them).
+    var casePaths: [String]?
+}
+
+/// The last result of every case, kept between launches.
+enum ValidationOutcomeStore {
+    static var defaultURL: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Kernfield/reference-cases.json")
+    }
+
+    static func load(from url: URL = defaultURL) -> [String: ValidationOutcome] {
+        guard let data = try? Data(contentsOf: url),
+              let list = try? JSONDecoder().decode([ValidationOutcome].self, from: data) else { return [:] }
+        return Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+    }
+
+    static func save(_ outcomes: [String: ValidationOutcome], to url: URL = defaultURL) {
+        let finished = outcomes.values.filter { ![.notRun, .running].contains($0.state) }.sorted { $0.id < $1.id }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? JSONEncoder().encode(finished).write(to: url, options: .atomic)
+    }
 }
 
 enum ValidationCatalog {

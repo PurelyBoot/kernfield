@@ -119,13 +119,8 @@ else
   rm -f "$PREV_FEED"
 fi
 
-# 3) DMG mit App + /Applications-Verknüpfung ----------------------------------------
-STAGE="$(mktemp -d)"
-trap 'rm -rf "$STAGE"' EXIT
-ditto "$APP" "$STAGE/$APP_NAME"
-ln -s /Applications "$STAGE/Applications"
-rm -f "$DMG"
-hdiutil create -quiet -volname "Kernfield $VERSION" -srcfolder "$STAGE" -fs HFS+ -format UDZO "$DMG"
+# 3) DMG mit App, /Applications-Verknüpfung und gestaltetem Fenster ----------------------------------------
+"$SCRIPT_DIR/build_dmg.sh" "$APP" "$VERSION" "$DMG" || die "DMG konnte nicht gebaut werden"
 echo "==> DMG:     $DMG ($(du -h "$DMG" | cut -f1))"
 
 # 4) Signierten Feed erzeugen -----------------------------------------------------------

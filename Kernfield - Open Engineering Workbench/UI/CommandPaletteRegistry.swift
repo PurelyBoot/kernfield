@@ -333,12 +333,17 @@ enum CommandPaletteRegistry {
 
     private static func validationCommands(_ model: WorkbenchModel) -> [PaletteCommand] {
         let canRun = !model.isValidationRunning && !model.isComputeBusy
-        return ValidationCatalog.all.map { item in
+        return [PaletteCommand(id: "referenceCases.window", title: L("Reference cases"), subtitle: L("Validation"), systemImage: "checkmark.seal",
+                               perform: { [weak model] in model?.showValidation() })]
+            + ValidationCatalog.all.map { item in
             PaletteCommand(
                 id: "validation.\(item.id)", title: L("Run reference case: \(item.title)"),
                 subtitle: item.needsCompute ? L("Validation · needs the compute environment") : L("Validation"),
                 systemImage: "checkmark.seal", isEnabled: canRun,
-                perform: { [weak model] in model?.runValidation([item.id]) }
+                perform: { [weak model] in
+                    model?.runValidation([item.id])
+                    model?.showValidation(item.id)
+                }
             )
         }
     }

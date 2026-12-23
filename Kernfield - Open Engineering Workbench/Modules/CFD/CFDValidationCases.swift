@@ -70,7 +70,8 @@ enum CFDValidationCases {
                 id: "cfd.mrf", moduleID: "cfd.openfoam",
                 title: L("Smooth disc Ø 100 mm at 6000 rpm: torque with rotating air zone against moving wall"),
                 reference: L("Both descriptions are exact for a body of revolution, so the ratio is 1"),
-                expected: 1, tolerance: 0.05, unit: "—", needsCompute: true
+                expected: 1, tolerance: 0.05, unit: "—", needsCompute: true,
+                runLabels: [L("Moving wall"), L("Rotating air zone")]
             ) { model in
                 let moving = try await discTorque(model: model, rotatingZone: false)
                 return try await discTorque(model: model, rotatingZone: true) / moving
@@ -79,7 +80,8 @@ enum CFDValidationCases {
                 id: "cfd.wing.liftslope", moduleID: "cfd.openfoam",
                 title: L("Wing NACA 2412, aspect ratio 3, 0° to 4°: lift slope"),
                 reference: L("Helmbold: dCl/dα = 2πΛ/(2 + √(Λ² + 4))"),
-                expected: 2 * .pi * 3 / (2 + 13.0.squareRoot()), tolerance: 0.15, unit: "1/rad", needsCompute: true
+                expected: 2 * .pi * 3 / (2 + 13.0.squareRoot()), tolerance: 0.15, unit: "1/rad", needsCompute: true,
+                runLabels: [L("Angle of attack \("0°")"), L("Angle of attack \("4°")")]
             ) { model in
                 let level = try await wingLift(model: model, pitch: 0)
                 return try await (wingLift(model: model, pitch: 4) - level) / (4 * .pi / 180)
@@ -139,9 +141,12 @@ enum CFDValidationCases {
                 settings.openings[index].region = FEMReferenceProblem.face(in: mesh, axis: 0, value: end)
             }
         }
+        let run = model.validationRun
+        try run?.begin(.environment, newCalculation: true)
         if !model.computeBackend.status.isReady {
             try await model.computeBackend.start()
         }
+        try run?.begin(.setup)
         let box = try STLAnalyzer().analyzeSTL(at: stl.path)
         let domain = customDomain ?? (settings.caseKind == .internalFlow
             ? CFDInternalFlowBuilder.backgroundBox(box, cellSize: settings.cellSizeMillimetres)
@@ -152,11 +157,18 @@ enum CFDValidationCases {
         )
         defer { if !ValidationCatalog.keepsCaseFolders { try? FileManager.default.removeItem(at: caseURL) } }
         try pose?.apply(caseURL: caseURL)
-        try await adapter.mesh(casePath: caseURL.path) { _, _ in }
+        run?.opened(casePath: caseURL.path, solver: settings.solver.rawValue, maxIterations: settings.endTimeOrIterations)
+        try run?.begin(.mesh)
+        try await adapter.mesh(casePath: caseURL.path) { message, fraction in
+            Task { @MainActor in run?.report(message, fraction: fraction, stage: .mesh) }
+        }
+        try run?.begin(.solve)
         try await adapter.runSolver(
             casePath: caseURL.path, solver: settings.solver.rawValue,
             endTime: settings.endTimeOrIterations, timeStepSeconds: nil
-        ) { _, _ in }
+        ) { message, fraction in run?.report(message, fraction: fraction, stage: .solve) }
+        try run?.begin(.evaluate)
+        await run?.collectSolverHistory()
         return try evaluate(adapter, caseURL.path, box)
     }
 
@@ -190,6 +202,7 @@ enum CFDValidationCases {
                              CFDOpeningPatch(name: "Outlet", role: .outlet, value: 0)]
         return try await runCase(model: model, name: name, triangles: triangles, settings: settings) { _, casePath, _ in
             guard let result = CFDInternalFlowResult.read(casePath: casePath) else { throw EvaluationError.noDuctResult }
+            model.validationRun?.note(L("Pressure loss"), String(format: "%.4g Pa", result.staticPressureLoss))
             return result
         }
     }
@@ -238,6 +251,7 @@ enum CFDValidationCases {
         settings.rotatingParts = [rotor]
         return try await runCase(model: model, name: rotatingZone ? "disc_mrf" : "disc_wall", triangles: disc + stub, settings: settings) { _, casePath, _ in
             guard let torque = CFDShaftTorqueResult.readAll(casePath: casePath, transient: false).first?.torque, torque != 0 else { throw EvaluationError.noTorque }
+            model.validationRun?.note(L("Torque"), String(format: "%.4g N·m", torque))
             return torque
         }
     }
@@ -252,7 +266,9 @@ enum CFDValidationCases {
         settings.characteristicLengthMetres = 0.2
         let pose = CFDBodyPose(pitchDegrees: pitch, flowDirection: settings.flowDirection, upDirection: settings.effectiveUpDirection)
         return try await runCase(model: model, name: "wing_\(Int(pitch))", triangles: TutorialSample.wing.triangles(), settings: settings, pose: pose) { adapter, casePath, box in
-            try adapter.loadForceCoefficients(casePath: casePath, settings: settings, boundingBox: box).cl
+            let lift = try adapter.loadForceCoefficients(casePath: casePath, settings: settings, boundingBox: box).cl
+            model.validationRun?.note(L("Lift coefficient Cl"), String(format: "%.4f", lift))
+            return lift
         }
     }
 

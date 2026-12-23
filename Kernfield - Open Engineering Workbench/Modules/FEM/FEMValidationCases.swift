@@ -409,21 +409,33 @@ struct FEMReferenceProblem: Sendable {
         defer { try? FileManager.default.removeItem(at: folder) }
         let (stl, settings) = try prepare(in: folder)
 
+        let run = model.validationRun
+        try run?.begin(.environment, newCalculation: true)
         if !model.computeBackend.status.isReady {
             try await model.computeBackend.start()
         }
+        try run?.begin(.setup)
         let adapter = CalculiXSolverAdapter(compute: model.computeBackend, computeSettings: model.computeSettings)
         let caseURL = try adapter.prepareCase(
             caseName: "Validation_\(id.replacingOccurrences(of: ".", with: "_"))", stlPath: stl.path,
             settings: settings, material: solvedMaterial, boundingBox: try STLAnalyzer().analyzeSTL(at: stl.path)
         )
         defer { if !ValidationCatalog.keepsCaseFolders { try? FileManager.default.removeItem(at: caseURL) } }
-        try await adapter.mesh(casePath: caseURL.path, material: solvedMaterial, settings: settings, sourceSTLPath: stl.path) { _, _ in }
-        try await adapter.runSolver(casePath: caseURL.path) { _, _ in }
+        run?.opened(casePath: caseURL.path, solver: CalculiXSolverPipeline.solverBinary)
+        try run?.begin(.mesh)
+        try await adapter.mesh(casePath: caseURL.path, material: solvedMaterial, settings: settings, sourceSTLPath: stl.path) { message, fraction in
+            run?.report(message, fraction: fraction, stage: .mesh)
+        }
+        try run?.begin(.solve)
+        try await adapter.runSolver(casePath: caseURL.path) { message, fraction in run?.report(message, fraction: fraction, stage: .solve) }
+        try run?.begin(.evaluate)
+        run?.note(L("Element size"), String(format: "%.3g mm", elementSizeMillimetres))
         if case .frequency = measure {
             return try evaluate(try FEMModalResults.read(casePath: caseURL.path, rigidBodyCutoffHz: CalculiXInpWriter.rigidBodyCutoffHz))
         }
         if case .bucklingFactor = measure { return try evaluate(try FEMModalResults.readBuckling(casePath: caseURL.path)) }
-        return try evaluate(try adapter.loadNodalResults(casePath: caseURL.path))
+        let results = try adapter.loadNodalResults(casePath: caseURL.path)
+        run?.note(L("Nodes"), results.nodes.count.formatted())
+        return try evaluate(results)
     }
 }

@@ -25,6 +25,9 @@ struct TutorialStep: Identifiable {
     /// The step counts as done (and the panel moves on) once this is true.
     /// nil: the user moves on with Next.
     var isDone: (@MainActor (WorkbenchModel) -> Bool)?
+    /// What the step produced, in numbers. The panel then waits for Next, so
+    /// the result can be read.
+    var result: (@MainActor (WorkbenchModel) -> String?)?
 }
 
 struct KernfieldTutorial: Identifiable {
@@ -57,6 +60,19 @@ enum TutorialCatalog {
 
     private static func isModule(_ id: String) -> @MainActor (WorkbenchModel) -> Bool {
         { model in model.selection == .module(id) }
+    }
+
+    @MainActor private static func wingResult(_ model: WorkbenchModel) -> String? {
+        model.forceCoefficients.map {
+            L("Your result: Cl \(String(format: "%.3f", $0.cl)), Cd \(String(format: "%.3f", $0.cd)). Expected for this wing: Cl about 0.15 to 0.2.")
+        }
+    }
+
+    @MainActor private static func beamResult(_ model: WorkbenchModel) -> String? {
+        guard let summary = model.femResultsSummary, let deflection = summary.maxDisplacementMagnitude else { return nil }
+        let expected = 0.48, own = deflection * 1000
+        let deviation = ValidationText.percent(abs(own - expected) / expected)
+        return L("Your result: \(String(format: "%.3f", own)) mm at the tip. The formula gives \(String(format: "%.2f", expected)) mm, a difference of \(deviation).")
     }
 
     @MainActor static let firstSteps = KernfieldTutorial(
@@ -136,6 +152,11 @@ enum TutorialCatalog {
                 isDone: { model in
                     !model.openFOAMCasePath.isEmpty && FileManager.default.fileExists(
                         atPath: URL(fileURLWithPath: model.openFOAMCasePath).appendingPathComponent("log.checkMesh").path)
+                },
+                result: { model in
+                    let log = URL(fileURLWithPath: model.openFOAMCasePath).appendingPathComponent("log.checkMesh")
+                    return OpenFOAMTutorialProgress.cellCount(in: OpenFOAMMeshPipeline.readLogTail(at: log, maxBytes: 65_536))
+                        .map { L("Your mesh has \($0.formatted()) cells.") }
                 }
             ),
             TutorialStep(
@@ -148,13 +169,15 @@ enum TutorialCatalog {
                 id: "solve", title: L("Solve"),
                 body: L("On the Run page start the solver. The recommended iteration counts sit next to the field; 600 is a good first choice. Watch Cd and Cl settle in the history chart."),
                 action: .cfdStep(.run), actionTitle: L("Open Run page"),
-                isDone: { $0.forceCoefficients != nil }
+                isDone: { $0.forceCoefficients != nil },
+                result: wingResult
             ),
             TutorialStep(
                 id: "results", title: L("Read the results"),
                 body: L("A NACA 2412 at 0° gives Cl ≈ 0.15–0.2 for this short wing (aspect ratio 3). Open the viewer for surface pressure, streamlines and the midplane; under Run, the Cp section shows suction on the upper surface."),
                 action: .cfdStep(.export), actionTitle: L("Open results"),
-                isDone: { $0.cfdSurfaceMesh != nil }
+                isDone: { $0.cfdSurfaceMesh != nil },
+                result: wingResult
             ),
             TutorialStep(
                 id: "study", title: L("Go further: an angle-of-attack study"),
@@ -199,13 +222,15 @@ enum TutorialCatalog {
                 id: "solve", title: L("Solve with CalculiX"),
                 body: L("Start the solve. CalculiX runs in the compute environment and takes a few seconds for this beam."),
                 action: .femStep(.solve), actionTitle: L("Open FEM solve"),
-                isDone: { $0.femResultsSummary != nil }
+                isDone: { $0.femResultsSummary != nil },
+                result: beamResult
             ),
             TutorialStep(
                 id: "compare", title: L("Compare with the textbook"),
                 body: L("Euler–Bernoulli gives w = F·L³ / (3·E·I) = 500 · 200³ / (3 · 210 000 · 13 333) ≈ 0.48 mm at the tip and σ = M / W ≈ 75 MPa at the clamp. The FEM result should be within a few percent; the voxel mesh is slightly stiffer when coarse."),
                 action: .femStep(.results), actionTitle: L("Open FEM results"),
-                isDone: { $0.femStep == .results }
+                isDone: { $0.femStep == .results && $0.femResultsSummary != nil },
+                result: beamResult
             ),
         ]
     )

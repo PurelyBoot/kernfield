@@ -348,6 +348,19 @@ final class WorkbenchModel {
     /// Results of the reference cases (Settings → Validation), by case id.
     var validationOutcomes: [String: ValidationOutcome] = [:]
     var isValidationRunning = false
+    /// Progress of the running or last run of each reference case, by case id.
+    var validationRuns: [String: ValidationRun] = [:]
+    /// The case being computed right now; its code reports the stages here.
+    var validationRun: ValidationRun?
+    /// Cases still waiting in the current round, the running one first.
+    var validationQueue: [String] = []
+    @ObservationIgnored var validationTask: Task<Void, Never>?
+    /// Case shown in the reference case window.
+    var selectedValidationCaseID: String?
+    /// Raised to open the reference case window (the view owns openWindow).
+    var validationWindowRequests = 0
+    /// Upstream OpenFOAM tutorial (CFD → Case type).
+    let openFOAMTutorial = OpenFOAMTutorialSession()
     /// Bumped when user modules are reloaded, so the sidebar re-reads the registry.
     var userModulesRevision = 0
     /// Module folders found at the last reload, including ones with errors.
@@ -1115,6 +1128,9 @@ final class WorkbenchModel {
         rakeNudgeTask?.cancel()
         rakePrefetchTask?.cancel()
         rakeIntegrateTask?.cancel()
+
+        await cancelValidation(limitSeconds: 8)
+        await stopOpenFOAMTutorial()
 
         let cfdWasRunning = isSimulationRunning
         let femWasRunning = isFEMSimulationRunning
@@ -2334,32 +2350,6 @@ final class WorkbenchModel {
                     self.solverRunTask = nil
                 }
             }
-        }
-    }
-
-    /// Runs reference cases one after another (see ValidationSuite).
-    func runValidation(_ ids: [String]) {
-        guard !isValidationRunning, !isComputeBusy else { return }
-        let cases = ValidationCatalog.all.filter { ids.contains($0.id) }
-        guard !cases.isEmpty else { return }
-        isValidationRunning = true
-        Task {
-            defer { isValidationRunning = false }
-            for item in cases {
-                validationOutcomes[item.id] = ValidationOutcome(id: item.id, state: .running)
-                statusMessage = L("Reference case: \(item.title)…")
-                do {
-                    let value = try await item.run(self)
-                    validationOutcomes[item.id] = ValidationOutcome(
-                        id: item.id, state: item.passes(value) ? .passed : .failed,
-                        value: value, deviation: item.deviation(of: value), finishedAt: Date()
-                    )
-                } catch {
-                    validationOutcomes[item.id] = ValidationOutcome(id: item.id, state: .error(error.localizedDescription), finishedAt: Date())
-                }
-            }
-            let passed = cases.filter { validationOutcomes[$0.id]?.state == .passed }.count
-            statusMessage = L("Reference cases: \(passed) of \(cases.count) within tolerance.")
         }
     }
 

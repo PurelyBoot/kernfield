@@ -91,8 +91,10 @@ enum OpenFOAMTutorialCases {
             guard let remote = mapping.remotePath(forMacPath: folder.path) else {
                 throw ComputeBackendError.notReady(L("Tutorial destination is outside the shared mount."))
             }
+            // Without the owner: the examples belong to root, and a shared folder
+            // would pass that on, so the Mac could not write into the copy.
             // Quote the relative path separately so only FOAM_TUTORIALS expands.
-            let safeCommand = "\(bootstrap(settings)); cp -a -- \"$FOAM_TUTORIALS\"/\(ShellQuoting.quote(relativePath))/. \(ShellQuoting.quote(remote))/"
+            let safeCommand = "\(bootstrap(settings)); cp -R --preserve=mode,timestamps -- \"$FOAM_TUTORIALS\"/\(ShellQuoting.quote(relativePath))/. \(ShellQuoting.quote(remote))/"
             let result = try await compute.exec(safeCommand, workingDirectory: nil)
             guard result.succeeded else { throw ComputeBackendError.executionFailed(result.standardOutput) }
             try relativePath.write(to: folder.appendingPathComponent(markerName), atomically: true, encoding: .utf8)
@@ -103,19 +105,64 @@ enum OpenFOAMTutorialCases {
         }
     }
 
-    static func run(
-        at folder: URL, compute: any ComputeBackend, settings: ComputeSettings
-    ) async throws {
+    static let pidFileName = ".kernfield.Allrun.pid"
+
+    private static func remotePath(_ folder: URL, compute: any ComputeBackend, settings: ComputeSettings) throws -> String {
         guard let mapping = compute.pathMapping ?? settings.pathMapping,
               let remote = mapping.remotePath(forMacPath: folder.path),
               FileManager.default.fileExists(atPath: folder.appendingPathComponent("Allrun").path) else {
             throw ComputeBackendError.notReady(L("The copied tutorial or its Allrun script is unavailable."))
         }
-        let command = "\(bootstrap(settings)); cd \(ShellQuoting.quote(remote)); bash ./Allrun > log.kernfield.Allrun 2>&1"
-        let result = try await compute.exec(command, workingDirectory: nil)
-        guard result.succeeded else {
-            let log = OpenFOAMMeshPipeline.readLogTail(at: folder.appendingPathComponent("log.kernfield.Allrun"), maxBytes: 16_384)
-            throw ComputeBackendError.executionFailed(log.isEmpty ? result.standardOutput : log)
-        }
+        return remote
+    }
+
+    /// Removes meshes, results and logs of an earlier run. Allrun skips every
+    /// program whose log still exists, so a second run would do nothing.
+    static func cleanCommand(remote: String) -> String {
+        "cd \(ShellQuoting.quote(remote)) || exit 1; if [ -f ./Allclean ]; then bash ./Allclean; else . \"$WM_PROJECT_DIR/bin/tools/CleanFunctions\"; cleanCase; fi; rm -f log.* \(OpenFOAMTutorialProgress.recordName)"
+    }
+
+    /// Own session (setsid), so that a stop reaches the script and every
+    /// solver process below it and nothing else.
+    static func runCommand(remote: String) -> String {
+        "cd \(ShellQuoting.quote(remote)) || exit 1; setsid bash ./Allrun > \(OpenFOAMTutorialProgress.allrunLogName) 2>&1 & echo $! > \(ShellQuoting.quote(remote + "/" + pidFileName)); wait $!; status=$?; rm -f \(ShellQuoting.quote(remote + "/" + pidFileName)); exit $status"
+    }
+
+    static func stopCommand(remote: String) -> String {
+        "pid=$(cat \(ShellQuoting.quote(remote + "/" + pidFileName)) 2>/dev/null); case \"$pid\" in ''|*[!0-9]*) exit 0;; esac; pkill -TERM -s \"$pid\"; sleep 2; pkill -KILL -s \"$pid\"; exit 0"
+    }
+
+    /// Smallest and largest values of the usual fields at the last written time.
+    static func fieldCommand(remote: String) -> String {
+        """
+        cd \(ShellQuoting.quote(remote)) || exit 1; prefix=; parallel=; \
+        last=$(foamListTimes -latestTime 2>/dev/null | tail -n 1); \
+        if [ -z "$last" ] && [ -d processor0 ]; then n=$(ls -d processor[0-9]* | wc -l); prefix="mpirun -np $n"; parallel=-parallel; \
+        last=$(foamListTimes -processor -latestTime 2>/dev/null | tail -n 1); folder=processor0/$last; else folder=$last; fi; \
+        [ -n "$last" ] || exit 0; funcs=; \
+        [ -f "$folder/U" ] && funcs="$funcs cellMaxMag(U)"; \
+        for f in p p_rgh T; do [ -f "$folder/$f" ] && funcs="$funcs cellMin($f) cellMax($f)"; done; \
+        [ -n "$funcs" ] || exit 0; \
+        $prefix foamPostProcess $parallel -latestTime -funcs "($funcs)" > \(OpenFOAMTutorialProgress.fieldLogName) 2>&1
+        """
+    }
+
+    /// Runs Allrun from a clean state; returns its exit code.
+    static func run(at folder: URL, compute: any ComputeBackend, settings: ComputeSettings) async throws -> Int32 {
+        let remote = try remotePath(folder, compute: compute, settings: settings)
+        let cleaned = try await compute.exec("\(bootstrap(settings)); \(cleanCommand(remote: remote))", workingDirectory: nil)
+        guard cleaned.succeeded else { throw ComputeBackendError.executionFailed(cleaned.standardOutput) }
+        OpenFOAMTutorialProgress.Record(startedAt: Date(), outcome: .running).save(caseURL: folder)
+        return try await compute.exec("\(bootstrap(settings)); \(runCommand(remote: remote))", workingDirectory: nil).exitCode
+    }
+
+    static func stop(at folder: URL, compute: any ComputeBackend, settings: ComputeSettings) async throws {
+        _ = try await compute.exec(stopCommand(remote: remotePath(folder, compute: compute, settings: settings)), workingDirectory: nil)
+    }
+
+    /// Best effort: a case without these fields simply has fewer figures.
+    static func evaluateFields(at folder: URL, compute: any ComputeBackend, settings: ComputeSettings) async {
+        guard let remote = try? remotePath(folder, compute: compute, settings: settings) else { return }
+        _ = try? await compute.exec("\(bootstrap(settings)); \(fieldCommand(remote: remote))", workingDirectory: nil, timeoutSeconds: 120)
     }
 }

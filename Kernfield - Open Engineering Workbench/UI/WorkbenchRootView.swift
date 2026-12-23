@@ -9,6 +9,7 @@ import SwiftUI
 struct WorkbenchRootView: View {
     @Bindable var model: WorkbenchModel
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.openWindow) private var openWindow
     @Environment(\.undoManager) private var undoManager
 
     @State private var newProjectName = L("Untitled Project")
@@ -118,7 +119,11 @@ struct WorkbenchRootView: View {
                 )
             }
         }
-        .onAppear { model.undoHistory.attach(undoManager) }
+        .onAppear {
+            model.undoHistory.attach(undoManager)
+            model.loadValidationOutcomes()
+        }
+        .onChange(of: model.validationWindowRequests) { _, _ in openWindow(id: ValidationWindow.windowID) }
         .onChange(of: undoManager) { _, manager in model.undoHistory.attach(manager) }
         .background {
             // Invisible focus sink so toolbar buttons are not the default key view.

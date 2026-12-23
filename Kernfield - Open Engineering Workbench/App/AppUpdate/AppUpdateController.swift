@@ -74,7 +74,7 @@ final class AppUpdateController {
                 NSWorkspace.shared.open(file)
                 presentAlert(
                     title: L("Update Downloaded"),
-                    message: L("Quit Kernfield, replace the app in Applications with the verified build, then reopen it. Your projects and settings stay in place.")
+                    message: L("A window with Kernfield and the Applications folder opens. Quit Kernfield, drag the new Kernfield onto Applications and choose Replace. Your projects and settings stay in place.")
                 )
             } catch {
                 presentAlert(title: L("Check for Updates"), message: error.localizedDescription)

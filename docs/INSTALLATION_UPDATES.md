@@ -2,7 +2,7 @@
 
 ## Ist-Zustand
 
-Die macOS-App entsteht aus `Kernfield - Open Engineering Workbench.xcodeproj`. Debug und Release stehen auf `MARKETING_VERSION = 1.11`, `CURRENT_PROJECT_VERSION = 1` und `CODE_SIGN_STYLE = Automatic`. Die Bundle-ID ist `H-Engineering.Kernfield---Open-Engineering-Workbench`; das Mindestziel ist macOS 26.5. Der Menüname lautet „Kernfield“ (`CFBundleDisplayName` / `InfoPlist.xcstrings`); der Produktname der `.app`-Datei bleibt länger, damit Testpfade und Modulname stabil bleiben.
+Die macOS-App entsteht aus `Kernfield - Open Engineering Workbench.xcodeproj`. Debug und Release stehen auf `MARKETING_VERSION = 1.11.1`, `CURRENT_PROJECT_VERSION = 1` und `CODE_SIGN_STYLE = Automatic`. Die Bundle-ID ist `H-Engineering.Kernfield---Open-Engineering-Workbench`; das Mindestziel ist macOS 26.5. Der Menüname lautet „Kernfield“ (`CFBundleDisplayName` / `InfoPlist.xcstrings`); der Produktname der `.app`-Datei bleibt länger, damit Testpfade und Modulname stabil bleiben.
 
 **App-Updates (Binary):** Menü *Kernfield → Nach Updates suchen…* lädt einen **Ed25519-signierten** HTTPS-Feed (`KernfieldAppUpdateFeedURL` in `Config/Kernfield-Info.plist`, Standard: GitHub Release-Asset `app-update.json`). Der Feed enthält Version, Build, HTTPS-Download, SHA-256 und Developer-ID-`teamID`. Nach Nutzerbestätigung wird das Paket heruntergeladen und die Prüfsumme geprüft; bei ZIP zusätzlich `codesign` auf die eingebettete `.app` (Developer ID Application + Team-ID). Bei DMG entfällt die verschachtelte Codesign-Prüfung in der App; Gatekeeper greift beim Öffnen. Die Installation bleibt **manuell** (Finder öffnet die geprüfte Datei). App-Updates sind **strikt getrennt** von `.kfmod`-Modul-Updates (`ScriptModuleGallery`).
 
@@ -79,9 +79,9 @@ python3 Scripts/Release/test_verify_app.py
 
 ## Installation und Update
 
-**Erste Installation:** verifizierten DMG öffnen und die App nach `/Applications` ziehen. Keine privilegierten Installer-Skripte.
+**Erste Installation:** verifizierten DMG öffnen und die App im Fenster auf den Ordner „Applications“ (Programme) ziehen. Fenster und Hintergrund erzeugt `Scripts/Release/build_dmg.sh` (`make_dmg_background.swift` zeichnet, `dmg_window.py` schreibt die `.DS_Store` ohne AppleScript). Keine privilegierten Installer-Skripte.
 
-**In-App-Update:** *Nach Updates suchen…* → bei neuerem Stand Download → Finder öffnet die geprüfte Datei. App beenden, Bundle am Installationsort ersetzen, neu starten. Scheitert Feed-Signatur, SHA-256, Versionsvergleich oder (bei ZIP) Developer-ID-Prüfung, wird nichts ersetzt. Automatisches Ersetzen der installierten App ist **nicht** implementiert.
+**In-App-Update:** *Nach Updates suchen…* → bei neuerem Stand Download → Finder öffnet die geprüfte Datei. App beenden, das neue Kernfield auf „Applications“ ziehen, „Ersetzen“ wählen, neu starten. Scheitert Feed-Signatur, SHA-256, Versionsvergleich oder (bei ZIP) Developer-ID-Prüfung, wird nichts ersetzt. Automatisches Ersetzen der installierten App ist **nicht** implementiert.
 
 **Modul-Updates (`.kfmod`):** unverändert über die Skript-Modul-Galerie; nicht über den App-Update-Feed.
 

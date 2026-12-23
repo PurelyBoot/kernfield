@@ -9,8 +9,10 @@ project flow strip.
   style, system material). Sections in workflow order: Project · Model ·
   Simulate · Optimize · Applications · My Modules. One line per row: symbol +
   title (+ maturity badge for beta/alpha). Module subtitles live in help tags.
-- Sidebar footer: one compute row (status dot, environment name, Start/Stop);
-  details (load, environment, settings) open in a popover.
+- Sidebar footer: coloured load rings (CPU blue, memory of the VM orange,
+  memory of the Mac purple; the percentage inside, the name below) above one
+  compute row (status dot, environment name, Start/Stop). Details open in a
+  popover. The rings are wanted at a glance while a solver runs.
 - Toolbar: Run (⌘R), Report (⌥⌘E), Search & Commands (⌘K). Everything else is
   in the menu bar.
 - Status bar: one line, the latest message and a progress bar while busy. No

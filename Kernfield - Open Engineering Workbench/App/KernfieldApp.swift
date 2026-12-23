@@ -118,6 +118,7 @@ struct KernfieldApp: App {
                         Button(tutorial.title) { model.startTutorial(tutorial.id) }
                     }
                 }
+                Button("Reference Cases", systemImage: "checkmark.seal") { model.showValidation() }
                 Divider()
                 Link("Kernfield on GitHub", destination: URL(string: "https://github.com/PurelyBoot/kernfield")!)
             }
@@ -207,6 +208,15 @@ struct KernfieldApp: App {
                 .disabled(!model.cadStudioActive)
             }
         }
+
+        Window("Reference cases", id: ValidationWindow.windowID) {
+            ValidationWindow(model: model)
+                .environment(\.locale, Locale(identifier: language.localeIdentifier))
+                .id(language)
+        }
+        .defaultSize(width: 1040, height: 720)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
 
         Settings {
             SettingsView(model: model)

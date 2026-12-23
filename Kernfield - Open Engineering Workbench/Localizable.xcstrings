@@ -42027,16 +42027,6 @@
         }
       }
     },
-    "Quit Kernfield, replace the app in Applications with the verified build, then reopen it. Your projects and settings stay in place." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kernfield beenden, die App in Programme durch den geprüften Build ersetzen und neu öffnen. Projekte und Einstellungen bleiben erhalten."
-          }
-        }
-      }
-    },
     "Radius" : {
       "localizations" : {
         "de" : {
@@ -59497,6 +59487,1876 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bei dieser Reynoldszahl löst die Strömung an runden Körpern laminar ab. Die Turbulenzmodelle können das nicht abbilden: Der Widerstand von Kugeln und Zylindern kommt bis zur Hälfte zu niedrig heraus. Körper mit scharfen Kanten sind nicht betroffen."
+          }
+        }
+      }
+    },
+    "%@ to %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ bis %@"
+          }
+        }
+      }
+    },
+    "%@ · iteration %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · Iteration %@"
+          }
+        }
+      }
+    },
+    "%@ · simulated time %@ s" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · simulierte Zeit %@ s"
+          }
+        }
+      }
+    },
+    "%lld %% of the simulated time is computed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld %% der simulierten Zeit sind berechnet."
+          }
+        }
+      }
+    },
+    "%lld %% of the simulated time was computed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld %% der simulierten Zeit wurden berechnet."
+          }
+        }
+      }
+    },
+    "%lld cores" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Kerne"
+          }
+        }
+      }
+    },
+    "%lld failed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld nicht bestanden"
+          }
+        }
+      }
+    },
+    "%lld of %lld passed, %lld failed, %lld not computed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld von %lld bestanden, %lld nicht bestanden, %lld nicht gerechnet"
+          }
+        }
+      }
+    },
+    "%lld open" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld offen"
+          }
+        }
+      }
+    },
+    "%lld passed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld bestanden"
+          }
+        }
+      }
+    },
+    "%lld tutorials found." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Tutorials gefunden."
+          }
+        }
+      }
+    },
+    "%lld, settled at %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld, eingependelt bei %lld"
+          }
+        }
+      }
+    },
+    "A bar is heated but cannot expand. Checks stresses caused by heat." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Stab wird erwärmt, kann sich aber nicht ausdehnen. Prüft Spannungen durch Wärme."
+          }
+        }
+      }
+    },
+    "A bar produces heat inside and is cooled at its ends. Checks internal heat sources." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Stab erzeugt innen Wärme und wird an den Enden gekühlt. Prüft innere Wärmequellen."
+          }
+        }
+      }
+    },
+    "A bar vibrates without any support. Checks frequencies of free parts." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Stab schwingt ganz ohne Lager. Prüft Frequenzen freier Teile."
+          }
+        }
+      }
+    },
+    "A beam is clamped on one side and pressed down at its tip. Checks how stiff the model is in bending." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Balken ist auf einer Seite eingespannt und wird an der Spitze nach unten gedrückt. Prüft, wie steif das Modell bei Biegung ist."
+          }
+        }
+      }
+    },
+    "A clamped bar is set vibrating. Checks its lowest frequency." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein eingespannter Stab schwingt. Prüft seine tiefste Frequenz."
+          }
+        }
+      }
+    },
+    "A clamped beam bends under its own weight. Checks gravity as a load." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein eingespannter Balken biegt sich unter seinem Eigengewicht. Prüft die Schwerkraft als Last."
+          }
+        }
+      }
+    },
+    "A cooling fin is hot at its base and gives off heat along its length. Checks cooling fins." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Kühlrippe ist am Fuß heiß und gibt über ihre Länge Wärme ab. Prüft Kühlrippen."
+          }
+        }
+      }
+    },
+    "A printed rod is pulled along its softer build direction. Checks materials with a preferred direction." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein gedruckter Stab wird in seiner weicheren Baurichtung gezogen. Prüft Werkstoffe mit Vorzugsrichtung."
+          }
+        }
+      }
+    },
+    "A radiator core stands freely in the air. Part of the air passes through it, the rest goes around. Checks how Kernfield treats radiators." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Kühlernetz steht frei in der Luft. Ein Teil der Luft strömt hindurch, der Rest außen herum. Prüft, wie Kernfield Kühler behandelt."
+          }
+        }
+      }
+    },
+    "A rod is pulled beyond its yield strength and stays longer. Checks plastic deformation." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Stab wird über seine Streckgrenze hinaus gezogen und bleibt länger. Prüft plastische Verformung."
+          }
+        }
+      }
+    },
+    "A rod is pulled lengthwise. Checks displacement under tension." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Stab wird in Längsrichtung gezogen. Prüft die Verschiebung bei Zug."
+          }
+        }
+      }
+    },
+    "A rod is pulled lengthwise. Checks stress under tension: force divided by area." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Stab wird in Längsrichtung gezogen. Prüft die Spannung bei Zug: Kraft geteilt durch Fläche."
+          }
+        }
+      }
+    },
+    "A slender column is compressed until it gives way sideways. The value says how many times the load it carries. Checks buckling." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine schlanke Stütze wird gedrückt, bis sie seitlich ausweicht. Der Wert sagt, das Wievielfache der Last sie trägt. Prüft Knicken."
+          }
+        }
+      }
+    },
+    "A small hot cube cools down in the air. Checks temperatures over time." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein kleiner heißer Würfel kühlt an der Luft ab. Prüft Temperaturen über der Zeit."
+          }
+        }
+      }
+    },
+    "A sphere in slow, smooth flow. Checks the flow solution without the influence of a turbulence model." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Kugel in langsamer, glatter Strömung. Prüft die Strömungslösung ohne den Einfluss eines Turbulenzmodells."
+          }
+        }
+      }
+    },
+    "A spinning disc is computed twice: with a moving wall and with a rotating air zone. Both must need the same torque. Checks rotating parts." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine drehende Scheibe wird zweimal gerechnet: mit bewegter Wand und mit rotierender Luftzone. Beide müssen dasselbe Drehmoment ergeben. Prüft drehende Teile."
+          }
+        }
+      }
+    },
+    "A thin beam bends so far that the simple formulas no longer hold. Checks large deformations." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein dünner Balken biegt sich so weit, dass die einfachen Formeln nicht mehr gelten. Prüft große Verformungen."
+          }
+        }
+      }
+    },
+    "A torque twists a round shaft. Checks how far it turns." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Drehmoment verdreht eine runde Welle. Prüft, wie weit sie sich verdreht."
+          }
+        }
+      }
+    },
+    "Air flows against a cube. The flow separates at its sharp edges, so its drag is well known from measurements. Checks drag of blunt bodies." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Luft strömt gegen einen Würfel. Die Strömung löst an den scharfen Kanten ab, deshalb ist der Widerstand aus Messungen gut bekannt. Prüft den Widerstand stumpfer Körper."
+          }
+        }
+      }
+    },
+    "All reference cases" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Referenzfälle"
+          }
+        }
+      }
+    },
+    "All steps ran without an error." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Schritte liefen ohne Fehler."
+          }
+        }
+      }
+    },
+    "Angle of attack %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anstellwinkel %@"
+          }
+        }
+      }
+    },
+    "Another calculation is running." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es läuft gerade eine andere Rechnung."
+          }
+        }
+      }
+    },
+    "Bending stress" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Biegespannung"
+          }
+        }
+      }
+    },
+    "Buckling factor" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Knickfaktor"
+          }
+        }
+      }
+    },
+    "Builds the background mesh from blocks" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Baut das Hintergrundnetz aus Blöcken"
+          }
+        }
+      }
+    },
+    "CPU · VM" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPU · VM"
+          }
+        }
+      }
+    },
+    "Calculation %lld: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechnung %lld: %@"
+          }
+        }
+      }
+    },
+    "Change case files" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Falldateien ändern"
+          }
+        }
+      }
+    },
+    "Checks the quality of the mesh" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prüft die Qualität des Netzes"
+          }
+        }
+      }
+    },
+    "Compute again" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neu rechnen"
+          }
+        }
+      }
+    },
+    "Compute several" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mehrere rechnen"
+          }
+        }
+      }
+    },
+    "Compute this tutorial again?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Tutorial neu rechnen?"
+          }
+        }
+      }
+    },
+    "Compute tutorial" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tutorial rechnen"
+          }
+        }
+      }
+    },
+    "Computed successfully" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erfolgreich gerechnet"
+          }
+        }
+      }
+    },
+    "Computes the flow" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Berechnet die Strömung"
+          }
+        }
+      }
+    },
+    "Computes this case with the real solver" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechnet diesen Fall mit dem echten Solver"
+          }
+        }
+      }
+    },
+    "Computing time %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechenzeit %@."
+          }
+        }
+      }
+    },
+    "Computing…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechnet…"
+          }
+        }
+      }
+    },
+    "Copies a result onto another mesh as starting state" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Überträgt ein Ergebnis als Startzustand auf ein anderes Netz"
+          }
+        }
+      }
+    },
+    "Couples the rotating and the fixed mesh" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Koppelt das drehende mit dem festen Netz"
+          }
+        }
+      }
+    },
+    "Create body, loads and boundary conditions" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Körper, Lasten und Randbedingungen anlegen"
+          }
+        }
+      }
+    },
+    "Create the mesh" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Netz erzeugen"
+          }
+        }
+      }
+    },
+    "Deflection of the tip" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Durchbiegung der Spitze"
+          }
+        }
+      }
+    },
+    "Deformation of a solid" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verformung eines Festkörpers"
+          }
+        }
+      }
+    },
+    "Drag coefficient Cd" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Widerstandsbeiwert Cd"
+          }
+        }
+      }
+    },
+    "Each case is a problem whose answer is known from a formula or from measurements. Kernfield computes it with the real solvers, and you see how close it gets. Your project is not touched." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeder Fall ist eine Aufgabe, deren Lösung aus einer Formel oder aus Messungen bekannt ist. Kernfield rechnet sie mit den echten Solvern, und du siehst, wie nah das Ergebnis kommt. Dein Projekt bleibt unberührt."
+          }
+        }
+      }
+    },
+    "Elongation" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verlängerung"
+          }
+        }
+      }
+    },
+    "Ended with an error, no result" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit Fehler beendet, kein Ergebnis"
+          }
+        }
+      }
+    },
+    "Estimates a first flow field" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schätzt ein erstes Strömungsfeld"
+          }
+        }
+      }
+    },
+    "Evaluates the result" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wertet das Ergebnis aus"
+          }
+        }
+      }
+    },
+    "Exports the result for ParaView" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exportiert das Ergebnis für ParaView"
+          }
+        }
+      }
+    },
+    "Failed at %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fehlgeschlagen bei %@"
+          }
+        }
+      }
+    },
+    "Failed: outside the tolerance" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht bestanden: außerhalb der Toleranz"
+          }
+        }
+      }
+    },
+    "Falling curves mean the solution settles. When they stay level, further iterations change little." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fallende Kurven heißen, dass sich die Lösung einpendelt. Bleiben sie auf einer Höhe, ändern weitere Iterationen nur noch wenig."
+          }
+        }
+      }
+    },
+    "Fast flow through a straight pipe. Checks wall friction with the turbulence model." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schnelle Strömung durch ein gerades Rohr. Prüft die Wandreibung mit dem Turbulenzmodell."
+          }
+        }
+      }
+    },
+    "Finds the sharp edges of the geometry" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Findet die scharfen Kanten der Geometrie"
+          }
+        }
+      }
+    },
+    "Finished example cases that come with OpenFOAM. Kernfield copies one, computes it and shows every step and the result." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fertige Beispielfälle, die OpenFOAM mitbringt. Kernfield kopiert einen, rechnet ihn und zeigt jeden Schritt und das Ergebnis."
+          }
+        }
+      }
+    },
+    "Fits the mesh to the geometry" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passt das Netz an die Geometrie an"
+          }
+        }
+      }
+    },
+    "Flow (CFD)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strömung (CFD)"
+          }
+        }
+      }
+    },
+    "Flow at constant density, e.g. water or slow air" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strömung mit konstanter Dichte, z. B. Wasser oder langsame Luft"
+          }
+        }
+      }
+    },
+    "Flow of a compressible gas, often with heat" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strömung eines kompressiblen Gases, oft mit Wärme"
+          }
+        }
+      }
+    },
+    "Flow with many particles" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strömung mit vielen Partikeln"
+          }
+        }
+      }
+    },
+    "Heat (Thermal)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wärme (Thermik)"
+          }
+        }
+      }
+    },
+    "Heat between fluid and solid" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wärme zwischen Fluid und Festkörper"
+          }
+        }
+      }
+    },
+    "Heat enters a wall on one side and leaves into the air on the other. Checks heat conduction and convection." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wärme tritt auf einer Seite in eine Wand ein und geht auf der anderen an die Luft. Prüft Wärmeleitung und Konvektion."
+          }
+        }
+      }
+    },
+    "Highest temperature" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Höchste Temperatur"
+          }
+        }
+      }
+    },
+    "In a run over time the curves stay at one level: every time step starts with a new small error and removes it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bei einer Rechnung über der Zeit bleiben die Kurven auf einer Höhe: Jeder Zeitschritt beginnt mit einem neuen kleinen Fehler und baut ihn ab."
+          }
+        }
+      }
+    },
+    "Joins the results of the processor cores" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fügt die Ergebnisse der Prozessorkerne zusammen"
+          }
+        }
+      }
+    },
+    "Keep case folders" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fallordner behalten"
+          }
+        }
+      }
+    },
+    "Keep the solver files of the next runs for inspection" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Behält die Solver-Dateien der nächsten Läufe zum Nachsehen"
+          }
+        }
+      }
+    },
+    "Kernfield %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kernfield %@"
+          }
+        }
+      }
+    },
+    "Kernfield computes %@. That is %@ above the known answer %@. Up to %@ is allowed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kernfield rechnet %@. Das liegt %@ über der bekannten Lösung %@. Erlaubt sind bis zu %@."
+          }
+        }
+      }
+    },
+    "Kernfield computes %@. That is %@ below the known answer %@. Up to %@ is allowed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kernfield rechnet %@. Das liegt %@ unter der bekannten Lösung %@. Erlaubt sind bis zu %@."
+          }
+        }
+      }
+    },
+    "Last computed %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zuletzt gerechnet %@"
+          }
+        }
+      }
+    },
+    "Last lines of the log" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letzte Zeilen des Logs"
+          }
+        }
+      }
+    },
+    "Last results" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letzte Ergebnisse"
+          }
+        }
+      }
+    },
+    "Lift coefficient Cl" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auftriebsbeiwert Cl"
+          }
+        }
+      }
+    },
+    "Lift slope dCl/dα" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auftriebsanstieg dCl/dα"
+          }
+        }
+      }
+    },
+    "Marks zones in the mesh" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markiert Zonen im Netz"
+          }
+        }
+      }
+    },
+    "Meshing and preparation come first, then the flow is computed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zuerst kommen Netz und Vorbereitung, dann wird die Strömung berechnet."
+          }
+        }
+      }
+    },
+    "Meshing only, without a flow calculation" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur Vernetzung, ohne Strömungsrechnung"
+          }
+        }
+      }
+    },
+    "Mirrors the mesh" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spiegelt das Netz"
+          }
+        }
+      }
+    },
+    "Mixtures and combustion" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gemische und Verbrennung"
+          }
+        }
+      }
+    },
+    "Mixtures of phases, e.g. bubbles or particles in a fluid" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phasengemische, z. B. Blasen oder Partikel in einem Fluid"
+          }
+        }
+      }
+    },
+    "Natural frequency" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eigenfrequenz"
+          }
+        }
+      }
+    },
+    "Nodes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Knoten"
+          }
+        }
+      }
+    },
+    "Not computed yet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch nicht gerechnet"
+          }
+        }
+      }
+    },
+    "Not finished" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht zu Ende gerechnet"
+          }
+        }
+      }
+    },
+    "Open reference cases…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Referenzfälle öffnen…"
+          }
+        }
+      }
+    },
+    "OpenFOAM tutorial %@…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenFOAM-Tutorial %@…"
+          }
+        }
+      }
+    },
+    "Passed: within the tolerance" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bestanden: innerhalb der Toleranz"
+          }
+        }
+      }
+    },
+    "Potential flow, i.e. without friction" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Potentialströmung, also ohne Reibung"
+          }
+        }
+      }
+    },
+    "Prepare the compute environment" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechenumgebung vorbereiten"
+          }
+        }
+      }
+    },
+    "Prepares internal walls and sliding surfaces" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bereitet innere Wände und Gleitflächen vor"
+          }
+        }
+      }
+    },
+    "Preparing the tutorial…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tutorial wird vorbereitet…"
+          }
+        }
+      }
+    },
+    "Pressure loss" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Druckverlust"
+          }
+        }
+      }
+    },
+    "Pressure p" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Druck p"
+          }
+        }
+      }
+    },
+    "Pressure without hydrostatic share p_rgh" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Druck ohne hydrostatischen Anteil p_rgh"
+          }
+        }
+      }
+    },
+    "Progress of the reference case" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fortschritt des Referenzfalls"
+          }
+        }
+      }
+    },
+    "Progress of the tutorial" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fortschritt des Tutorials"
+          }
+        }
+      }
+    },
+    "Pulls the mesh into the third direction" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zieht das Netz in die dritte Richtung"
+          }
+        }
+      }
+    },
+    "Ratio of the two torques" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verhältnis der beiden Drehmomente"
+          }
+        }
+      }
+    },
+    "Read the result and compare" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ergebnis auslesen und vergleichen"
+          }
+        }
+      }
+    },
+    "Reference Cases" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Referenzfälle"
+          }
+        }
+      }
+    },
+    "Reference cases" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Referenzfälle"
+          }
+        }
+      }
+    },
+    "Reference cases stopped: %lld of %lld finished cases within tolerance." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Referenzfälle gestoppt: %lld von %lld fertigen Fällen innerhalb der Toleranz."
+          }
+        }
+      }
+    },
+    "Remaining error of each equation (residual)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restfehler jeder Gleichung (Residuum)"
+          }
+        }
+      }
+    },
+    "Replaced %@. Compute the tutorial again to use it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ersetzt. Rechne das Tutorial neu, damit die Datei verwendet wird."
+          }
+        }
+      }
+    },
+    "Rotating air zone" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rotierende Luftzone"
+          }
+        }
+      }
+    },
+    "Running now" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Läuft gerade"
+          }
+        }
+      }
+    },
+    "Separates the mesh into regions, e.g. fluid and solid" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trennt das Netz in Bereiche, z. B. Fluid und Festkörper"
+          }
+        }
+      }
+    },
+    "Sets the starting state, e.g. where the water is" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setzt den Startzustand, z. B. wo das Wasser steht"
+          }
+        }
+      }
+    },
+    "Shear stress" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schubspannung"
+          }
+        }
+      }
+    },
+    "Show case folder" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fallordner zeigen"
+          }
+        }
+      }
+    },
+    "Slow flow through a straight pipe. The pressure loss follows from an exact formula. Checks internal flows with inlet and outlet." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Langsame Strömung durch ein gerades Rohr. Der Druckverlust folgt aus einer exakten Formel. Prüft Innenströmungen mit Einlass und Auslass."
+          }
+        }
+      }
+    },
+    "Sorts the cells so the solver runs faster" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sortiert die Zellen, damit der Solver schneller läuft"
+          }
+        }
+      }
+    },
+    "Splits cells for a finer mesh" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teilt Zellen für ein feineres Netz"
+          }
+        }
+      }
+    },
+    "Splits the case for several processor cores" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teilt den Fall auf mehrere Prozessorkerne auf"
+          }
+        }
+      }
+    },
+    "Stopped by you" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Von dir gestoppt"
+          }
+        }
+      }
+    },
+    "Stopping after the current step…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stoppt nach dem aktuellen Schritt…"
+          }
+        }
+      }
+    },
+    "Stopping the tutorial…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tutorial wird gestoppt…"
+          }
+        }
+      }
+    },
+    "Strain" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dehnung"
+          }
+        }
+      }
+    },
+    "Strength (FEM)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Festigkeit (FEM)"
+          }
+        }
+      }
+    },
+    "Supersonic flow with shocks" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Überschallströmung mit Stößen"
+          }
+        }
+      }
+    },
+    "Temperature after the time τ" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temperatur nach der Zeit τ"
+          }
+        }
+      }
+    },
+    "Temperature of the hot side" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temperatur der heißen Seite"
+          }
+        }
+      }
+    },
+    "Temperature of the tip" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temperatur der Spitze"
+          }
+        }
+      }
+    },
+    "Tensile stress" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugspannung"
+          }
+        }
+      }
+    },
+    "The fields are in the case folder and open in ParaView. A tutorial has no target value; reference cases have one." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Felder liegen im Fallordner und lassen sich in ParaView öffnen. Ein Tutorial hat keinen Sollwert, Referenzfälle haben einen."
+          }
+        }
+      }
+    },
+    "The first start of the compute environment takes a moment." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der erste Start der Rechenumgebung dauert einen Moment."
+          }
+        }
+      }
+    },
+    "The known answer is %@. Up to %@ deviation counts as passed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die bekannte Lösung ist %@. Bis zu %@ Abweichung gelten als bestanden."
+          }
+        }
+      }
+    },
+    "This step ended with an error. OpenFOAM reports:" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Schritt endete mit einem Fehler. OpenFOAM meldet:"
+          }
+        }
+      }
+    },
+    "The mesh, results and logs of the last run in this copy are deleted. Your changes to the case files stay." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Netz, Ergebnisse und Logs des letzten Laufs in dieser Kopie werden gelöscht. Deine Änderungen an den Falldateien bleiben."
+          }
+        }
+      }
+    },
+    "The run ended before its last step, so the result is incomplete. “Compute again” starts it from the beginning." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Lauf endete vor dem letzten Schritt, das Ergebnis ist also unvollständig. „Neu rechnen“ beginnt von vorn."
+          }
+        }
+      }
+    },
+    "The same bar, one vibration shape higher. Checks that higher frequencies are right too." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Derselbe Stab, eine Schwingungsform höher. Prüft, ob auch höhere Frequenzen stimmen."
+          }
+        }
+      }
+    },
+    "The same beam, but the stress on its top face half-way along. Checks stresses in bending." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Derselbe Balken, aber die Spannung auf der Oberseite in der Mitte. Prüft Spannungen bei Biegung."
+          }
+        }
+      }
+    },
+    "The same shaft, but the shear stress inside it. Checks stresses under torque." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieselbe Welle, aber die Schubspannung im Inneren. Prüft Spannungen unter Drehmoment."
+          }
+        }
+      }
+    },
+    "The same wing is computed at 0° and at 4°. The value says how much lift each extra degree brings. Checks lift and angle studies." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Derselbe Flügel wird bei 0° und bei 4° gerechnet. Der Wert sagt, wie stark der Auftrieb mit dem Winkel wächst. Prüft Auftrieb und Winkelstudien."
+          }
+        }
+      }
+    },
+    "Thin liquid films" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dünne Flüssigkeitsfilme"
+          }
+        }
+      }
+    },
+    "Torque" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drehmoment"
+          }
+        }
+      }
+    },
+    "Tutorial %@ failed at %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tutorial %@ ist bei %@ fehlgeschlagen."
+          }
+        }
+      }
+    },
+    "Tutorial %@ finished." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tutorial %@ ist fertig."
+          }
+        }
+      }
+    },
+    "Tutorial %@ stopped." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tutorial %@ wurde gestoppt."
+          }
+        }
+      }
+    },
+    "Twist per metre" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verdrehung pro Meter"
+          }
+        }
+      }
+    },
+    "Two or more fluids with a free surface, e.g. water and air" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zwei oder mehr Fluide mit freier Oberfläche, z. B. Wasser und Luft"
+          }
+        }
+      }
+    },
+    "Values on the way" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zwischenwerte"
+          }
+        }
+      }
+    },
+    "Velocity through the core" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geschwindigkeit durch das Kühlernetz"
+          }
+        }
+      }
+    },
+    "Volume fraction %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volumenanteil %@"
+          }
+        }
+      }
+    },
+    "Where the known answer comes from" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Woher die bekannte Lösung stammt"
+          }
+        }
+      }
+    },
+    "Your mesh has %@ cells." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Netz hat %@ Zellen."
+          }
+        }
+      }
+    },
+    "Your result: %@ mm at the tip. The formula gives %@ mm, a difference of %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Ergebnis: %@ mm an der Spitze. Die Formel ergibt %@ mm, das sind %@ Unterschied."
+          }
+        }
+      }
+    },
+    "Your result: Cl %@, Cd %@. Expected for this wing: Cl about 0.15 to 0.2." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Ergebnis: Cl %@, Cd %@. Erwartet für diesen Flügel: Cl etwa 0,15 bis 0,2."
+          }
+        }
+      }
+    },
+    "computing time %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechenzeit %@"
+          }
+        }
+      }
+    },
+    "deviation %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abweichung %@"
+          }
+        }
+      }
+    },
+    "ended with an error" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "mit Fehler beendet"
+          }
+        }
+      }
+    },
+    "known answer %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "bekannte Lösung %@"
+          }
+        }
+      }
+    },
+    "not computed yet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "noch nicht gerechnet"
+          }
+        }
+      }
+    },
+    "not finished" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nicht beendet"
+          }
+        }
+      }
+    },
+    "taken from an earlier run" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "aus einem früheren Lauf übernommen"
+          }
+        }
+      }
+    },
+    "up to %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "bis %@"
+          }
+        }
+      }
+    },
+    "waiting" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "wartet"
+          }
+        }
+      }
+    },
+    "“Compute tutorial” runs the %lld programs below one after another." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Tutorial rechnen“ führt die %lld Programme unten nacheinander aus."
+          }
+        }
+      }
+    },
+    "under 1 min" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "unter 1 min"
+          }
+        }
+      }
+    },
+    "about %lld min" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "etwa %lld min"
+          }
+        }
+      }
+    },
+    "Computing time: %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechenzeit: %@."
+          }
+        }
+      }
+    },
+    "Computes several cases one after another. Strength and heat take a few minutes, all flow cases about one and a half hours." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechnet mehrere Fälle nacheinander. Festigkeit und Wärme dauern wenige Minuten, alle Strömungsfälle zusammen etwa eineinhalb Stunden."
+          }
+        }
+      }
+    },
+    "Kernfield computes %@. That matches the known answer." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kernfield rechnet %@. Das stimmt mit der bekannten Lösung überein."
+          }
+        }
+      }
+    },
+    "The body is divided into small cells or elements." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Körper wird in kleine Zellen oder Elemente zerlegt."
+          }
+        }
+      }
+    },
+    "CalculiX solves the equations." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CalculiX löst die Gleichungen."
+          }
+        }
+      }
+    },
+    "The flow solver starts." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Strömungslöser startet."
+          }
+        }
+      }
+    },
+    "Iteration %lld of at most %lld. It ends earlier once the forces settle." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iteration %lld von höchstens %lld. Der Lauf endet früher, sobald sich die Kräfte einpendeln."
+          }
+        }
+      }
+    },
+    "%@ of at most %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ von höchstens %@"
+          }
+        }
+      }
+    },
+    "The run ends earlier once the solution has settled." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Lauf endet früher, sobald sich die Lösung eingependelt hat."
+          }
+        }
+      }
+    },
+    "A window with Kernfield and the Applications folder opens. Quit Kernfield, drag the new Kernfield onto Applications and choose Replace. Your projects and settings stay in place." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es öffnet sich ein Fenster mit Kernfield und dem Ordner „Applications“ (Programme). Beende Kernfield, ziehe das neue Kernfield auf „Applications“ und wähle „Ersetzen“. Deine Projekte und Einstellungen bleiben erhalten."
           }
         }
       }

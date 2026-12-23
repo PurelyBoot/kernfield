@@ -200,10 +200,17 @@ struct ThermalReferenceProblem: Sendable {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let (stl, settings) = try prepare(in: folder)
+        let run = model.validationRun
+        try run?.begin(.environment, newCalculation: true)
+        if !model.computeBackend.status.isReady { try await model.computeBackend.start() }
+        try run?.begin(.setup)
         let (result, _) = try await ThermalFieldRunner.run(
             model: model, caseName: "Validation_\(id.replacingOccurrences(of: ".", with: "_"))", stlPath: stl.path,
-            settings: settings, material: material, keepCase: false
-        )
+            settings: settings, material: material, keepCase: ValidationCatalog.keepsCaseFolders,
+            onCase: { run?.opened(casePath: $0, solver: CalculiXSolverPipeline.solverBinary); try run?.begin(.solve) }
+        ) { message, fraction in run?.report(message, fraction: fraction, stage: .solve) }
+        try run?.begin(.evaluate)
+        run?.note(L("Element size"), String(format: "%.3g mm", elementSize))
         return try evaluate(result)
     }
 }

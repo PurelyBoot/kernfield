@@ -357,12 +357,14 @@ enum ThermalFieldRunner {
     @MainActor
     static func run(model: WorkbenchModel, caseName: String, stlPath: String, settings: ThermalAnalysisSettings,
                     material: EngineeringMaterial, keepCase: Bool,
+                    onCase: @MainActor (String) throws -> Void = { _ in },
                     onProgress: @escaping @MainActor (String, Double) -> Void = { _, _ in }) async throws -> (ThermalFieldResult, URL) {
         onProgress(L("Building voxel mesh and heat-transfer deck…"), 0.1)
         let caseURL = try prepare(caseName: caseName, macRoot: model.computeSettings.macPath, stlPath: stlPath,
                                   settings: settings, material: material)
         do {
             if !model.computeBackend.status.isReady { try await model.computeBackend.start() }
+            try onCase(caseURL.path)
             let adapter = CalculiXSolverAdapter(compute: model.computeBackend, computeSettings: model.computeSettings)
             try await adapter.runSolver(casePath: caseURL.path) { message, progress in onProgress(message, 0.2 + progress * 0.7) }
             onProgress(L("Reading temperature field…"), 0.95)

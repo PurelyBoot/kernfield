@@ -129,6 +129,8 @@ struct WorkbenchSidebar: View {
         .listStyle(.sidebar)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             ComputeSidebarFooter(model: model)
+                // Rows scrolled behind the rings must not show through.
+                .background(.bar)
         }
     }
 
@@ -172,7 +174,7 @@ struct WorkbenchSidebar: View {
 
 // MARK: - Compute footer
 
-/// One-line compute status with start/stop; details open in a popover.
+/// Load rings and compute status with start/stop; details open in a popover.
 struct ComputeSidebarFooter: View {
     @Bindable var model: WorkbenchModel
     @State private var showsDetails = false
@@ -180,6 +182,13 @@ struct ComputeSidebarFooter: View {
     var body: some View {
         VStack(spacing: 0) {
             Divider()
+            Button { showsDetails.toggle() } label: {
+                ResourceRings(model: model).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(L("Show compute details"))
+            .padding(.horizontal, 10)
+            .padding(.top, 10)
             HStack(spacing: 8) {
                 Button {
                     showsDetails.toggle()
@@ -235,17 +244,52 @@ struct ComputeSidebarFooter: View {
     }
 
     private var summary: String {
-        let name = model.computeSettings.vmName.isEmpty
-            ? model.computeSettings.provider.title
-            : model.computeSettings.vmName
-        if model.computeSettings.provider.usesDocker {
-            let host = model.hostRuntimeMetrics
-            return String(format: L("%@ · CPU %.0f %% · RAM %.0f %%"), name, host.cpuPercent ?? 0, host.memoryUsedFraction * 100)
+        model.computeSettings.vmName.isEmpty ? model.computeSettings.provider.title : model.computeSettings.vmName
+    }
+}
+
+/// Live load as coloured rings: CPU blue, memory of the VM orange, memory of
+/// the Mac purple. Without a running VM (or with containers) the Mac's own load.
+struct ResourceRings: View {
+    let model: WorkbenchModel
+
+    struct Ring: Identifiable, Equatable {
+        let title: String
+        let percent: Double?
+        let tint: Color
+        var id: String { title }
+    }
+
+    static func rings(host: HostRuntimeMetrics, vm: MultipassVMRuntimeMetrics?, showsVM: Bool) -> [Ring] {
+        let macMemory = Ring(title: L("RAM · Mac"), percent: host.memoryUsedFraction * 100, tint: .purple)
+        guard showsVM else { return [Ring(title: L("CPU · Mac"), percent: host.cpuPercent, tint: .blue), macMemory] }
+        return [Ring(title: L("CPU · VM"), percent: vm?.cpuPercent, tint: .blue),
+                Ring(title: L("RAM · VM"), percent: vm.map { $0.memoryFraction * 100 }, tint: .orange), macMemory]
+    }
+
+    var body: some View {
+        let showsVM = !model.computeSettings.provider.usesDocker && model.computeBackend.status.isReady
+        HStack(alignment: .top, spacing: 0) {
+            ForEach(Self.rings(host: model.hostRuntimeMetrics, vm: model.vmRuntimeMetrics, showsVM: showsVM)) { ring in
+                VStack(spacing: 5) {
+                    ZStack {
+                        Circle().stroke(ring.tint.opacity(0.18), lineWidth: 6)
+                        Circle()
+                            .trim(from: 0, to: min(1, max(0, (ring.percent ?? 0) / 100)))
+                            .stroke(ring.tint, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                            .opacity(ring.percent == nil ? 0 : 1)
+                            .animation(.easeOut(duration: 0.25), value: ring.percent)
+                        Text(ring.percent.map { String(format: "%.0f %%", $0) } ?? "—")
+                            .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                    }
+                    .frame(width: 48, height: 48)
+                    Text(ring.title).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                }
+                .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .combine)
+            }
         }
-        if let metrics = model.vmRuntimeMetrics {
-            return String(format: L("%@ · CPU %.0f %% · RAM %.0f %%"), name, metrics.cpuPercent, metrics.memoryFraction * 100)
-        }
-        return name
     }
 }
 

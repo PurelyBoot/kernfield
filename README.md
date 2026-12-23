@@ -412,12 +412,24 @@ The full guide is in [docs/MODULES.md](docs/MODULES.md).
 
 ### Validation
 
-Settings → Validation runs reference cases with the real solvers in their own
-case folders, leaving the project untouched:
+**Help → Reference Cases** (also Settings → Validation) opens a window with
+problems whose answer is known. Kernfield computes them with the real solvers in
+their own case folders and leaves the project untouched. For every case the
+window says in plain words what it checks, shows the running stage with its
+computing time and the convergence curve, and then compares the value with the
+known answer on a scale with the allowed band. Results stay after a restart; a
+running case can be stopped.
 
 - CFD: cube, laminar sphere, laminar and turbulent pipe, radiator core, rotating
   disc (MRF) and the lift slope of a wing.
-- FEM: a cantilever (deflection, stress, self-weight) and a tension rod.
+- FEM: cantilever, tension rod, vibration, torsion, buckling, large
+  deflection, plastic and orthotropic rod.
+- Thermal: wall, cooling fin, heat source, cooling over time, thermal stress.
+
+The **OpenFOAM tutorials** under CFD → Case type show every program of the
+script with its purpose, state and computing time, the simulated time while the
+solver runs, and at the end the largest velocity and the pressure and
+temperature range. A failed, stopped or unfinished run is named as such.
 
 Every module also has analytic and literature cases as unit tests, listed in
 [docs/VALIDATION.md](docs/VALIDATION.md).

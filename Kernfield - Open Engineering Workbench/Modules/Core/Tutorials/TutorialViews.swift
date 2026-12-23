@@ -189,6 +189,20 @@ struct TutorialPanel: View {
             Text(step.body)
                 .font(.callout)
                 .fixedSize(horizontal: false, vertical: true)
+            if model.isComputeBusy {
+                VStack(alignment: .leading, spacing: 4) {
+                    if model.computeProgress > 0 { ProgressView(value: model.computeProgress) } else { ProgressView().progressViewStyle(.linear) }
+                    Text(model.computeDetail.isEmpty ? L("Computing…") : model.computeDetail)
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                }
+            } else if done, let result = step.result?(model) {
+                Label(result, systemImage: "equal.circle.fill")
+                    .font(.callout.weight(.medium))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+            }
             HStack {
                 if let action = step.action {
                     Button {
@@ -226,7 +240,8 @@ struct TutorialPanel: View {
         .accessibilityLabel(L("Tutorial: \(tutorial.title), step \(index + 1) of \(tutorial.steps.count)"))
         .onChange(of: done) { _, isDone in
             // Move on shortly after the user has done the step themselves.
-            guard isDone else { return }
+            // A step with a result, and the last one, wait for the button.
+            guard isDone, step.result == nil, index < tutorial.steps.count - 1 else { return }
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(900))
                 if model.tutorialStepIndex == index, model.activeTutorialID == tutorial.id {
