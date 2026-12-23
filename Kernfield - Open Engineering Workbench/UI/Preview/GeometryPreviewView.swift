@@ -87,19 +87,6 @@ enum PreviewCameraFit {
     }
 }
 
-struct GeometryVectorMarker: Equatable {
-    var id: UUID
-    var x: Double
-    var y: Double
-    var z: Double
-    var dx: Double
-    var dy: Double
-    var dz: Double
-    var nx: Double
-    var ny: Double
-    var nz: Double
-}
-
 /// Splits triangle elements so a picked face uses a different material on the
 /// original mesh, without a transparent second surface or missing triangles.
 enum GeometryPreviewTrianglePartition {
@@ -217,7 +204,6 @@ private struct GeometryPreviewRepresentable: NSViewRepresentable {
         scn.defaultCameraController.minimumVerticalAngle = -89
         scn.defaultCameraController.maximumVerticalAngle = 89
         scn.antialiasingMode = .multisampling4X
-        scn.rendersContinuously = true
         scn.preferredFramesPerSecond = 60
         scn.backgroundColor = .windowBackgroundColor
         context.coordinator.setup(in: scn)
@@ -682,33 +668,8 @@ private struct GeometryPreviewRepresentable: NSViewRepresentable {
             let span = max(mesh.boundingBox.maxX - mesh.boundingBox.minX,
                            mesh.boundingBox.maxY - mesh.boundingBox.minY,
                            mesh.boundingBox.maxZ - mesh.boundingBox.minZ)
-            let length = CGFloat(max(span * 0.1, 3))
             let group = SCNNode()
-            for marker in pendingVectorMarkers {
-                let direction = SIMD3<Float>(Float(marker.dx), Float(marker.dy), Float(marker.dz))
-                guard simd_length(direction) > 1e-9 else { continue }
-                let unit = simd_normalize(direction)
-                let arrow = SCNNode()
-                let shaft = SCNCylinder(radius: length * 0.035, height: length * 0.75)
-                shaft.firstMaterial?.diffuse.contents = NSColor.systemRed
-                let shaftNode = SCNNode(geometry: shaft)
-                shaftNode.position.y = length * 0.375
-                arrow.addChildNode(shaftNode)
-                let tip = SCNCone(topRadius: 0, bottomRadius: length * 0.09, height: length * 0.25)
-                tip.firstMaterial?.diffuse.contents = NSColor.systemRed
-                let tipNode = SCNNode(geometry: tip)
-                tipNode.position.y = length * 0.875
-                arrow.addChildNode(tipNode)
-                arrow.simdOrientation = simd_quatf(from: SIMD3<Float>(0, 1, 0), to: unit)
-                let normal = SIMD3<Float>(Float(marker.nx), Float(marker.ny), Float(marker.nz))
-                let offset = simd_dot(unit, normal) < 0 ? -Double(length) : 0
-                arrow.position = SCNVector3(
-                    marker.x + Double(unit.x) * offset,
-                    marker.y + Double(unit.y) * offset,
-                    marker.z + Double(unit.z) * offset
-                )
-                group.addChildNode(arrow)
-            }
+            for marker in pendingVectorMarkers { group.addChildNode(marker.node(on: mesh, span: Double(span))) }
             vectorMarkersNode = group
             scene.rootNode.addChildNode(group)
         }
@@ -1030,10 +991,30 @@ final class PreviewSCNView: SCNView {
         super.viewWillMove(toWindow: newWindow)
     }
 
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil { renderBriefly() }
+    }
+
+    private var renderGeneration = 0
+
+    /// SceneKit draws a view again when its scene or camera changes. A fresh or
+    /// resized view gets a second of continuous frames so that it never stays
+    /// blank; running at 60 fps all the time only heats the machine.
+    func renderBriefly() {
+        renderGeneration += 1
+        let generation = renderGeneration
+        rendersContinuously = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self, self.renderGeneration == generation else { return }
+            self.rendersContinuously = false
+        }
+    }
+
     override func layout() {
         super.layout()
         guard bounds.width > 1, bounds.height > 1 else { return }
-        rendersContinuously = true
+        renderBriefly()
         onValidLayout?(self)
     }
 

@@ -7,10 +7,10 @@ private struct FEMCaseInputs: Codable, Equatable {
 
 extension WorkbenchModel {
     var femStressHotspots: [FEMHotspot] {
-        femNodalResults.map { FEMHotspotFinder.top($0, quantity: .vonMises) } ?? []
+        femNodalResults.map { femResultCache.hotspots($0, quantity: .vonMises) } ?? []
     }
     var femDisplacementHotspots: [FEMHotspot] {
-        femNodalResults.map { FEMHotspotFinder.top($0, quantity: .displacement) } ?? []
+        femNodalResults.map { femResultCache.hotspots($0, quantity: .displacement) } ?? []
     }
     var thermalValidationChecks: [ThermalValidationCheck] { ThermalValidation.checks(thermalSettings) }
     var femValidationChecks: [FEMValidationCheck] {
@@ -66,9 +66,9 @@ extension WorkbenchModel {
             // Fatigue is post-processing of the solved field and does not make the solve stale.
             var solved = femSettings
             solved.fatigue = .standard
-            return try ProjectModuleConfiguration(FEMCaseInputs(settings: solved, material: selectedFEMMaterial))
+            return try configurationCache.configuration("inputs.fem", of: FEMCaseInputs(settings: solved, material: selectedFEMMaterial))
         }
-        return try ProjectModuleConfiguration(cfdSettings)
+        return try configurationCache.configuration("cfd.openfoam", of: cfdSettings)
     }
 
     /// Missing provenance is shown explicitly; imported historical output is not silently certified.
@@ -154,7 +154,6 @@ extension WorkbenchModel {
         femStep = .setup
         topoStep = .setup
         topoDensityField = nil
-        topoResultsMesh = nil
         topoOptimizationResult = nil
         topoSolvedSettings = nil
         topoCasePath = ""

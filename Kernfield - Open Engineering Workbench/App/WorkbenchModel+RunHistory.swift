@@ -13,12 +13,29 @@ struct RunEstimate {
 }
 
 extension WorkbenchModel {
-    func checkpointProject() {
-        guard let url = projectBundleURL, !recoveryAvailable, !isComputeBusy else { return }
-        do {
-            try captureModuleConfigurations()
-            try projectStore.checkpoint(project, in: url)
-        } catch { historyWarning = error.localizedDescription }
+    /// The returned task ends once the copy is written; nil when there was nothing to write.
+    @discardableResult
+    func checkpointProject() -> Task<Void, Never>? {
+        guard let url = projectBundleURL, !recoveryAvailable, !isComputeBusy else { return nil }
+        do { try captureModuleConfigurations() } catch { historyWarning = error.localizedDescription; return nil }
+        if let lastSavedProject {
+            var current = project
+            current.modifiedAt = lastSavedProject.modifiedAt
+            guard current != lastSavedProject else {
+                projectStore.discardRecovery(in: url)
+                return nil
+            }
+        }
+        // Encoding a large project takes time; the window must stay usable meanwhile.
+        let store = projectStore, snapshot = project, count = projectSaveCount
+        return Task {
+            do {
+                let data = try await Task.detached(priority: .utility) { try store.recoveryData(for: snapshot) }.value
+                // A save or another project in between makes this state outdated.
+                guard count == projectSaveCount, projectBundleURL == url else { return }
+                try store.writeRecovery(data, in: url)
+            } catch { historyWarning = error.localizedDescription }
+        }
     }
 
     func resolveRecovery(restore: Bool) {

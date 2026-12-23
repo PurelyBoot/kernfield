@@ -400,7 +400,7 @@ struct FEMModuleView: View {
                 inletVelocity: 0,
                 facePickEnabled: facePickMode != .none,
                 highlightedTriangleIndices: highlightedTriangles,
-                vectorMarkers: step == .geometry ? [] : loadMarkers,
+                vectorMarkers: step == .geometry ? [] : model.femSettings.loadMarkers,
                 onTrianglePicked: { handleTrianglePick($0, extendsSelection: PreviewSCNView.lastPickModifiers.contains(.shift)) },
                 onTriangleHit: { triangle, point in
                     handleTrianglePick(triangle, hitPoint: point,
@@ -410,19 +410,6 @@ struct FEMModuleView: View {
             )
             .overlay(alignment: .bottomLeading) { previewBadge(step: step).padding(10) }
             .help(L("Orbit with trackpad or mouse. In step Loads & supports, pick faces or points here."))
-        }
-    }
-
-    private var loadMarkers: [GeometryVectorMarker] {
-        model.femSettings.surfaceLoads.compactMap { load in
-            guard load.applicationRadiusMillimetres != nil else { return nil }
-            let f = load.forceVectorNewtons(coordinateSystems: model.femSettings.coordinateSystems)
-            return GeometryVectorMarker(
-                id: load.id,
-                x: load.region.centroidX, y: load.region.centroidY, z: load.region.centroidZ,
-                dx: f.0, dy: f.1, dz: f.2,
-                nx: load.region.normalX, ny: load.region.normalY, nz: load.region.normalZ
-            )
         }
     }
 
@@ -912,6 +899,8 @@ struct FEMModuleView: View {
                 Text("Select one or more faces in the preview, confirm with ✓, then choose the load and set direction and magnitude.")
                     .foregroundStyle(.secondary)
 
+                FEMBaseClampNotice()
+
                 if simple {
                     simplePickTiles(model: model)
                 }
@@ -991,8 +980,14 @@ struct FEMModuleView: View {
                 ForEach(model.femSettings.surfaceLoads) { load in
                     HStack(alignment: .firstTextBaseline) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(load.name).font(.body.weight(.medium))
-                            Text("\(load.applicationRadiusMillimetres == nil ? "Surface" : "Point") · \(directionSummary(load)) · \(load.magnitudeKind.title) = \(load.magnitude.formatted(.number.precision(.significantDigits(3))))")
+                            HStack(spacing: 8) {
+                                Text(load.name).font(.body.weight(.medium))
+                                Label(load.typeTitle, systemImage: load.typeSystemImage)
+                                    .font(.caption.weight(.medium))
+                                    .padding(.horizontal, 7).padding(.vertical, 2)
+                                    .background(Color.red.opacity(0.14), in: Capsule())
+                            }
+                            Text(verbatim: "\(directionSummary(load)) · \(load.magnitudeKind.title) = \(load.magnitude.formatted(.number.precision(.significantDigits(3))))")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             Text(load.region.summaryLine)
@@ -1396,6 +1391,11 @@ struct FEMModuleView: View {
         if let index = model.femSettings.surfaceSupports.firstIndex(where: { $0.id == support.id }) {
             model.femSettings.surfaceSupports[index] = support
         } else {
+            // The automatic base clamp only stands in for a missing support.
+            if support.restraint == .fixed, model.femSettings.surfaceSupports.isEmpty, model.femSettings.autoFixMinZ {
+                model.femSettings.autoFixMinZ = false
+                model.statusMessage = L("Your support now holds the part; the automatic clamp of the lowest layer was switched off.")
+            }
             model.femSettings.surfaceSupports.append(support)
         }
         model.persistFEMSettingsToManifest()
@@ -1697,6 +1697,7 @@ struct FEMModuleView: View {
 
         return VStack(alignment: .leading, spacing: 16) {
             OutdatedResultNotes(notes: OutdatedResultCheck.femNotes(casePath: model.calculiXCasePath))
+            FEMBaseClampNotice()
             if let modal = model.femModalResults, modal.isBuckling == (model.femSettings.analysisKind == .buckling) {
                 FEMModalPanel(modal: modal)
             }
@@ -2281,13 +2282,23 @@ private struct SurfaceLoadEditorSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(draft.applicationRadiusMillimetres == nil ? "Surface load" : "Point load")
+            Text(draft.typeTitle)
                 .font(.title2.weight(.semibold))
             Text(draft.region.summaryLine)
                 .font(.caption.monospaced())
                 .foregroundStyle(.secondary)
 
             Form {
+                Picker("Load type", selection: Binding(get: { draft.isPointLoad }, set: { draft.setPointLoad($0) })) {
+                    Text("Surface load").tag(false)
+                    Text("Point load").tag(true)
+                }
+                .pickerStyle(.segmented)
+                Text(draft.isPointLoad
+                     ? L("Acts on a small spot around the picked point, or around the middle of a picked face.")
+                     : L("Spread evenly over the whole picked face."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 TextField("Name", text: $draft.name)
                 Picker("Direction", selection: $draft.direction) {
                     ForEach(FEMLoadDirection.allCases.filter { $0 != .localSystem || localAvailable }) { Text($0.title).tag($0) }

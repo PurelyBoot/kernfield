@@ -119,17 +119,19 @@ struct ResultsPreviewView: View {
                 VStack {
                     HStack {
                         Spacer()
-                        let legend = mesh.legendSource
-                        FieldLegendView(
-                            title: mesh.streamlines?.scalarLabel ?? legend.scalarLabel,
-                            minValue: mesh.streamlines?.minScalar ?? legend.minScalar,
-                            maxValue: mesh.streamlines?.maxScalar ?? legend.maxScalar,
-                            unit: mesh.streamlines?.scalarUnit ?? legend.scalarUnit,
-                            style: mesh.streamlines != nil ? .sequential : legend.colormapStyle,
-                            showZeroTick: legend.colormapStyle == .diverging && mesh.streamlines == nil
-                        )
-                        .frame(width: 168)
-                        .padding(10)
+                        if mesh.showsFieldColors {
+                            let legend = mesh.legendSource
+                            FieldLegendView(
+                                title: mesh.streamlines?.scalarLabel ?? legend.scalarLabel,
+                                minValue: mesh.streamlines?.minScalar ?? legend.minScalar,
+                                maxValue: mesh.streamlines?.maxScalar ?? legend.maxScalar,
+                                unit: mesh.streamlines?.scalarUnit ?? legend.scalarUnit,
+                                style: mesh.streamlines != nil ? .sequential : legend.colormapStyle,
+                                showZeroTick: legend.colormapStyle == .diverging && mesh.streamlines == nil
+                            )
+                            .frame(width: 168)
+                            .padding(10)
+                        }
                     }
                     Spacer()
                 }
@@ -423,8 +425,8 @@ final class ResultsPreviewCaptureHandle {
             onFrame(index)
             let frame = await loadFrame(index)
             applyOverlays?([frame])
-            scnView.rendersContinuously = true
             await Task.yield()
+            SCNTransaction.flush()
             let range = (times.min() ?? 0)...(times.max() ?? 0)
             images.append(Self.stamp(
                 scnView.snapshot(), text: String(format: "t = %.4f s", time),
@@ -525,8 +527,8 @@ final class ResultsPreviewCaptureHandle {
                 )
                 camera.look(at: pivot)
             }
-            scnView.rendersContinuously = true
             await Task.yield()
+            SCNTransaction.flush()
             frames.append(scnView.snapshot())
         }
         // Restore the interactive view after exporting.
@@ -570,7 +572,6 @@ private struct ResultsPreviewRepresentable: NSViewRepresentable {
         scn.defaultCameraController.interactionMode = .orbitArcball
         scn.defaultCameraController.inertiaEnabled = true
         scn.antialiasingMode = .multisampling4X
-        scn.rendersContinuously = true
         scn.preferredFramesPerSecond = 60
         context.coordinator.setup(in: scn)
         scn.onValidLayout = { [weak coordinator = context.coordinator] view in
@@ -648,9 +649,22 @@ private struct ResultsPreviewRepresentable: NSViewRepresentable {
         private var pendingCameraFitScale: CGFloat = 1
         var pendingFlow: CFDFlowDirection?
         var pendingUp: CFDUpDirection?
-        private var lastMeshKey = ""
-        private var lastFitKey = ""
-        private var lastExtremaKey = ""
+        private var shownMesh: ResultsMeshData?
+        private var shownScale: Float?
+        private var shownExtrema: (visible: Bool, scale: Float)?
+        private var shownBackground: NSColor?
+        /// Framing of the last automatic fit; the camera only moves when this changes.
+        private var fittedFrame: FitFrame?
+        private var fittedSize = CGSize.zero
+        private var fittedCamera: simd_float4x4?
+
+        private struct FitFrame: Equatable {
+            var low: SIMD3<Float>
+            var high: SIMD3<Float>
+            var flow: CFDFlowDirection?
+            var up: CFDUpDirection?
+            var scale: CGFloat
+        }
 
         func setup(in view: SCNView) {
             let cameraNode = SCNNode()
@@ -734,19 +748,19 @@ private struct ResultsPreviewRepresentable: NSViewRepresentable {
             apply(in: view)
         }
 
+        /// Runs on every SwiftUI update, so each part only rebuilds what changed.
         private func apply(in view: SCNView) {
             guard let scene = view.scene else { return }
             let bg = Self.previewBackground(for: pendingScheme, style: pendingBackground)
-            view.backgroundColor = bg
-            scene.background.contents = bg
+            if bg != shownBackground {
+                view.backgroundColor = bg
+                scene.background.contents = bg
+                shownBackground = bg
+            }
 
-            let streamKey = pendingMesh.streamlines.map { "\($0.points.count)|\($0.lines.count)|\($0.minScalar)|\($0.maxScalar)" } ?? "none"
-            let overlayKey = pendingMesh.overlayMeshes.map { "\($0.vertices.count)/\($0.indices.count)/\($0.minScalar)/\($0.maxScalar)" }.joined(separator: ",")
-            // Overlays (e.g. vortex frames) must not re-fit the camera.
-            let contentKey = "\(pendingMesh.vertices.count)|\(pendingMesh.indices.count)|\(pendingMesh.scalarLabel)|\(pendingMesh.minScalar)|\(pendingMesh.maxScalar)|\(pendingMesh.claySurface)|\(pendingMesh.shellOpacity)|\(pendingMesh.solidVertexMask?.count ?? 0)|\(streamKey)|\(pendingCameraFitScale)"
-            let fitKey = "\(contentKey)|\(Int(view.bounds.width))x\(Int(view.bounds.height))"
-            let meshKey = "\(contentKey)|\(overlayKey)"
-            if meshKey != lastMeshKey {
+            // Comparing is cheap: equal arrays normally share their storage.
+            let isNewMesh = shownMesh != pendingMesh
+            if isNewMesh {
                 modelNode?.removeFromParentNode()
                 streamlinesNode?.removeFromParentNode()
                 overlayNodes.forEach { $0.removeFromParentNode() }
@@ -763,43 +777,71 @@ private struct ResultsPreviewRepresentable: NSViewRepresentable {
                     node.name = "results-overlay"
                     scene.rootNode.addChildNode(node)
                 }
-                lastMeshKey = meshKey
-                lastExtremaKey = ""
-            } else {
+                shownMesh = pendingMesh
+                shownExtrema = nil
+            } else if shownScale != pendingScale, pendingMesh.displacements != nil {
                 updateDeformation(scale: pendingScale)
             }
 
-            let extremaKey = "\(pendingShowExtrema)|\(pendingScale)|\(meshKey)"
-            if extremaKey != lastExtremaKey {
+            if shownExtrema?.visible != pendingShowExtrema || shownExtrema?.scale != pendingScale {
                 extremaNode?.removeFromParentNode()
                 extremaNode = nil
-                if pendingShowExtrema {
+                if pendingShowExtrema, pendingMesh.showsFieldColors {
                     let markers = pendingMesh.fieldExtrema(deformationScale: pendingScale)
                     if let node = makeExtremaNode(markers: markers, mesh: pendingMesh) {
                         extremaNode = node
                         scene.rootNode.addChildNode(node)
                     }
                 }
-                lastExtremaKey = extremaKey
+                shownExtrema = (pendingShowExtrema, pendingScale)
             }
 
-            axesNode?.removeFromParentNode()
-            if let modelNode {
-                let (minB, maxB) = modelNode.boundingBox
-                let size = max(maxB.x - minB.x, maxB.y - minB.y, maxB.z - minB.z, 0.01)
-                axesNode = makeAxes(
-                    anchor: modelNode.convertPosition(minB, to: nil),
-                    length: Double(max(size * 0.15, 0.01))
-                )
-                scene.rootNode.addChildNode(axesNode!)
+            if isNewMesh || shownScale != pendingScale || axesNode == nil {
+                axesNode?.removeFromParentNode()
+                axesNode = nil
+                if let modelNode {
+                    let (minB, maxB) = modelNode.boundingBox
+                    let size = max(maxB.x - minB.x, maxB.y - minB.y, maxB.z - minB.z, 0.01)
+                    let axes = makeAxes(
+                        anchor: modelNode.convertPosition(minB, to: nil),
+                        length: Double(max(size * 0.15, 0.01))
+                    )
+                    scene.rootNode.addChildNode(axes)
+                    axesNode = axes
+                }
             }
+            shownScale = pendingScale
+            fitCameraIfNeeded(in: view, isNewMesh: isNewMesh)
+        }
 
-            if fitKey != lastFitKey {
-                fitCamera(in: view)
-                lastFitKey = fitKey
-            } else {
-                updateOrbitPivot(in: view)
+        /// New colours, another smoothing or a resized window keep the user's view.
+        private func fitCameraIfNeeded(in view: SCNView, isNewMesh: Bool) {
+            if isNewMesh || fittedFrame == nil {
+                let bounds = pendingMesh.bounds
+                let frame = FitFrame(low: bounds.min, high: bounds.max, flow: pendingFlow, up: pendingUp, scale: pendingCameraFitScale)
+                if !isSameFrame(frame, fittedFrame) {
+                    fittedFrame = frame
+                    fit(in: view)
+                    return
+                }
             }
+            // The first layouts often come with a provisional size.
+            if view.bounds.size != fittedSize, let fittedCamera, view.pointOfView?.simdWorldTransform == fittedCamera {
+                fit(in: view)
+            }
+        }
+
+        private func fit(in view: SCNView) {
+            fitCamera(in: view)
+            fittedSize = view.bounds.size
+            fittedCamera = view.pointOfView?.simdWorldTransform
+        }
+
+        /// Smoothing moves the outline by less than a cell; that is no reason to jump.
+        private func isSameFrame(_ a: FitFrame, _ b: FitFrame?) -> Bool {
+            guard let b, a.flow == b.flow, a.up == b.up, a.scale == b.scale else { return false }
+            let tolerance = 0.03 * simd_length(b.high - b.low)
+            return simd_distance(a.low, b.low) <= tolerance && simd_distance(a.high, b.high) <= tolerance
         }
 
         private static func previewBackground(
@@ -885,27 +927,20 @@ private struct ResultsPreviewRepresentable: NSViewRepresentable {
             )
 
             // Vertex colors
-            var colors: [Float] = []
-            colors.reserveCapacity(mesh.vertices.count * 4)
+            var colors = [Float](repeating: 1, count: mesh.vertices.count * 4)
             if mesh.claySurface {
                 // Matte clay shell — optionally translucent so internal ribbons show through.
                 let alpha = max(0.08, min(1, mesh.shellOpacity))
-                let clay: [Float] = [0.78, 0.80, 0.84, alpha]
-                for _ in mesh.vertices {
-                    colors.append(contentsOf: clay)
+                for i in mesh.vertices.indices {
+                    colors[4 * i] = 0.78; colors[4 * i + 1] = 0.80; colors[4 * i + 2] = 0.84; colors[4 * i + 3] = alpha
                 }
             } else {
+                let table = FieldColormap.table(style: mesh.colormapStyle)
                 let mask = mesh.solidVertexMask
-                for (idx, value) in mesh.scalars.enumerated() {
-                    if mask?[idx] == true {
-                        colors.append(contentsOf: [0.05, 0.05, 0.05, 1])
-                        continue
-                    }
-                    let t = FieldColormap.normalized(value, min: mesh.minScalar, max: mesh.maxScalar)
-                    let c = FieldColormap.color(normalized: t, style: mesh.colormapStyle)
-                    var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-                    c.getRed(&r, green: &g, blue: &b, alpha: &a)
-                    colors.append(contentsOf: [Float(r), Float(g), Float(b), 1])
+                for i in 0..<min(mesh.scalars.count, mesh.vertices.count) {
+                    let t = FieldColormap.normalized(mesh.scalars[i], min: mesh.minScalar, max: mesh.maxScalar)
+                    let c = mask?[i] == true ? SIMD3<Float>(0.05, 0.05, 0.05) : FieldColormap.lookup(t, in: table)
+                    colors[4 * i] = c.x; colors[4 * i + 1] = c.y; colors[4 * i + 2] = c.z
                 }
             }
             let colorData = colors.withUnsafeBufferPointer { Data(buffer: $0) }
@@ -983,12 +1018,11 @@ private struct ResultsPreviewRepresentable: NSViewRepresentable {
             positions.reserveCapacity(set.points.count * sides * 3)
             colors.reserveCapacity(set.points.count * sides * 4)
 
+            let streamColors = FieldColormap.table(style: .sequential)
             func appendVertexColor(_ value: Float) {
                 let t = FieldColormap.normalized(value, min: set.minScalar, max: set.maxScalar)
-                let c = FieldColormap.color(normalized: t, style: .sequential)
-                var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-                c.getRed(&r, green: &g, blue: &b, alpha: &a)
-                colors.append(contentsOf: [Float(r), Float(g), Float(b), 1])
+                let c = FieldColormap.lookup(t, in: streamColors)
+                colors.append(c.x); colors.append(c.y); colors.append(c.z); colors.append(1)
             }
 
             func frame(tangent: SIMD3<Float>) -> (SIMD3<Float>, SIMD3<Float>) {
@@ -1118,10 +1152,7 @@ private struct ResultsPreviewRepresentable: NSViewRepresentable {
             guard !markers.isEmpty else { return nil }
             let root = SCNNode()
             root.name = "field-extrema"
-            let bounds = mesh.vertices.reduce(into: (min: mesh.vertices.first ?? .zero, max: mesh.vertices.first ?? .zero)) { acc, v in
-                acc.min = simd_min(acc.min, v)
-                acc.max = simd_max(acc.max, v)
-            }
+            let bounds = mesh.bounds
             let extent = max(bounds.max.x - bounds.min.x, bounds.max.y - bounds.min.y, bounds.max.z - bounds.min.z, 0.01)
             let lift = extent * 0.045
             let plateWidth = extent * 0.16
@@ -1152,7 +1183,8 @@ private struct ResultsPreviewRepresentable: NSViewRepresentable {
                 )
                 label.position = SCNVector3(
                     marker.position.x,
-                    marker.position.y + lift,
+                    // Both on one spot must stay readable.
+                    marker.position.y + (marker.kind == .max ? lift : -lift),
                     marker.position.z
                 )
                 label.renderingOrder = 100

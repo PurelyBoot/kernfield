@@ -65250,6 +65250,116 @@
           }
         }
       }
+    },
+    "Acts on a small spot around the picked point, or around the middle of a picked face." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wirkt auf einen kleinen Fleck um den gewählten Punkt oder um die Mitte einer gewählten Fläche."
+          }
+        }
+      }
+    },
+    "Besides your supports, the lowest layer of the part is clamped too (“Auto-fix min-Z nodes”). The part then stands on the floor: stresses look too low, and Topo-Opt guides the load to the floor instead of to your support." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zusätzlich zu deinen Lagern ist die unterste Schicht des Teils eingespannt („Min-Z-Knoten automatisch fixieren“). Das Teil steht dann auf dem Boden: Spannungen wirken zu niedrig, und die Topo-Opt leitet die Last in den Boden statt in dein Lager."
+          }
+        }
+      }
+    },
+    "Load paths gives the stiffest shape for the volume, often with thin webs. Bone structure limits the local density, so webs dissolve into a network of struts; it is clearly less stiff for the given loads but tolerates other load directions better." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lastpfade ergibt die steifste Form für das Volumen, oft mit dünnen Stegen. Knochenstruktur begrenzt die lokale Dichte, sodass sich Stege in ein Netz aus Streben auflösen; sie ist für die gegebenen Lasten deutlich weniger steif, verträgt andere Lastrichtungen aber besser."
+          }
+        }
+      }
+    },
+    "Load type" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lastart"
+          }
+        }
+      }
+    },
+    "Smooth surface for display, STL/STEP export and Send to FEM. Load, support and preserve faces with their holes and edges follow the original part exactly. Check it before manufacturing." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glatte Oberfläche für Anzeige, STL-/STEP-Export und „An FEM senden“. Last-, Lager- und Beibehalten-Flächen folgen samt Bohrungen und Kanten dem Originalteil. Vor der Fertigung prüfen."
+          }
+        }
+      }
+    },
+    "Spread evenly over the whole picked face." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gleichmäßig über die ganze gewählte Fläche verteilt."
+          }
+        }
+      }
+    },
+    "The base is no longer clamped. Mesh and solve the FEM case again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Unterseite ist nicht mehr eingespannt. Vernetze und löse den FEM-Fall neu."
+          }
+        }
+      }
+    },
+    "The lowest layer was clamped in addition to your supports, so part of the load runs there." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die unterste Schicht war zusätzlich zu deinen Lagern eingespannt, ein Teil der Last läuft deshalb dorthin."
+          }
+        }
+      }
+    },
+    "The proposal is more than 20 times softer than the full part. Check the supports, or use load paths and more volume." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Vorschlag ist mehr als 20-mal weicher als das volle Teil. Prüfe die Lager oder nimm Lastpfade und mehr Volumen."
+          }
+        }
+      }
+    },
+    "Use my supports only" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur meine Lager verwenden"
+          }
+        }
+      }
+    },
+    "Your support now holds the part; the automatic clamp of the lowest layer was switched off." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Lager hält jetzt das Teil; die automatische Einspannung der untersten Schicht wurde ausgeschaltet."
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

@@ -172,10 +172,11 @@ enum TopologyResultExport {
         from solid: VoxelSolid,
         preserving original: VoxelSolid? = nil,
         smoothing: TopologySurfaceSmoothing = .strong,
-        field: [Float]? = nil
+        field: [Float]? = nil,
+        preserved: TopologyPreservedFaces? = nil
     ) throws -> STLMesh {
         guard smoothing != .off else { return try exportShellMesh(from: solid) }
-        return try TopologySmoothSurface.build(from: solid, original: original, smoothing: smoothing, field: field).mesh
+        return try TopologySmoothSurface.build(from: solid, original: original, smoothing: smoothing, field: field, preserved: preserved).mesh
     }
 
     private struct VertexKey: Hashable {
@@ -203,10 +204,11 @@ enum TopologyResultExport {
         projectBundleURL: URL,
         projectName: String,
         smoothing: TopologySurfaceSmoothing = .strong,
-        field: [Float]? = nil
+        field: [Float]? = nil,
+        preserved: TopologyPreservedFaces? = nil
     ) throws -> (stlURL: URL, relativeSTL: String, mesh: STLMesh, displayName: String) {
         let solid = keptSolid(designSpace: designSpace, densities: densities)
-        let mesh = try smoothedShellMesh(from: solid, preserving: designSpace, smoothing: smoothing, field: field)
+        let mesh = try smoothedShellMesh(from: solid, preserving: designSpace, smoothing: smoothing, field: field, preserved: preserved)
         guard mesh.triangleCount > 0 else { throw TopologyResultExportError.emptyMesh }
 
         let geometryDir = try ProjectExportNaming.geometryDirectory(projectBundleURL: projectBundleURL)
@@ -230,10 +232,11 @@ enum TopologyResultExport {
         projectBundleURL: URL?,
         projectName: String,
         smoothing: TopologySurfaceSmoothing = .strong,
-        field: [Float]? = nil
+        field: [Float]? = nil,
+        preserved: TopologyPreservedFaces? = nil
     ) throws -> URL {
         let solid = keptSolid(designSpace: designSpace, densities: densities)
-        let mesh = try smoothedShellMesh(from: solid, preserving: designSpace, smoothing: smoothing, field: field)
+        let mesh = try smoothedShellMesh(from: solid, preserving: designSpace, smoothing: smoothing, field: field, preserved: preserved)
         guard mesh.triangleCount > 0 else { throw TopologyResultExportError.emptyMesh }
 
         let stem = ProjectExportNaming.sanitizeStem("\(projectName)-topo-opt")
@@ -264,10 +267,11 @@ enum TopologyResultExport {
         projectBundleURL: URL?,
         projectName: String,
         smoothing: TopologySurfaceSmoothing = .strong,
-        field: [Float]? = nil
+        field: [Float]? = nil,
+        preserved: TopologyPreservedFaces? = nil
     ) throws -> URL {
         let solid = keptSolid(designSpace: designSpace, densities: densities)
-        let mesh = try smoothedShellMesh(from: solid, preserving: designSpace, smoothing: smoothing, field: field)
+        let mesh = try smoothedShellMesh(from: solid, preserving: designSpace, smoothing: smoothing, field: field, preserved: preserved)
         guard mesh.triangleCount > 0 else { throw TopologyResultExportError.emptyMesh }
 
         let stem = ProjectExportNaming.sanitizeStem("\(projectName)-topo-opt")

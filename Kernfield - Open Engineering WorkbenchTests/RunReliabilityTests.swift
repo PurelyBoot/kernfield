@@ -204,7 +204,7 @@ final class RunReliabilityTests: XCTestCase {
 
 @MainActor
 final class RunRecoveryIntegrationTests: XCTestCase {
-    func testRecoveryIsOfferedBeforeReplacingSavedInputs() throws {
+    func testRecoveryIsOfferedBeforeReplacingSavedInputs() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let suite = TemporaryDefaults.makeSuiteName("recovery")
@@ -216,8 +216,16 @@ final class RunRecoveryIntegrationTests: XCTestCase {
         let url = try XCTUnwrap(model.projectBundleURL)
         model.cfdSettings.inletVelocity = 11
         try model.saveProject()
+        XCTAssertNil(model.checkpointProject(), "nothing changed since the save")
         model.cfdSettings.inletVelocity = 23
-        model.checkpointProject()
+        // A save while the copy is encoded makes it outdated.
+        let outdated = model.checkpointProject()
+        model.cfdSettings.inletVelocity = 11
+        try model.saveProject()
+        await outdated?.value
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.appendingPathComponent("recovery.json").path))
+        model.cfdSettings.inletVelocity = 23
+        await model.checkpointProject()?.value
         try model.openProject(at: url)
         XCTAssertTrue(model.recoveryAvailable)
         XCTAssertEqual(model.cfdSettings.inletVelocity, 11)

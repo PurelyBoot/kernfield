@@ -40,7 +40,8 @@ struct ProjectStore {
     init(fileManager: FileManager = .default) {
         self.fileManager = fileManager
         let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        // Without line breaks: picked faces hold 100,000s of numbers, one line each otherwise.
+        encoder.outputFormatting = [.sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
         self.encoder = encoder
 
@@ -133,8 +134,17 @@ extension ProjectStore {
             discardRecovery(in: bundle)
             return
         }
+        try writeRecovery(recoveryData(for: copy), in: bundle)
+    }
+
+    func recoveryData(for project: EngineeringProject) throws -> Data {
+        var copy = project
         copy.modifiedAt = Date()
-        try encoder.encode(copy).write(to: bundle.appendingPathComponent("recovery.json"), options: .atomic)
+        return try encoder.encode(copy)
+    }
+
+    func writeRecovery(_ data: Data, in bundle: URL) throws {
+        try data.write(to: bundle.appendingPathComponent("recovery.json"), options: .atomic)
     }
 
     func recovery(in bundle: URL, for id: UUID) -> EngineeringProject? {

@@ -84,12 +84,13 @@ extension WorkbenchModel {
         }
         let smoothing = topoSurfaceSmoothing
         let field = topoOptimizationResult?.surfaceField
+        let preserved = topoOptimizationResult?.preservedFaces
         let projectName = project.name
         let run = topoRunHistory.first(where: { $0.id == topoSelectedRunID })?.number
         do {
             let relative = try await Task.detached(priority: .userInitiated) { () -> String in
                 let kept = TopologyResultExport.keptSolid(designSpace: solid, densities: densities)
-                let mesh = try TopologyResultExport.smoothedShellMesh(from: kept, preserving: solid, smoothing: smoothing, field: field)
+                let mesh = try TopologyResultExport.smoothedShellMesh(from: kept, preserving: solid, smoothing: smoothing, field: field, preserved: preserved)
                 let folder = bundle.appendingPathComponent(Self.cadImportFolder, isDirectory: true)
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 let stem = ProjectExportNaming.sanitizeStem("\(projectName)-topo-opt")

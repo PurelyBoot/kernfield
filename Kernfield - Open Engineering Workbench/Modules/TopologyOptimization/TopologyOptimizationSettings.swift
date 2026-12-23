@@ -120,7 +120,7 @@ struct TopologyOptimizationSettings: Equatable, Codable, Sendable {
     var latticeStrutMillimetres: Double
     /// Extra faces the user wants kept (in addition to FEM load/support regions).
     var preserveRegions: [FEMFaceRegion]
-    var bionicStructure: TopologyBionicStructure = .bone
+    var bionicStructure: TopologyBionicStructure = .loadPaths
     /// Bionic: first volume target (share of the designable volume).
     var bionicVolumeFraction: Double = 0.3
     /// Bionic: thinnest member [mm]; 0 = as thin as the grid resolves.

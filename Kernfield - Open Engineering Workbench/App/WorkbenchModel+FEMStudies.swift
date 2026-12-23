@@ -39,13 +39,9 @@ extension WorkbenchModel {
     /// Part with the smallest safety factor: its peak, 95 % stress and yield strength.
     func femGoverningPart(_ nodal: FEMNodalResults) -> (body: Int, peak: Double, typical: Double, yield: Double)? {
         guard !femBodyMaterials.isEmpty, !nodal.nodeBodies.isEmpty else { return nil }
-        var stresses: [Int: [Double]] = [:]
-        for (index, node) in nodal.nodes.enumerated() where index < nodal.nodeBodies.count {
-            if let stress = node.vonMises { stresses[Int(nodal.nodeBodies[index]), default: []].append(stress) }
-        }
-        return stresses.compactMap { body, values -> (body: Int, peak: Double, typical: Double, yield: Double)? in
-            guard let peak = values.max(), peak > 0, let yield = femMaterial(ofBody: body)?.yieldStrengthPa, yield > 0 else { return nil }
-            return (body, peak, FEMNodalResults.percentile(values, 0.95), yield)
+        return femResultCache.partStresses(nodal).compactMap { body, stress -> (body: Int, peak: Double, typical: Double, yield: Double)? in
+            guard stress.peak > 0, let yield = femMaterial(ofBody: body)?.yieldStrengthPa, yield > 0 else { return nil }
+            return (body, stress.peak, stress.typical, yield)
         }.min { $0.yield / $0.peak < $1.yield / $1.peak }
     }
 

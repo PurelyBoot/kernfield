@@ -72,7 +72,6 @@ struct CADSceneView: NSViewRepresentable {
         view.defaultCameraController.maximumVerticalAngle = 89
         view.defaultCameraController.inertiaEnabled = true
         view.antialiasingMode = .multisampling4X
-        view.rendersContinuously = true
         view.preferredFramesPerSecond = 60
         view.pickEnabled = true
         view.picksOnClickOnly = true

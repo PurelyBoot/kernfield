@@ -1,5 +1,17 @@
 # Kernfield 1.13 · Build 1
 
+**1.13.4:** result pages stay responsive on large models. The project file is
+written compactly, the 30-second recovery copy is made in the background and only
+after a change, and the 3D views hold only the surface and redraw only what changed.
+Topo-Opt smoothing keeps load, support and preserve faces with their holes and edges
+on the original part; details finer than the voxel grid can stay approximate.
+New Topo-Opt settings start with load paths. All loads and
+moments show arrows; surface and point loads are told apart and can be converted.
+**Check older FEM results:** “Auto-fix min-Z nodes” clamped the lowest layer in
+addition to your own supports, which makes the part too stiff and stresses too low.
+The first fixed support now switches it off; existing cases show a warning with a
+button. Mesh and solve such cases again.
+
 **1.13.3:** a bearing on a flat face is reported when it is
 picked, with a fixed support as the alternative. A failed mesh shows its reason in Mesh
 and Solve; a case counts as prepared only once `job.inp` exists. Meshing shows its

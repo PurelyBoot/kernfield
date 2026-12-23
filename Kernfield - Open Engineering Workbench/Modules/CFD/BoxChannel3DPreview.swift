@@ -205,7 +205,6 @@ private struct BoxChannelSceneRepresentable: NSViewRepresentable {
         view.defaultCameraController.interactionMode = .orbitArcball
         view.defaultCameraController.inertiaEnabled = true
         view.antialiasingMode = .multisampling4X
-        view.rendersContinuously = true
         view.preferredFramesPerSecond = 60
         view.pickEnabled = true
         view.picksOnClickOnly = true

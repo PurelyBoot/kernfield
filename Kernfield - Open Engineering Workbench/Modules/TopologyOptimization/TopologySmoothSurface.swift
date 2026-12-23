@@ -25,7 +25,8 @@ enum TopologySurfaceSmoothing: String, CaseIterable, Identifiable, Codable, Send
 /// keeps its topology – a filtered field would let thin struts vanish), then
 /// Taubin-smoothed without shrinking and offset so the enclosed volume matches
 /// the voxel volume. Points on flat faces of the original design domain stay
-/// exactly in those faces.
+/// exactly in those faces; load, support and preserve faces are replaced by
+/// the exact faces of the part and never move.
 enum TopologySmoothSurface {
     struct Result: Sendable {
         var mesh: STLMesh
@@ -40,7 +41,8 @@ enum TopologySmoothSurface {
         var errorDescription: String? { L("The proposal has no material to build a surface from.") }
     }
 
-    static func build(from solid: VoxelSolid, original: VoxelSolid?, smoothing: TopologySurfaceSmoothing, field density: [Float]? = nil) throws -> Result {
+    static func build(from solid: VoxelSolid, original: VoxelSolid?, smoothing: TopologySurfaceSmoothing, field density: [Float]? = nil,
+                      preserved: TopologyPreservedFaces? = nil) throws -> Result {
         let cellVolume = solid.dx * solid.dy * solid.dz
         let voxelVolume = Double(solid.solid.filter { $0 }.count) * cellVolume
         guard voxelVolume > 0 else { throw Failure.empty }
@@ -137,6 +139,14 @@ enum TopologySmoothSurface {
             }
         }
 
+        // 3b. Load, support and preserve faces: lay the surface onto the exact part.
+        var frozen: [Frozen] = []
+        let locator = preserved.map { TopologyPreservedFaceLocator(faces: $0, cell: 1.05 * max(solid.dx, solid.dy, solid.dz)) }
+        if let locator {
+            frozen = layOntoFaces(&positions, triangles, locator: locator, cell: max(solid.dx, solid.dy, solid.dz))
+            for i in positions.indices where frozen[i] != .free { locks[i] = .zero }
+        }
+
         // 4. Taubin smoothing (λ/μ) – removes the terraces without shrinking.
         var neighbors = [Set<Int32>](repeating: [], count: positions.count)
         for t in triangles {
@@ -164,7 +174,7 @@ enum TopologySmoothSurface {
                 candidate += n * (bounded - along) * locks[i]
                 let shift = candidate - reference[i]
                 if simd_length(shift) > maxShift { candidate = reference[i] + simd_normalize(shift) * maxShift }
-                next[i] = candidate
+                next[i] = locks[i] == .zero ? positions[i] : candidate
             }
             positions = next
         }
@@ -190,6 +200,8 @@ enum TopologySmoothSurface {
             }
         }
 
+        if let locator { refine(&positions, &triangles, &frozen, locator: locator, cell: cell) }
+
         let surfaceVolume = signedVolume(positions, triangles)
         var vertices: [Float] = []
         vertices.reserveCapacity(positions.count * 3)
@@ -204,6 +216,103 @@ enum TopologySmoothSurface {
             indices: triangles.flatMap { [UInt32($0.x), UInt32($0.y), UInt32($0.z)] }
         )
         return Result(mesh: mesh, voxelVolume: voxelVolume, surfaceVolume: surfaceVolume)
+    }
+
+    private enum Frozen { case free, face, outline }
+
+    /// Moves the points of the voxel surface onto the exact faces, edges and
+    /// corners beside them. Where the part is finer than the grid a move could
+    /// fold the surface; such points take the next weaker option.
+    private static func layOntoFaces(_ positions: inout [SIMD3<Double>], _ triangles: [SIMD3<Int32>],
+                                     locator: TopologyPreservedFaceLocator, cell: Double) -> [Frozen] {
+        let reference = positions
+        let normals = vertexNormals(positions, triangles)
+        var options = [[(point: SIMD3<Double>, kind: Frozen)]](repeating: [], count: positions.count)
+        for i in positions.indices {
+            let p = reference[i]
+            guard let hit = locator.face(near: p, facing: normals[i]) else { continue }
+            // Seen from an edge the surface normal lies between two faces.
+            let alignment = simd_dot(hit.normal, normals[i])
+            if alignment < 0.68, let corner = locator.corner(near: p) { options[i].append((corner, .outline)) }
+            if alignment < 0.93, let edge = locator.outline(near: p) {
+                options[i].append((edge, .outline))
+            } else if let edge = locator.outline(near: hit.point), simd_distance(edge, hit.point) < 0.35 * cell {
+                options[i].append((edge, .outline))
+            }
+            options[i].append((hit.point, .face))
+        }
+        var level = [Int](repeating: 0, count: positions.count)
+        func position(_ i: Int) -> SIMD3<Double> { level[i] < options[i].count ? options[i][level[i]].point : reference[i] }
+        for i in positions.indices { positions[i] = position(i) }
+        for _ in 0..<12 {
+            var weaken = Set<Int>()
+            for t in triangles {
+                let ids = [Int(t.x), Int(t.y), Int(t.z)]
+                guard ids.contains(where: { level[$0] < options[$0].count }) else { continue }
+                let old = simd_cross(reference[ids[1]] - reference[ids[0]], reference[ids[2]] - reference[ids[0]])
+                let new = simd_cross(positions[ids[1]] - positions[ids[0]], positions[ids[2]] - positions[ids[0]])
+                // Turned by more than about 75 degrees or shrunk to a sliver.
+                let isFolded = simd_dot(old, new) < 0.26 * simd_length(old) * simd_length(new) || simd_length(new) < 0.02 * cell * cell
+                guard isFolded else { continue }
+                let movable = ids.filter { level[$0] < options[$0].count }
+                if let worst = movable.max(by: { simd_distance(positions[$0], reference[$0]) < simd_distance(positions[$1], reference[$1]) }) {
+                    weaken.insert(worst)
+                }
+            }
+            if weaken.isEmpty { break }
+            for i in weaken { level[i] += 1; positions[i] = position(i) }
+        }
+        return positions.indices.map { level[$0] < options[$0].count ? options[$0][level[$0]].kind : .free }
+    }
+
+    /// Splits edges on preserved faces that cut a corner of the exact shape, so a
+    /// bolt hole is round although the voxels around it are coarse.
+    private static func refine(_ positions: inout [SIMD3<Double>], _ triangles: inout [SIMD3<Int32>], _ frozen: inout [Frozen],
+                               locator: TopologyPreservedFaceLocator, cell: Double) {
+        for _ in 0..<3 {
+            var middle: [UInt64: Int32] = [:]
+            var tested = Set<UInt64>()
+            func key(_ a: Int32, _ b: Int32) -> UInt64 { UInt64(min(a, b)) << 32 | UInt64(max(a, b)) }
+            for t in triangles {
+                for (a, b) in [(t.x, t.y), (t.y, t.z), (t.z, t.x)] where frozen[Int(a)] != .free && frozen[Int(b)] != .free {
+                    guard tested.insert(key(a, b)).inserted else { continue }
+                    let p = positions[Int(a)], q = positions[Int(b)], centre = (p + q) / 2, length = simd_distance(p, q)
+                    var target: (point: SIMD3<Double>, kind: Frozen)?
+                    if frozen[Int(a)] == .outline, frozen[Int(b)] == .outline, let edge = locator.outline(near: centre),
+                       simd_distance(edge, centre) < 0.3 * length {
+                        target = (edge, .outline)
+                    } else if let hit = locator.face(near: centre, facing: nil), simd_distance(hit.point, centre) < 0.3 * length {
+                        target = (hit.point, .face)
+                    }
+                    guard let target, simd_distance(target.point, centre) > 0.01 * cell else { continue }
+                    middle[key(a, b)] = Int32(positions.count)
+                    positions.append(target.point)
+                    frozen.append(target.kind)
+                }
+            }
+            guard !middle.isEmpty else { return }
+            var next: [SIMD3<Int32>] = []
+            next.reserveCapacity(triangles.count + 2 * middle.count)
+            for t in triangles {
+                // Rotate so that the split edges come first.
+                var c = [t.x, t.y, t.z]
+                var m = [middle[key(c[0], c[1])], middle[key(c[1], c[2])], middle[key(c[2], c[0])]]
+                let splits = m.compactMap { $0 }.count
+                func rotate() { c = [c[1], c[2], c[0]]; m = [m[1], m[2], m[0]] }
+                switch splits {
+                case 0: next.append(t)
+                case 1:
+                    while m[0] == nil { rotate() }
+                    next += [SIMD3(c[0], m[0]!, c[2]), SIMD3(m[0]!, c[1], c[2])]
+                case 2:
+                    while m[2] != nil { rotate() }
+                    next += [SIMD3(m[0]!, c[1], m[1]!), SIMD3(c[0], m[0]!, m[1]!), SIMD3(c[0], m[1]!, c[2])]
+                default:
+                    next += [SIMD3(c[0], m[0]!, m[2]!), SIMD3(m[0]!, c[1], m[1]!), SIMD3(m[2]!, m[1]!, c[2]), SIMD3(m[0]!, m[1]!, m[2]!)]
+                }
+            }
+            triangles = next
+        }
     }
 
     static func vertexNormals(_ positions: [SIMD3<Double>], _ triangles: [SIMD3<Int32>]) -> [SIMD3<Double>] {

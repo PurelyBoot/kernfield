@@ -153,7 +153,7 @@ struct FEMNodalResults: Sendable {
             minScalar: minS,
             maxScalar: maxS,
             colormapStyle: style
-        )
+        ).withoutUnusedVertices()
     }
 
     static func percentile(_ values: [Double], _ p: Double) -> Double {

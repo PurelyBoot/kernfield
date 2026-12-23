@@ -67,31 +67,35 @@ struct WorkbenchProjectSettings {
 extension WorkbenchModel {
     func captureModuleConfigurations() throws {
         var configurations = project.moduleConfigurations // Preserve unknown modules.
-        configurations["cfd.openfoam"] = try ProjectModuleConfiguration(cfdSettings)
-        configurations["fem.calculix"] = try ProjectModuleConfiguration(femSettings)
-        configurations["optimization"] = try ProjectModuleConfiguration(topoSettings)
-        configurations["thermal.lumped"] = try ProjectModuleConfiguration(thermalSettings)
-        configurations["propulsion.liquidRocket"] = try ProjectModuleConfiguration(rocketSettings)
-        configurations["propulsion.liquidRocket.jet"] = try ProjectModuleConfiguration(rocketJetSettings)
-        configurations["propulsion.liquidRocket.curves"] = try ProjectModuleConfiguration(rocketCurveSettings)
-        configurations["vehicle.formulaStudent"] = try ProjectModuleConfiguration(formulaStudentSettings)
-        configurations["transmission.gears"] = try ProjectModuleConfiguration(gearSizingSettings)
-        configurations[SuspensionModule.moduleID] = try ProjectModuleConfiguration(suspensionSettings)
-        configurations[LaminateModule.moduleID] = try ProjectModuleConfiguration(laminateSettings)
-        configurations["geometry.parametricCAD"] = try ProjectModuleConfiguration(cadDocument)
-        configurations[Self.generativeDesignConfigurationKey] = try ProjectModuleConfiguration(generativeDesign.settings)
-        configurations[Self.missionPlanningConfigurationKey] = try ProjectModuleConfiguration(missionPlanningSettings)
+        configurations["cfd.openfoam"] = try configurationCache.configuration("cfd.openfoam", of: cfdSettings)
+        configurations["fem.calculix"] = try configurationCache.configuration("fem.calculix", of: femSettings)
+        configurations["optimization"] = try configurationCache.configuration("optimization", of: topoSettings)
+        configurations["thermal.lumped"] = try configurationCache.configuration("thermal.lumped", of: thermalSettings)
+        configurations["propulsion.liquidRocket"] = try configurationCache.configuration("propulsion.liquidRocket", of: rocketSettings)
+        configurations["propulsion.liquidRocket.jet"] = try configurationCache.configuration("propulsion.liquidRocket.jet", of: rocketJetSettings)
+        configurations["propulsion.liquidRocket.curves"] = try configurationCache.configuration("propulsion.liquidRocket.curves", of: rocketCurveSettings)
+        configurations["vehicle.formulaStudent"] = try configurationCache.configuration("vehicle.formulaStudent", of: formulaStudentSettings)
+        configurations["transmission.gears"] = try configurationCache.configuration("transmission.gears", of: gearSizingSettings)
+        configurations[SuspensionModule.moduleID] = try configurationCache.configuration(SuspensionModule.moduleID, of: suspensionSettings)
+        configurations[LaminateModule.moduleID] = try configurationCache.configuration(LaminateModule.moduleID, of: laminateSettings)
+        configurations["geometry.parametricCAD"] = try configurationCache.configuration("geometry.parametricCAD", of: cadDocument)
+        configurations[Self.generativeDesignConfigurationKey] = try configurationCache.configuration(Self.generativeDesignConfigurationKey, of: generativeDesign.settings)
+        configurations[Self.missionPlanningConfigurationKey] = try configurationCache.configuration(Self.missionPlanningConfigurationKey, of: missionPlanningSettings)
         if let aeroVariantStudy {
-            configurations[Self.aeroVariantsConfigurationKey] = try ProjectModuleConfiguration(aeroVariantStudy)
+            configurations[Self.aeroVariantsConfigurationKey] = try configurationCache.configuration(Self.aeroVariantsConfigurationKey, of: aeroVariantStudy)
         } else {
             configurations.removeValue(forKey: Self.aeroVariantsConfigurationKey)
         }
-        project.moduleConfigurations = configurations
+        // Assigning redraws every view of the project, so only real changes are written.
+        if project.moduleConfigurations != configurations { project.moduleConfigurations = configurations }
         if let index = project.geometryReferences.firstIndex(where: isActiveGeometryReference) {
-            project.activeGeometryID = project.geometryReferences[index].id
+            let id = project.geometryReferences[index].id
+            if project.activeGeometryID != id { project.activeGeometryID = id }
             var geometrySettings = project.geometryReferences[index].moduleConfigurations ?? [:]
             for key in ["cfd.openfoam", "fem.calculix", "optimization"] { geometrySettings[key] = configurations[key] }
-            project.geometryReferences[index].moduleConfigurations = geometrySettings
+            if project.geometryReferences[index].moduleConfigurations != geometrySettings {
+                project.geometryReferences[index].moduleConfigurations = geometrySettings
+            }
         }
     }
 
@@ -126,7 +130,6 @@ extension WorkbenchModel {
         formulaStudentSettings = .standard
         topoCasePath = ""
         topoDensityField = nil
-        topoResultsMesh = nil
         topoOptimizationResult = nil
         topoSolvedSettings = nil
         topoStatusText = L("Experimental geometry proposal. Solve FEM first; re-solve every modified geometry to validate it.")

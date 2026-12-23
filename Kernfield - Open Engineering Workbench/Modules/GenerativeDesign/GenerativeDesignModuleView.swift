@@ -416,6 +416,7 @@ private struct GenerativeProblemPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
+            FEMBaseClampNotice()
             GroupBox("Taken from the FEM setup") {
                 VStack(alignment: .leading, spacing: 8) {
                     row(L("Design space"), value: designSpaceText, ok: model.cachedImportedVoxelSolid != nil || model.cachedImportedSTLMesh != nil || !model.importedGeometryPath.isEmpty)

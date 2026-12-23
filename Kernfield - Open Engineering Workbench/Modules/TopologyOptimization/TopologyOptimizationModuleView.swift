@@ -51,14 +51,18 @@ struct TopologyOptimizationModuleView: View {
                 Text(isBionic ? L("Bionic structures along the load paths") : L("Stress-guided design proposal · validate with a new FEM solve")).font(.title3).foregroundStyle(.secondary)
             } },
             preview: { height in
-                CaseWorkflowPreviewPanel(title: L("Design space"), systemImage: "cube.transparent", storageKey: "topo-case-preview") {
-                    Text(model.topoStep.title).font(.caption).foregroundStyle(.secondary)
-                } content: {
-                    topoPreview(height: min(max(height * 0.32, 170), 320))
+                // The result page has its own, larger viewer; two of the same proposal only cost time.
+                if model.topoStep != .results || model.topoOptimizationResult == nil {
+                    CaseWorkflowPreviewPanel(title: L("Design space"), systemImage: "cube.transparent", storageKey: "topo-case-preview") {
+                        Text(model.topoStep.title).font(.caption).foregroundStyle(.secondary)
+                    } content: {
+                        topoPreview(height: min(max(height * 0.32, 170), 320))
+                    }
                 }
             },
             content: { step in
                 VStack(alignment: .leading, spacing: 16) {
+                    if isBionic { FEMBaseClampNotice() }
                     topoContent(step, model: model)
                     CaseStepChecklist(checks: topoChecks(step))
                 }
@@ -119,18 +123,11 @@ struct TopologyOptimizationModuleView: View {
 
     @ViewBuilder
     private func topoPreview(height: CGFloat) -> some View {
-        if model.topoStep == .results, let mesh = model.topoResultsMesh {
-            ResultsPreviewView(mesh: mesh, deformationScale: .constant(0),
-                               showDeformationSlider: false,
-                               exportBaseName: "topo-\(model.project.name)",
-                               exportDirectoryURL: model.exportsDirectoryURL(for: .topologyOptimization),
-                               showExtremaLabels: model.showFieldExtremaLabels,
-                               minimumViewportSize: CGSize(width: 240, height: height))
-                .frame(height: height)
-        } else if !model.importedGeometryPath.isEmpty {
+        if !model.importedGeometryPath.isEmpty {
             GeometryPreviewView(stlPath: model.importedGeometryPath,
                                 facePickEnabled: preservePickEnabled && model.topoStep == .designSpace,
                                 highlightedTriangleIndices: visiblePreserveTriangles,
+                                vectorMarkers: model.femSettings.loadMarkers,
                                 onTrianglePicked: handlePreservePick,
                                 minimumViewportSize: CGSize(width: 240, height: height))
                 .frame(height: height)
@@ -210,7 +207,7 @@ struct TopologyOptimizationModuleView: View {
                 }
                 .labelsHidden()
             } label: {
-                FieldInfoLabel(title: L("Structure"), info: L("Load paths gives the stiffest shape for the volume, often with thin webs. Bone structure limits the local density, so webs dissolve into a network of struts; it is a little less stiff but tolerates other load directions better."))
+                FieldInfoLabel(title: L("Structure"), info: L("Load paths gives the stiffest shape for the volume, often with thin webs. Bone structure limits the local density, so webs dissolve into a network of struts; it is clearly less stiff for the given loads but tolerates other load directions better."))
             }
             LabeledContent {
                 HStack {
@@ -700,16 +697,6 @@ struct TopologyOptimizationModuleView: View {
                     if let result = model.topoOptimizationResult {
                         TopologyComparisonPreview(result: result)
                             .id(result.id)
-                    } else if let mesh = model.topoResultsMesh {
-                        ResultsPreviewView(
-                            mesh: mesh,
-                            deformationScale: .constant(0),
-                            showDeformationSlider: false,
-                            exportBaseName: "topo-\(model.project.name)",
-                            exportDirectoryURL: model.exportsDirectoryURL(for: .topologyOptimization),
-                            showExtremaLabels: model.showFieldExtremaLabels
-                        )
-                        .frame(minHeight: 340)
                     } else {
                         Text("No result yet — run the optimizer first.")
                             .foregroundStyle(.secondary)

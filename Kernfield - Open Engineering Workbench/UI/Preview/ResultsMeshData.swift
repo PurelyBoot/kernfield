@@ -44,16 +44,56 @@ struct ResultsMeshData: Equatable, Sendable {
         return zip(vertices, displacements).map { $0 + $1 * scale }
     }
 
+    /// False for a plain clay surface: no legend and no min/max labels then.
+    var showsFieldColors: Bool { !claySurface || !overlayMeshes.isEmpty || streamlines?.isEmpty == false }
+
+    var bounds: (min: SIMD3<Float>, max: SIMD3<Float>) {
+        guard var low = vertices.first else { return (.zero, .zero) }
+        var high = low
+        for vertex in vertices {
+            low = simd_min(low, vertex)
+            high = simd_max(high, vertex)
+        }
+        return (low, high)
+    }
+
+    /// Drops vertices no triangle or edge uses. A volume mesh has far more nodes
+    /// inside than on its surface, and the view would move all of them.
+    func withoutUnusedVertices() -> ResultsMeshData {
+        var newIndex = [Int32](repeating: -1, count: vertices.count)
+        var used: [Int] = []
+        func compact(_ list: [UInt32]) -> [UInt32] {
+            list.map { old in
+                let i = Int(old)
+                if newIndex[i] < 0 {
+                    newIndex[i] = Int32(used.count)
+                    used.append(i)
+                }
+                return UInt32(newIndex[i])
+            }
+        }
+        var mesh = self
+        mesh.indices = compact(indices)
+        mesh.edgeIndices = edgeIndices.map(compact)
+        guard used.count < vertices.count else { return self }
+        mesh.vertices = used.map { vertices[$0] }
+        mesh.scalars = used.map { scalars[$0] }
+        mesh.displacements = displacements.map { all in used.map { all[$0] } }
+        mesh.solidVertexMask = solidVertexMask.map { all in used.map { all[$0] } }
+        return mesh
+    }
+
     /// Contiguous xyz floats for SceneKit (`SIMD3` stride is 16, not 12).
     func deformedVertexFloats(scale: Float) -> [Float] {
         Self.packVertices(deformedVertices(scale: scale))
     }
 
     static func packVertices(_ points: [SIMD3<Float>]) -> [Float] {
-        var out: [Float] = []
-        out.reserveCapacity(points.count * 3)
-        for p in points {
-            out.append(contentsOf: [p.x, p.y, p.z])
+        var out = [Float](repeating: 0, count: points.count * 3)
+        for (i, p) in points.enumerated() {
+            out[3 * i] = p.x
+            out[3 * i + 1] = p.y
+            out[3 * i + 2] = p.z
         }
         return out
     }

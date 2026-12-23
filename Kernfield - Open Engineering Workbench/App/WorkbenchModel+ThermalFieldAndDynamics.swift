@@ -19,6 +19,7 @@ extension WorkbenchModel {
     // MARK: Fatigue
 
     func refreshFEMFatigue() {
+        femFatigueGeneration += 1
         femFatigueResult = nil
         femFatigueError = nil
         guard femSettings.fatigue.isEnabled, femSettings.analysisKind == .staticLinear,
@@ -27,27 +28,37 @@ extension WorkbenchModel {
             femFatigueError = L("Select a material.")
             return
         }
-        do {
-            var worst: FEMFatigue.Result?
-            if nodal.nodeBodies.isEmpty || femBodyMaterials.isEmpty {
-                worst = try FEMFatigue.assess(results: nodal, material: material, settings: femSettings.fatigue)
-            } else {
-                // Each part against its own S-N curve; the worst one is shown.
-                for body in Set(nodal.nodeBodies).sorted() {
-                    let indices = nodal.nodes.indices.filter { nodal.nodeBodies[$0] == body }
-                    var part = nodal
-                    part.nodes = indices.map { nodal.nodes[$0] }
-                    let own = femBodyMaterials[Int(body)] ?? material
-                    var result = try FEMFatigue.assess(results: part, material: own, settings: femSettings.fatigue)
-                    result.worstNodeIndex = result.worstNodeIndex.map { indices[$0] }
-                    result.notes.append(L("Decisive part: \(femBodyName(Int(body))), \(own.name)."))
-                    let current = worst.map { ($0.worstDamage, -$0.minimumSafetyFactor) } ?? (-1, -.infinity)
-                    if (result.worstDamage, -result.minimumSafetyFactor) > current { worst = result }
+        let settings = femSettings.fatigue
+        let materials = femBodyMaterials
+        let bodies = nodal.nodeBodies.isEmpty || materials.isEmpty ? [] : Set(nodal.nodeBodies).sorted()
+        let names = Dictionary(uniqueKeysWithValues: bodies.map { ($0, femBodyName(Int($0))) })
+        let generation = femFatigueGeneration
+        // A million nodes take a moment; the window stays usable meanwhile.
+        Task {
+            let assessed = await Task.detached(priority: .userInitiated) { () -> Result<FEMFatigue.Result?, Error> in
+                Result {
+                    guard !bodies.isEmpty else { return try FEMFatigue.assess(results: nodal, material: material, settings: settings) }
+                    // Each part against its own S-N curve; the worst one is shown.
+                    var worst: FEMFatigue.Result?
+                    for body in bodies {
+                        let indices = nodal.nodes.indices.filter { nodal.nodeBodies[$0] == body }
+                        var part = nodal
+                        part.nodes = indices.map { nodal.nodes[$0] }
+                        let own = materials[Int(body)] ?? material
+                        var result = try FEMFatigue.assess(results: part, material: own, settings: settings)
+                        result.worstNodeIndex = result.worstNodeIndex.map { indices[$0] }
+                        result.notes.append(L("Decisive part: \(names[body] ?? ""), \(own.name)."))
+                        let current = worst.map { ($0.worstDamage, -$0.minimumSafetyFactor) } ?? (-1, -.infinity)
+                        if (result.worstDamage, -result.minimumSafetyFactor) > current { worst = result }
+                    }
+                    return worst
                 }
+            }.value
+            guard generation == femFatigueGeneration, femNodalResults != nil else { return }
+            switch assessed {
+            case .success(let result): femFatigueResult = result
+            case .failure(let error): femFatigueError = error.localizedDescription
             }
-            femFatigueResult = worst
-        } catch {
-            femFatigueError = error.localizedDescription
         }
     }
 

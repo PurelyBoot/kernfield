@@ -17,6 +17,20 @@ enum FieldColormapStyle: String, Sendable {
 }
 
 enum FieldColormap {
+    /// 512 colours of a style as RGB. Building an `NSColor` for every vertex is slow.
+    static func table(style: FieldColormapStyle) -> [SIMD3<Float>] {
+        (0..<512).map { i in
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            color(normalized: Float(i) / 511, style: style).getRed(&r, green: &g, blue: &b, alpha: &a)
+            return SIMD3(Float(r), Float(g), Float(b))
+        }
+    }
+
+    static func lookup(_ t: Float, in table: [SIMD3<Float>]) -> SIMD3<Float> {
+        guard t.isFinite else { return table[0] }
+        return table[Int((max(0, min(1, t)) * Float(table.count - 1)).rounded())]
+    }
+
     static func color(normalized t: Float, style: FieldColormapStyle = .sequential) -> NSColor {
         switch style {
         case .sequential:

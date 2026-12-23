@@ -59,6 +59,8 @@ struct TopologyOptimizationResult: Sendable {
     /// Bionic runs: von Mises of the proposal itself, per voxel.
     var proposalStressPa: [Float]? = nil
     var bionic: TopologyBionicSummary? = nil
+    /// Exact load, support and preserve faces the smooth surface is laid onto.
+    var preservedFaces: TopologyPreservedFaces? = nil
 }
 
 /// Experimental geometry proposal: peel underused surface voxels using a prior FEM
@@ -264,7 +266,8 @@ enum TopologyOptimizationPipeline {
                 freezeNote + geometryNote
             ),
             stopReason: stopReason,
-            protectedCellCount: frozenCount
+            protectedCellCount: frozenCount,
+            preservedFaces: TopologyPreservedFaces(mesh: stlMesh, regions: frozenRegions)
         )
     }
 
@@ -366,7 +369,8 @@ enum TopologyOptimizationPipeline {
         if smoothing == .off {
             shell = try GCodeToolpathReconstructor.voxelShellSTL(mask)
         } else {
-            let surface = try TopologySmoothSurface.build(from: mask, original: result.solid, smoothing: smoothing, field: original ? nil : result.surfaceField)
+            let surface = try TopologySmoothSurface.build(from: mask, original: result.solid, smoothing: smoothing, field: original ? nil : result.surfaceField,
+                                                          preserved: result.preservedFaces)
             shell = surface.mesh
             deviation = surface.volumeDeviation
         }

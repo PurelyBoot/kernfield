@@ -28,7 +28,6 @@ extension WorkbenchModel {
         computeDetail = L("Running topology optimization…")
         statusMessage = computeDetail
         topoStatusText = computeDetail
-        topoResultsMesh = nil
         topoDensityField = nil
         topoOptimizationResult = nil
         topoSolvedSettings = nil
@@ -51,7 +50,7 @@ extension WorkbenchModel {
                     }
                 )
             }.value
-            try storeTopologyResult(result, settings: settings)
+            storeTopologyResult(result, settings: settings)
             let summary = result.bionic
             topoStatusText = String(
                 format: L("Bionic proposal: %.0f%% of the volume kept, %.0f%% of the original stiffness, stress %@ of %@ allowable. %@"),

@@ -7,6 +7,7 @@ import AppKit
 import Foundation
 import Observation
 import SwiftUI
+import simd
 
 /// CFD workflow: case kind → geometry/domain → setup → case → mesh → run → results.
 /// Not persisted; raw values only order the step strip.
@@ -203,7 +204,6 @@ final class WorkbenchModel {
     var topoStatusText: String = L("Experimental geometry proposal. Solve FEM first; re-solve every modified geometry to validate it.")
     var topoCasePath: String = ""
     var topoDensityField: [Float]? = nil
-    var topoResultsMesh: ResultsMeshData? = nil
     var topoOptimizationResult: TopologyOptimizationResult? = nil
     var topoSolvedSettings: TopologyOptimizationSettings? = nil
     /// Recent Topo-Opt runs of this session for comparison.
@@ -293,8 +293,15 @@ final class WorkbenchModel {
     var femSolveStatusText: String = L("No FEM solve yet.")
     var femResultsSummary: CalculiXSolveSummary?
     var femNodalResults: FEMNodalResults? {
-        didSet { if femNodalResults == nil { femCouplingResults = nil; femErrorEstimate = nil; femFatigueResult = nil } }
+        didSet { femResultCache.reset(); if femNodalResults == nil { femCouplingResults = nil; femErrorEstimate = nil; femFatigueResult = nil } }
     }
+    /// Values the result page needs on every redraw.
+    @ObservationIgnored let femResultCache = FEMResultCache()
+    @ObservationIgnored var femFatigueGeneration = 0
+    @ObservationIgnored let configurationCache = ModuleConfigurationCache()
+    /// Project as last read from or written to disk, and a counter that outdates running checkpoints.
+    @ObservationIgnored var lastSavedProject: EngineeringProject?
+    @ObservationIgnored var projectSaveCount = 0
     /// Parts and touching surfaces of the last tetrahedral mesh.
     var femMeshAssembly: FEMMeshAssembly?
     var femCouplingResults: FEMCouplingResults?
@@ -1374,6 +1381,8 @@ final class WorkbenchModel {
         let result = try projectStore.createNew(named: name, at: directory)
         project = result.project
         projectBundleURL = result.bundleURL
+        lastSavedProject = result.project
+        projectSaveCount += 1
         recoveryAvailable = false
         historyWarning = nil
         projectBackups = []
@@ -1407,6 +1416,8 @@ final class WorkbenchModel {
         historyWarning = nil
         project = loaded
         projectBundleURL = bundleURL
+        lastSavedProject = saved
+        projectSaveCount += 1
         refreshProjectBackups()
         resetProjectModuleState()
         clearSolverSessionState()
@@ -1430,6 +1441,8 @@ final class WorkbenchModel {
         syncSolverCasesIntoProject()
         try captureModuleConfigurations()
         try projectStore.save(project, to: projectBundleURL)
+        lastSavedProject = project
+        projectSaveCount += 1
         if !recoveryAvailable { projectStore.discardRecovery(in: projectBundleURL) }
         rememberOpenProject()
         statusMessage = L("Saved \(project.name)")
@@ -3030,7 +3043,6 @@ final class WorkbenchModel {
         computeDetail = L("Running topology optimization…")
         statusMessage = computeDetail
         topoStatusText = computeDetail
-        topoResultsMesh = nil
         topoDensityField = nil
         topoOptimizationResult = nil
         topoSolvedSettings = nil
@@ -3088,7 +3100,7 @@ final class WorkbenchModel {
                 )
             }.value
             computeProgress = 0.9
-            try storeTopologyResult(result, settings: settings)
+            storeTopologyResult(result, settings: settings)
             let text = String(
                 format: L("Unvalidated proposal · SF=%.1f · reference σ=%@ · kept volume≈%.0f%% · original-field peak on kept voxels≈%@ · %@"),
                 result.safetyFactor,
@@ -3111,8 +3123,7 @@ final class WorkbenchModel {
     }
 
     /// Shows a finished run and adds it to the comparison table.
-    func storeTopologyResult(_ result: TopologyOptimizationResult, settings: TopologyOptimizationSettings) throws {
-        topoResultsMesh = try TopologyOptimizationPipeline.previewMesh(from: result)
+    func storeTopologyResult(_ result: TopologyOptimizationResult, settings: TopologyOptimizationSettings) {
         topoDensityField = result.densities
         topoOptimizationResult = result
         topoSolvedSettings = settings
@@ -3170,7 +3181,6 @@ final class WorkbenchModel {
         topoOptimizationResult = record.result
         topoSolvedSettings = record.settings
         topoDensityField = record.result.densities
-        topoResultsMesh = try? TopologyOptimizationPipeline.previewMesh(from: record.result)
     }
 
     @MainActor
@@ -3210,7 +3220,8 @@ final class WorkbenchModel {
                 projectBundleURL: projectBundleURL,
                 projectName: project.name,
                 smoothing: topoSurfaceSmoothing,
-                field: topoOptimizationResult?.surfaceField
+                field: topoOptimizationResult?.surfaceField,
+                preserved: topoOptimizationResult?.preservedFaces
             )
             topoStatusText = L("Exported smoothed STL: \(url.lastPathComponent)")
             statusMessage = topoStatusText
@@ -3235,7 +3246,8 @@ final class WorkbenchModel {
                 projectBundleURL: projectBundleURL,
                 projectName: project.name,
                 smoothing: topoSurfaceSmoothing,
-                field: topoOptimizationResult?.surfaceField
+                field: topoOptimizationResult?.surfaceField,
+                preserved: topoOptimizationResult?.preservedFaces
             )
             topoStatusText = L("Exported faceted STEP (no FreeCAD): \(url.lastPathComponent). Tessellated mesh in STEP — not NURBS CAD.")
             statusMessage = topoStatusText
@@ -3270,6 +3282,7 @@ final class WorkbenchModel {
             let projectName = project.name
             let smoothing = topoSurfaceSmoothing
             let field = topoOptimizationResult?.surfaceField
+            let preserved = topoOptimizationResult?.preservedFaces
             let written = try await Task.detached(priority: .userInitiated) {
                 try TopologyResultExport.writeIntoProject(
                     designSpace: solid,
@@ -3277,7 +3290,8 @@ final class WorkbenchModel {
                     projectBundleURL: bundle,
                     projectName: projectName,
                     smoothing: smoothing,
-                    field: field
+                    field: field,
+                    preserved: preserved
                 )
             }.value
             computeProgress = 0.9
@@ -3335,9 +3349,10 @@ final class WorkbenchModel {
         let yield = femEffectiveMaterial?.yieldStrengthPa
         let hasPartMaterials = !femBodyMaterials.isEmpty
         let designSF = topoSettings.safetyFactor
+        let isConforming = femSettings.usesConformingMesh
         femSolveStatusText = L("Loading FEM results…")
         Task {
-            let loaded = await Task.detached(priority: .userInitiated) { () -> (CalculiXSolveSummary, FEMNodalResults?, (ResultsColorQuantity, ResultsMeshData)?) in
+            let loaded = await Task.detached(priority: .userInitiated) { () -> (CalculiXSolveSummary, FEMNodalResults?, (ResultsColorQuantity, ResultsMeshData)?, FEMMeshAssembly?) in
                 let reader = CalculiXResultsReader()
                 let summary = reader.readSummary(casePath: casePath)
                 let nodal = try? reader.readNodalResults(casePath: casePath)
@@ -3345,10 +3360,11 @@ final class WorkbenchModel {
                     let quantity = Self.femDisplayQuantity(preferred: preferredQuantity, nodal: nodal, hasYield: yield != nil)
                     return (quantity, nodal.meshData(quantity: quantity, yieldStrengthPa: yield, designSafetyFactor: designSF))
                 }
-                return (summary, nodal, mesh)
+                return (summary, nodal, mesh, isConforming ? FEMMeshAssembly.load(casePath: casePath) : nil)
             }.value
             guard generation == femResultsLoadGeneration, casePath == calculiXCasePath else { return }
-            applyLoadedCalculiXResults(summary: loaded.0, nodal: loaded.1, prebuiltMesh: hasPartMaterials ? nil : loaded.2)
+            applyLoadedCalculiXResults(summary: loaded.0, nodal: loaded.1, prebuiltMesh: hasPartMaterials ? nil : loaded.2,
+                                        assembly: loaded.3)
         }
     }
 
@@ -3364,7 +3380,8 @@ final class WorkbenchModel {
     private func applyLoadedCalculiXResults(
         summary: CalculiXSolveSummary,
         nodal: FEMNodalResults?,
-        prebuiltMesh: (ResultsColorQuantity, ResultsMeshData)? = nil
+        prebuiltMesh: (ResultsColorQuantity, ResultsMeshData)? = nil,
+        assembly: FEMMeshAssembly? = nil
     ) {
         femResultsSummary = summary
         femSolveStatusText = summary.statusLine
@@ -3390,7 +3407,7 @@ final class WorkbenchModel {
                 femSolveStatusText = error.localizedDescription
             }
         }
-        femMeshAssembly = femSettings.usesConformingMesh ? FEMMeshAssembly.load(casePath: calculiXCasePath) : nil
+        femMeshAssembly = assembly
         guard let nodal else {
             femNodalResults = nil
             femResultsMesh = nil
@@ -3405,15 +3422,12 @@ final class WorkbenchModel {
         femDisplacementWarning = nil
         let displayU = max(nodal.displayDisplacementMagnitude, 1e-15)
         if !nodal.nodes.isEmpty {
-            let xs = nodal.nodes.map(\.position.x)
-            let ys = nodal.nodes.map(\.position.y)
-            let zs = nodal.nodes.map(\.position.z)
-            let extent = max(
-                (xs.max() ?? 0) - (xs.min() ?? 0),
-                (ys.max() ?? 0) - (ys.min() ?? 0),
-                (zs.max() ?? 0) - (zs.min() ?? 0),
-                1e-6
-            )
+            var low = nodal.nodes[0].position, high = low
+            for node in nodal.nodes {
+                low = simd_min(low, node.position)
+                high = simd_max(high, node.position)
+            }
+            let extent = max((high - low).max(), 1e-6)
             femModelExtentMetres = extent
             if nodal.isDisplacementPathological {
                 // Keep preview scale sane if the user nudges the slider; mesh itself stays undeformed.
