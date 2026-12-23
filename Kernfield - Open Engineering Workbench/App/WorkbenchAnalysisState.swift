@@ -26,12 +26,14 @@ extension WorkbenchModel {
     /// Verdict, safety factors and plausibility of the current FEM result.
     var femResultAssessment: FEMResultAssessment? {
         guard let summary = femResultsSummary, summary.frdPresent, femNodalResults != nil else { return nil }
+        // With several materials the part closest to yield decides.
+        let part = femNodalResults.flatMap(femGoverningPart)
         return FEMResultAssessment.evaluate(
-            peakVonMisesPa: summary.maxVonMises,
-            typicalVonMisesPa: summary.displayVonMises,
+            peakVonMisesPa: part?.peak ?? summary.maxVonMises,
+            typicalVonMisesPa: part?.typical ?? summary.displayVonMises,
             maxDisplacementMetres: femNodalResults?.isDisplacementPathological == true ? summary.displayDisplacementMagnitude : summary.maxDisplacementMagnitude,
             modelExtentMetres: femModelExtentMetres,
-            yieldStrengthPa: selectedFEMMaterial?.yieldStrengthPa,
+            yieldStrengthPa: part?.yield ?? femEffectiveMaterial?.yieldStrengthPa,
             designSafetyFactor: topoSettings.safetyFactor,
             allowsLargeDeformation: femSettings.nonlinear.isNonlinear,
             plasticStrain: femNodalResults?.maxPlasticStrain,

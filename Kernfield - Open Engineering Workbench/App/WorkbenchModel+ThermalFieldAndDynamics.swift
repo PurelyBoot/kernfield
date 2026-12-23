@@ -28,7 +28,24 @@ extension WorkbenchModel {
             return
         }
         do {
-            femFatigueResult = try FEMFatigue.assess(results: nodal, material: material, settings: femSettings.fatigue)
+            var worst: FEMFatigue.Result?
+            if nodal.nodeBodies.isEmpty || femBodyMaterials.isEmpty {
+                worst = try FEMFatigue.assess(results: nodal, material: material, settings: femSettings.fatigue)
+            } else {
+                // Each part against its own S-N curve; the worst one is shown.
+                for body in Set(nodal.nodeBodies).sorted() {
+                    let indices = nodal.nodes.indices.filter { nodal.nodeBodies[$0] == body }
+                    var part = nodal
+                    part.nodes = indices.map { nodal.nodes[$0] }
+                    let own = femBodyMaterials[Int(body)] ?? material
+                    var result = try FEMFatigue.assess(results: part, material: own, settings: femSettings.fatigue)
+                    result.worstNodeIndex = result.worstNodeIndex.map { indices[$0] }
+                    result.notes.append(L("Decisive part: \(femBodyName(Int(body))), \(own.name)."))
+                    let current = worst.map { ($0.worstDamage, -$0.minimumSafetyFactor) } ?? (-1, -.infinity)
+                    if (result.worstDamage, -result.minimumSafetyFactor) > current { worst = result }
+                }
+            }
+            femFatigueResult = worst
         } catch {
             femFatigueError = error.localizedDescription
         }

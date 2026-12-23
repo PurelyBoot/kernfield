@@ -32,6 +32,25 @@ struct FEMFatigueBlock: Codable, Equatable, Identifiable, Sendable {
     var cycles: Double
 }
 
+/// Damage of amplitudes below the endurance limit.
+enum FEMMinerRule: String, CaseIterable, Identifiable, Codable, Sendable {
+    /// None.
+    case original
+    /// The S-N line continues with its slope k.
+    case elementary
+    /// The line continues with 2k − 1 (Haibach), usual for variable amplitudes.
+    case haibach
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .original: return L("Miner original (no damage below the limit)")
+        case .elementary: return L("Miner elementary (slope k continues)")
+        case .haibach: return L("Miner modified after Haibach (slope 2k − 1)")
+        }
+    }
+}
+
 struct FEMFatigueSettings: Codable, Equatable, Sendable {
     /// Fixed default (stable block ID), also the neutral value in solved-input signatures.
     static let standard = FEMFatigueSettings()
@@ -42,6 +61,13 @@ struct FEMFatigueSettings: Codable, Equatable, Sendable {
     var lowCycleFraction = 0.9
     /// Product of the Marin factors (surface, size, load, temperature, reliability).
     var marinFactor = 1.0
+    /// Nil: Miner's original rule.
+    var minerRule: FEMMinerRule? = nil
+    /// Von Mises with the sign of the dominant principal stress; nil = unsigned.
+    var usesSignedStress: Bool? = nil
+    /// Counted CSV signal; replaces the blocks.
+    var spectrum: FEMLoadSpectrum? = nil
+    var activeBlocks: [FEMFatigueBlock] { spectrum?.blocks ?? blocks }
     var blocks: [FEMFatigueBlock] = [FEMFatigueBlock(name: L("Block 1"), amplitudeFactor: 1, meanFactor: 0, cycles: 1e6)]
 }
 
@@ -56,6 +82,7 @@ struct FEMSNCurve: Equatable, Sendable {
     var hasEnduranceLimit: Bool
     /// True when S_e was estimated from Sut instead of taken from the material.
     var isEstimated: Bool
+    var minerRule = FEMMinerRule.original
 
     /// Intercept of S_f = a·N^b through (10³, f·Sut) and (N_e, S_e).
     /// The Shigley shortcut a = (f·Sut)²/S_e holds only for N_e = 10⁶; aluminium
@@ -72,7 +99,13 @@ struct FEMSNCurve: Equatable, Sendable {
     /// Cycles to failure at a fully reversed amplitude (∞ below the endurance limit).
     func cycles(atAmplitude stress: Double) -> Double {
         guard stress > 0 else { return .infinity }
-        if hasEnduranceLimit && stress <= fatigueStrengthPa { return .infinity }
+        if hasEnduranceLimit && stress <= fatigueStrengthPa {
+            switch minerRule {
+            case .original: return .infinity
+            case .elementary: break
+            case .haibach: return fatigueCycles * pow(fatigueStrengthPa / stress, -2 / b - 1)
+            }
+        }
         return pow(stress / a, 1 / b)
     }
 
@@ -157,6 +190,28 @@ enum FEMFatigue {
         }
     }
 
+    /// Damage for many nodes. A long spectrum on a large mesh is evaluated on
+    /// 2000 stress steps, rounded up to the next step (conservative by 0.05 %).
+    static func damage(stresses: [Double], blocks: [FEMFatigueBlock], curve: FEMSNCurve, correction: FEMMeanStressCorrection) -> [Double] {
+        let steps = 2000
+        guard blocks.count * stresses.count > 200_000, stresses.count > 2 * steps else {
+            return stresses.map { damage(stress: $0, blocks: blocks, curve: curve, correction: correction) }
+        }
+        func table(_ limit: Double) -> [Double] {
+            limit == 0 ? [] : (0...steps).map {
+                damage(stress: limit * Double($0) / Double(steps), blocks: blocks, curve: curve, correction: correction)
+            }
+        }
+        let high = max(stresses.max() ?? 0, 0), low = min(stresses.min() ?? 0, 0)
+        let positive = table(high), negative = table(low)
+        return stresses.map { stress in
+            if stress == 0 { return 0 }
+            let limit = stress > 0 ? high : low
+            let index = min(steps, Int((stress / limit * Double(steps)).rounded(.up)))
+            return stress > 0 ? positive[index] : negative[index]
+        }
+    }
+
     struct Result: Equatable, Sendable {
         var curve: FEMSNCurve
         /// Miner damage per node for one pass of the sequence.
@@ -171,16 +226,27 @@ enum FEMFatigue {
     }
 
     static func assess(results: FEMNodalResults, material: EngineeringMaterial, settings: FEMFatigueSettings) throws -> Result {
-        let curve = try FEMSNCurve(material: material, lowCycleFraction: settings.lowCycleFraction, marinFactor: settings.marinFactor)
-        let stresses = results.nodes.map { $0.vonMises ?? 0 }
-        let damage = stresses.map { Self.damage(stress: $0, blocks: settings.blocks, curve: curve, correction: settings.correction) }
+        var curve = try FEMSNCurve(material: material, lowCycleFraction: settings.lowCycleFraction, marinFactor: settings.marinFactor)
+        curve.minerRule = settings.minerRule ?? .original
+        let isSigned = settings.usesSignedStress ?? false
+        let stresses = results.nodes.map { (isSigned ? $0.stress?.signedVonMises : nil) ?? $0.vonMises ?? 0 }
+        let blocks = settings.activeBlocks
+        let damage = Self.damage(stresses: stresses, blocks: blocks, curve: curve, correction: settings.correction)
         let worst = damage.indices.max { damage[$0] < damage[$1] }
         let worstDamage = worst.map { damage[$0] } ?? 0
         var safety = Double.infinity
-        if let first = settings.blocks.first, let peak = stresses.max() {
-            safety = goodmanSafetyFactor(amplitude: first.amplitudeFactor * peak, mean: first.meanFactor * peak, curve: curve)
+        // The first block, or the largest cycle of a counted spectrum.
+        if let first = blocks.first {
+            for peak in [stresses.max() ?? 0, stresses.min() ?? 0] where peak != 0 {
+                safety = min(safety, goodmanSafetyFactor(amplitude: first.amplitudeFactor * peak, mean: first.meanFactor * peak, curve: curve))
+            }
         }
-        var notes = [L("Von Mises equivalent stress with the sign of the mean factor; no multiaxial or critical-plane assessment.")]
+        var notes = [isSigned
+            ? L("Von Mises stress with the sign of the largest principal stress; no critical-plane assessment.")
+            : L("Von Mises equivalent stress with the sign of the mean factor; no multiaxial or critical-plane assessment.")]
+        if settings.spectrum != nil {
+            notes.append(L("All stresses follow the one signal in proportion. Preload, press fits and contact do not scale that way."))
+        }
         if curve.isEstimated {
             notes.append(L("Fatigue strength estimated from Rm (Shigley): enter a measured σ_W in Materials for a real assessment."))
         }

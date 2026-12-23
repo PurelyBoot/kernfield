@@ -789,7 +789,7 @@ enum FEMRegionNodeMapper {
                 add([n[1], n[2], n[6], n[5]])
                 add([n[2], n[3], n[7], n[6]])
                 add([n[3], n[0], n[4], n[7]])
-            } else if n.count == 4 {
+            } else if n.count == 4 || n.count == 10 {
                 add([n[0], n[1], n[2]])
                 add([n[0], n[1], n[3]])
                 add([n[1], n[2], n[3]])
@@ -802,6 +802,12 @@ enum FEMRegionNodeMapper {
             exterior.insert(face.b)
             exterior.insert(face.c)
             if face.d != 0 { exterior.insert(face.d) }
+        }
+        // Mid-side nodes of quadratic tetrahedra on exterior faces.
+        for element in mesh.elements where element.nodeIDs.count == 10 {
+            for face in FEMNodalLoadDistribution.elementFaces(element.nodeIDs) where faceCount[Face(face.corners)] == 1 {
+                exterior.formUnion(face.mids)
+            }
         }
         return exterior
     }
@@ -967,7 +973,7 @@ enum FEMRegionNodeMapper {
         return (v.0 / len, v.1 / len, v.2 / len)
     }
 
-    private static func distancePointToTriangle(
+    static func distancePointToTriangle(
         _ p: (Double, Double, Double),
         _ a: (Double, Double, Double),
         _ b: (Double, Double, Double),

@@ -59,10 +59,22 @@ final class CalculiXSolverAdapter: SolverAdapter {
         material: EngineeringMaterial,
         settings: FEMAnalysisSettings,
         sourceSTLPath: String? = nil,
+        tetSource: FEMTetGeometrySource? = nil,
+        bodyMaterials: [Int: EngineeringMaterial] = [:],
+        usesSizeField: Bool = false,
         onProgress: @escaping @MainActor (String, Double) -> Void
     ) async throws {
         let pipeline = CalculiXMeshPipeline(compute: compute, settings: computeSettings)
         let meshStartedAt = Date()
+        // Face picks refer to the project STL triangle indices, not to the voxelized case geometry.
+        let mappingSTL = sourceSTLPath
+            ?? URL(fileURLWithPath: casePath).appendingPathComponent(CalculiXCaseBuilder.geometryFileName).path
+        try await Task.detached {
+            let needsPicks = settings.usesConformingMesh && !settings.tetMesh.refinements.isEmpty
+            try CalculiXMeshPipeline.prepareMeshMethod(
+                casePath: casePath, settings: settings, stlMesh: needsPicks ? try STLAnalyzer().parseSTL(at: mappingSTL) : nil,
+                source: tetSource, usesSizeField: usesSizeField)
+        }.value
         do {
             let result = try await pipeline.run(casePath: casePath, elementSizeMillimetres: settings.elementSizeMillimetres) { message, progress in
                 // Keep early mesh phase in the first third of the bar.
@@ -75,10 +87,8 @@ final class CalculiXSolverAdapter: SolverAdapter {
         }
         let inputStartedAt = Date()
         await onProgress(L("Writing CalculiX job.inp…"), 0.35)
-        // Face picks refer to the project STL triangle indices — not the voxelized case geometry.
-        let mappingSTL = sourceSTLPath
-            ?? URL(fileURLWithPath: casePath).appendingPathComponent(CalculiXCaseBuilder.geometryFileName).path
         var writer = inpWriter
+        writer.bodyMaterials = bodyMaterials
         writer.solverMemoryGiB = Double(computeSettings.effectiveResources().memoryGiB)
         let (progressStream, progressContinuation) = AsyncStream<(String, Double)>.makeStream()
         let progressTask = Task {
@@ -88,7 +98,8 @@ final class CalculiXSolverAdapter: SolverAdapter {
         }
         do {
             _ = try await Task.detached {
-                try writer.writeJob(
+                if settings.usesConformingMesh { try Self.recordParts(casePath: casePath, settings: settings) }
+                return try writer.writeJob(
                     casePath: casePath,
                     material: material,
                     settings: settings,
@@ -110,6 +121,19 @@ final class CalculiXSolverAdapter: SolverAdapter {
         await onProgress(L("Mesh + job.inp ready."), 1)
     }
 
+    /// Part list and touching surfaces for the contact settings.
+    static func recordParts(casePath: String, settings: FEMAnalysisSettings) throws {
+        let url = URL(fileURLWithPath: casePath).appendingPathComponent(CalculiXVoxelMesher.meshFileName)
+        let mesh = try CalculiXInpWriter.parseMSH2(at: url)
+        let surface = FEMConformingSurface(mesh: mesh)
+        var parts = FEMMeshAssembly(bodies: FEMMeshAssembly.bodies(of: mesh, positions: surface.positions))
+        if parts.bodies.count > 1 {
+            parts.contacts = surface.contactPairs(toleranceMetres: max(settings.contact.searchToleranceMillimetres, 1e-3) * 1e-3).map {
+                FEMMeshContact(bodyA: $0.bodyA, bodyB: $0.bodyB, areaSquareMillimetres: $0.areaSquareMetres * 1e6)
+            }
+        }
+        try parts.write(casePath: casePath)
+    }
 
     func run(project: EngineeringProject) async throws {
         throw SolverAdapterError.notImplemented(.run)

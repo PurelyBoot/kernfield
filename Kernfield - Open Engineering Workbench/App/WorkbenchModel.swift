@@ -119,7 +119,21 @@ final class WorkbenchModel {
     var activeGeometrySHA256: String?
     var geometrySourceChanged = false
     /// Parsed STL for face picking / highlights — avoids re-parsing huge aircraft meshes on every click.
-    var cachedImportedSTLMesh: STLMesh?
+    var cachedImportedSTLMesh: STLMesh? {
+        didSet {
+            femSolidVolume = nil
+            guard let mesh = cachedImportedSTLMesh else { return }
+            solidVolumeGeneration &+= 1
+            let generation = solidVolumeGeneration
+            Task { [weak self] in
+                let volume = await Task.detached(priority: .utility) { OptimizationGeometry.volume(of: mesh) }.value
+                if self?.solidVolumeGeneration == generation, self?.cachedImportedSTLMesh != nil { self?.femSolidVolume = volume }
+            }
+        }
+    }
+    /// Volume of the work mesh [mm³], for the tetrahedra estimate.
+    var femSolidVolume: Double?
+    @ObservationIgnored private var solidVolumeGeneration = 0
     /// Prebuilt solid from bgcode/gcode (or loaded sidecar) — preferred by FEM / Topo-Opt.
     var cachedImportedVoxelSolid: VoxelSolid?
     var geometryAnalysisText: String = L("No geometry imported yet.")
@@ -266,7 +280,20 @@ final class WorkbenchModel {
     var femMeshQualityReport: FEMMeshQualityReport?
     var femSolveStatusText: String = L("No FEM solve yet.")
     var femResultsSummary: CalculiXSolveSummary?
-    var femNodalResults: FEMNodalResults?
+    var femNodalResults: FEMNodalResults? {
+        didSet { if femNodalResults == nil { femCouplingResults = nil; femErrorEstimate = nil; femFatigueResult = nil } }
+    }
+    /// Parts and touching surfaces of the last tetrahedral mesh.
+    var femMeshAssembly: FEMMeshAssembly?
+    var femCouplingResults: FEMCouplingResults?
+    var femErrorEstimate: FEMErrorEstimate?
+    var femAdaptivePasses: [FEMAdaptivePass] = []
+    var femConvergenceStudy: FEMConvergenceStudy?
+    var isFEMStudyRunning = false
+    var femStudyMessage = ""
+    @ObservationIgnored var femStudyTask: Task<Void, Never>?
+    /// Corners of the evaluation path [mm].
+    var femPathPoints: [SIMD3<Double>] = []
     var femResultsMesh: ResultsMeshData?
     /// Eigenmodes of a modal solve; `femNodalResults` then holds the selected mode shape.
     var femModalResults: FEMModalResults?
@@ -765,6 +792,9 @@ final class WorkbenchModel {
 
     var femElementEstimate: FEMElementEstimate? {
         guard let box = geometryBoundingBox else { return nil }
+        if femSettings.usesConformingMesh {
+            return FEMElementEstimate.tetrahedra(volumeCubicMillimetres: femSolidVolume, boundingBox: box, elementSizeMillimetres: femSettings.elementSizeMillimetres)
+        }
         return FEMElementEstimate.estimate(
             boundingBox: box,
             elementSizeMillimetres: femSettings.elementSizeMillimetres
@@ -833,6 +863,11 @@ final class WorkbenchModel {
         rakeNudgeTask = nil
         cfdStreamlineRakeBusy = false
         femDisplacementWarning = nil
+        femMeshAssembly = nil
+        femAdaptivePasses = []
+        femConvergenceStudy = nil
+        femStudyMessage = ""
+        femPathPoints = []
 
         calculiXCaseName = ""
         calculiXCasePath = ""
@@ -2542,7 +2577,7 @@ final class WorkbenchModel {
         }
     }
 
-    func runCalculiXMesh() async {
+    func runCalculiXMesh(usesSizeField: Bool = false) async {
         guard !isComputeBusy, !isSimulationRunning, !isFEMSimulationRunning else { return }
         guard verifyCaseGeometry(moduleID: "fem.calculix") else { return }
         guard !calculiXCasePath.isEmpty else {
@@ -2562,7 +2597,7 @@ final class WorkbenchModel {
         femMeshStatusText = computeDetail
         computeBackend.clearOperationPresentation()
 
-        let needsGmsh = !CalculiXMeshPipeline.prefersPrebuiltVoxelMesh(casePath: calculiXCasePath)
+        let needsGmsh = femSettings.usesConformingMesh || !CalculiXMeshPipeline.prefersPrebuiltVoxelMesh(casePath: calculiXCasePath)
             && !CalculiXMeshPipeline.isPendingVoxelMesh(casePath: calculiXCasePath)
 
         // Voxel path is fully local (mesh.msh already on disk) — skip Multipass mount checks.
@@ -2604,13 +2639,17 @@ final class WorkbenchModel {
         }
 
         let adapter = CalculiXSolverAdapter(compute: computeBackend, computeSettings: computeSettings)
+        let tetSource = await femTetGeometrySource()
         ComputeTimingStore.remove(casePath: calculiXCasePath, stages: ["gmsh volume mesh", "Voxel mesh reuse", "job.inp generation", "CalculiX solver", "Result loading"])
         do {
             try await adapter.mesh(
                 casePath: calculiXCasePath,
                 material: material,
                 settings: femSettings,
-                sourceSTLPath: importedGeometryPath.isEmpty ? nil : importedGeometryPath
+                sourceSTLPath: importedGeometryPath.isEmpty ? nil : importedGeometryPath,
+                tetSource: tetSource,
+                bodyMaterials: femBodyMaterials,
+                usesSizeField: usesSizeField
             ) { [weak self] message, progress in
                 guard let self else { return }
                 self.computeDetail = message
@@ -2626,6 +2665,7 @@ final class WorkbenchModel {
                 settings: femSettings,
                 material: material
             )
+            femMeshAssembly = femSettings.usesConformingMesh ? FEMMeshAssembly.load(casePath: calculiXCasePath) : nil
             femResultsSummary = nil
             femNodalResults = nil
             femResultsMesh = nil
@@ -2712,6 +2752,7 @@ final class WorkbenchModel {
         manifest.surfaceLoads = settings.surfaceLoads
         manifest.surfaceSupports = settings.surfaceSupports
         manifest.elementSizeMillimetres = settings.elementSizeMillimetres
+        manifest.elementOrder = settings.elementOrder == .second ? 2 : 1
         manifest.gravityMagnitude = settings.gravityMagnitude
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -2975,6 +3016,8 @@ final class WorkbenchModel {
             let regions = femSettings.surfaceLoads.map(\.region)
                 + femSettings.surfaceSupports.map(\.region)
                 + femSettings.surfaceMoments.map(\.region)
+                + femSettings.bearings.map(\.region)
+                + femSettings.bolts.flatMap { [$0.headRegion, $0.threadRegion] }
                 + settings.preserveRegions
             let loads = femSettings.surfaceLoads
             let systems = femSettings.coordinateSystems
@@ -3075,7 +3118,8 @@ final class WorkbenchModel {
 
     /// Residual safety vs yield, using the same actual peak as the Topo-Opt guard.
     var femResidualSafetyFactor: Double? {
-        guard let yield = selectedFEMMaterial?.yieldStrengthPa, yield > 0,
+        if let nodal = femNodalResults, let part = femGoverningPart(nodal) { return part.yield / part.peak }
+        guard let yield = femEffectiveMaterial?.yieldStrengthPa, yield > 0,
               let peak = femNodalResults?.maxVonMises,
               peak > 0 else { return nil }
         return yield / peak
@@ -3084,8 +3128,9 @@ final class WorkbenchModel {
     /// Peak / allowable(design SF). >1 means over design allowable.
     var femStressUtilization: Double? {
         guard resultInputWarning(moduleID: "fem.calculix") == nil else { return nil }
-        guard let yield = selectedFEMMaterial?.yieldStrengthPa, yield > 0,
-              let peak = femNodalResults?.maxVonMises,
+        let part = femNodalResults.flatMap(femGoverningPart)
+        guard let yield = part?.yield ?? femEffectiveMaterial?.yieldStrengthPa, yield > 0,
+              let peak = part?.peak ?? femNodalResults?.maxVonMises,
               peak > 0 else { return nil }
         let allowable = topoSettings.allowableStressPa(yieldStrengthPa: yield)
         guard allowable > 0 else { return nil }
@@ -3261,7 +3306,8 @@ final class WorkbenchModel {
         let generation = femResultsLoadGeneration
         let casePath = calculiXCasePath
         let preferredQuantity = femColorQuantity
-        let yield = selectedFEMMaterial?.yieldStrengthPa
+        let yield = femEffectiveMaterial?.yieldStrengthPa
+        let hasPartMaterials = !femBodyMaterials.isEmpty
         let designSF = topoSettings.safetyFactor
         femSolveStatusText = L("Loading FEM results…")
         Task {
@@ -3276,7 +3322,7 @@ final class WorkbenchModel {
                 return (summary, nodal, mesh)
             }.value
             guard generation == femResultsLoadGeneration, casePath == calculiXCasePath else { return }
-            applyLoadedCalculiXResults(summary: loaded.0, nodal: loaded.1, prebuiltMesh: loaded.2)
+            applyLoadedCalculiXResults(summary: loaded.0, nodal: loaded.1, prebuiltMesh: hasPartMaterials ? nil : loaded.2)
         }
     }
 
@@ -3318,6 +3364,7 @@ final class WorkbenchModel {
                 femSolveStatusText = error.localizedDescription
             }
         }
+        femMeshAssembly = femSettings.usesConformingMesh ? FEMMeshAssembly.load(casePath: calculiXCasePath) : nil
         guard let nodal else {
             femNodalResults = nil
             femResultsMesh = nil
@@ -3325,6 +3372,7 @@ final class WorkbenchModel {
             return
         }
         femNodalResults = nodal
+        refreshFEMDerivedResults()
         refreshFEMFatigue()
         // Set scale references BEFORE building the preview mesh — otherwise the first
         // paint uses the default tiny displayU and turns the Benchy into a "football".
@@ -3373,10 +3421,11 @@ final class WorkbenchModel {
             femResultsMesh = nil
             return
         }
-        let yield = selectedFEMMaterial?.yieldStrengthPa
+        let yield = femEffectiveMaterial?.yieldStrengthPa
         let quantity = Self.femDisplayQuantity(preferred: femColorQuantity, nodal: nodal, hasYield: yield != nil)
         femColorQuantity = quantity
-        femResultsMesh = nodal.meshData(quantity: quantity, yieldStrengthPa: yield, designSafetyFactor: topoSettings.safetyFactor)
+        femResultsMesh = nodal.meshData(quantity: quantity, yieldStrengthPa: yield, designSafetyFactor: topoSettings.safetyFactor,
+                                       nodeYields: quantity == .safetyFactor ? femNodeYields(nodal) : nil)
     }
 
     func loadCFDSurfacePreview() {

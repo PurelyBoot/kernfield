@@ -440,7 +440,7 @@ enum GmshSTEPConverter {
         }
     }
 
-    private static func gmshExecutable() throws -> URL {
+    static func gmshExecutable() throws -> URL {
         var candidates = [
             "/opt/homebrew/bin/gmsh",
             "/usr/local/bin/gmsh",

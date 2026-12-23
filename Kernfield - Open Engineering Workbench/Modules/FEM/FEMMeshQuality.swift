@@ -32,8 +32,10 @@ enum FEMMeshQuality {
         var degenerate = 0
 
         for element in mesh.elements {
-            let points = element.nodeIDs.compactMap { positions[$0] }
-            guard points.count == element.nodeIDs.count else { degenerate += 1; continue }
+            // Corner nodes only: a mid-side node halves an edge, not the quality.
+            let cornerIDs = element.nodeIDs.count == 10 ? Array(element.nodeIDs.prefix(4)) : element.nodeIDs
+            let points = cornerIDs.compactMap { positions[$0] }
+            guard points.count == cornerIDs.count else { degenerate += 1; continue }
             var elementMin = Double.greatestFiniteMagnitude
             var elementMax = 0.0
             for i in points.indices {

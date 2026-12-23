@@ -81,7 +81,7 @@ struct CalculiXCaseBuilder {
         let meshSource: String
         var effectiveVoxelCellMillimetres: Double?
 
-        if deferVoxelMesh {
+        if deferVoxelMesh || settings.usesConformingMesh {
             try fileManager.copyItem(at: sourceSTL, to: destinationSTL)
             if let prebuiltSolid {
                 _ = try? VoxelSolidStore.write(prebuiltSolid, nextToSTL: destinationSTL)

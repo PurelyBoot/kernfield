@@ -1,6 +1,2206 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@: %.0f cycles from %d values, signal %.4g to %.4g, solved at %.4g" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: %.0f Zyklen aus %d Werten, Signal %.4g bis %.4g, gerechnet bei %.4g"
+          }
+        }
+      }
+    },
+    "%lld bolt(s)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Schraube(n)"
+          }
+        }
+      }
+    },
+    "%lld rows without numbers were skipped." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Zeilen ohne Zahlen wurden übersprungen."
+          }
+        }
+      }
+    },
+    "0 = automatic." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "0 = automatisch."
+          }
+        }
+      }
+    },
+    "A peak that keeps growing from pass to pass sits at a sharp inner corner and has no finite value. Add the real rounding there." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wächst die Spitze von Durchgang zu Durchgang weiter, liegt sie an einer scharfen Innenkante und hat keinen endlichen Wert. Dort die echte Rundung modellieren."
+          }
+        }
+      }
+    },
+    "Adaptive mesh" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adaptives Netz"
+          }
+        }
+      }
+    },
+    "Add bearing…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lager hinzufügen…"
+          }
+        }
+      }
+    },
+    "Add bolt…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schraube hinzufügen…"
+          }
+        }
+      }
+    },
+    "Add finer mesh" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feineres Netz hinzufügen"
+          }
+        }
+      }
+    },
+    "Add row" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeile hinzufügen"
+          }
+        }
+      }
+    },
+    "Additional force" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zusatzkraft"
+          }
+        }
+      }
+    },
+    "All passes done: estimated error %.1f %%." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Durchgänge fertig: geschätzter Fehler %.1f %%."
+          }
+        }
+      }
+    },
+    "All stresses follow the one signal in proportion. Preload, press fits and contact do not scale that way." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Spannungen folgen proportional diesem einen Signal. Vorspannung, Presssitze und Kontakt skalieren nicht so."
+          }
+        }
+      }
+    },
+    "Amplitude" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amplitude"
+          }
+        }
+      }
+    },
+    "Amplitudes and cycle counts must not be negative." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amplituden und Zyklenzahlen dürfen nicht negativ sein."
+          }
+        }
+      }
+    },
+    "As the analysis" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wie die Analyse"
+          }
+        }
+      }
+    },
+    "Assembled at [°C]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Montiert bei [°C]"
+          }
+        }
+      }
+    },
+    "At %.0f °C: E = %.1f GPa, yield strength %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bei %.0f °C: E = %.1f GPa, Streckgrenze %@"
+          }
+        }
+      }
+    },
+    "At this temperature the part is free of thermal stress." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bei dieser Temperatur ist das Teil frei von Wärmespannungen."
+          }
+        }
+      }
+    },
+    "Axial force" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Axialkraft"
+          }
+        }
+      }
+    },
+    "Axial force only. Bolt bending, thread stripping and settling need a separate check (VDI 2230)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur Axialkraft. Schraubenbiegung, Ausreißen des Gewindes und Setzen getrennt nachweisen (VDI 2230)."
+          }
+        }
+      }
+    },
+    "Axial stiffness [N/µm]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Axialsteifigkeit [N/µm]"
+          }
+        }
+      }
+    },
+    "Back to blocks" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zurück zu Blöcken"
+          }
+        }
+      }
+    },
+    "Bearing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lager"
+          }
+        }
+      }
+    },
+    "Bearing %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lager %lld"
+          }
+        }
+      }
+    },
+    "Bearing “%@” needs a cylindrical seat." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lager „%@“ braucht einen zylindrischen Sitz."
+          }
+        }
+      }
+    },
+    "Bearings and bolts need the conforming tetrahedral mesh." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lager und Schrauben brauchen das geometrietreue Tetraedernetz."
+          }
+        }
+      }
+    },
+    "Bearings, bolts and rotation" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lager, Schrauben und Drehung"
+          }
+        }
+      }
+    },
+    "Below the endurance limit" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unterhalb der Dauerfestigkeit"
+          }
+        }
+      }
+    },
+    "Between all parts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zwischen allen Teilen"
+          }
+        }
+      }
+    },
+    "Bolt" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schraube"
+          }
+        }
+      }
+    },
+    "Bolt %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schraube %lld"
+          }
+        }
+      }
+    },
+    "Bolt “%@” has no clear axis." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schraube „%@“ hat keine eindeutige Achse."
+          }
+        }
+      }
+    },
+    "Bolt “%@” needs a preload above 0 N." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schraube „%@“ braucht eine Vorspannkraft über 0 N."
+          }
+        }
+      }
+    },
+    "Bolt “%@”: no element face lies under the head. Refine the mesh there or check the bolt size." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schraube „%@“: Unter dem Kopf liegt keine Elementfläche. Netz dort verfeinern oder Schraubengröße prüfen."
+          }
+        }
+      }
+    },
+    "Bolt “%@”: the head must sit in front of the thread or nut." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schraube „%@“: Der Kopf muss vor dem Gewinde oder der Mutter sitzen."
+          }
+        }
+      }
+    },
+    "Bolt, step 1 of 2: click the face under the head, then ✓." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schraube, Schritt 1 von 2: Fläche unter dem Kopf anklicken, dann ✓."
+          }
+        }
+      }
+    },
+    "Bolt, step 2 of 2: click the threaded bore or the nut face, then ✓." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schraube, Schritt 2 von 2: Gewindebohrung oder Mutternauflage anklicken, dann ✓."
+          }
+        }
+      }
+    },
+    "Bolts and bearings need the conforming tetrahedral mesh. Choose it on the Mesh page and mesh again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schrauben und Lager brauchen das geometrietreue Tetraedernetz. Auf der Seite „Netz“ wählen und neu vernetzen."
+          }
+        }
+      }
+    },
+    "Bolts, bearings and contact" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schrauben, Lager und Kontakt"
+          }
+        }
+      }
+    },
+    "Bolts, bearings and contact need the conforming tetrahedral mesh. Choose it on the Mesh page." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schrauben, Lager und Kontakt brauchen das geometrietreue Tetraedernetz. Auf der Seite „Netz“ wählen."
+          }
+        }
+      }
+    },
+    "Bonded" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fest verbunden"
+          }
+        }
+      }
+    },
+    "Centre [mm]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schwerpunkt [mm]"
+          }
+        }
+      }
+    },
+    "Centrifugal load of a rotating part" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fliehkraft eines drehenden Teils"
+          }
+        }
+      }
+    },
+    "Click points on the part · %lld set" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Punkte auf dem Teil anklicken · %lld gesetzt"
+          }
+        }
+      }
+    },
+    "Click the cylindrical seat, then confirm with ✓. The seat is held by its mean displacement, so the ring may deform and turn; no node is clamped." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zylindrischen Sitz anklicken, dann mit ✓ bestätigen. Der Sitz wird über seine mittlere Verschiebung gehalten und darf sich verformen und drehen; kein Knoten wird eingespannt."
+          }
+        }
+      }
+    },
+    "Click the faces in the preview, then confirm with ✓. For an edge, pick the face or both faces next to it and choose the outline or the shared edges." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flächen in der Vorschau anklicken, dann mit ✓ bestätigen. Für eine Kante die angrenzende Fläche oder beide Nachbarflächen wählen und „Rand der Auswahl“ oder „Kanten zwischen den Flächen“ einstellen."
+          }
+        }
+      }
+    },
+    "Click the point whose stress the study compares." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Punkt anklicken, dessen Spannung die Studie vergleicht."
+          }
+        }
+      }
+    },
+    "Click two or more points on the surface. The path runs straight between them, also through the material." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zwei oder mehr Punkte auf der Oberfläche anklicken. Der Pfad verläuft gerade dazwischen, auch durch das Material."
+          }
+        }
+      }
+    },
+    "Column %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spalte %lld"
+          }
+        }
+      }
+    },
+    "Conforming tetrahedra (Gmsh)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geometrietreue Tetraeder (Gmsh)"
+          }
+        }
+      }
+    },
+    "Constant (room temperature values)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konstant (Werte bei Raumtemperatur)"
+          }
+        }
+      }
+    },
+    "Contact" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kontakt"
+          }
+        }
+      }
+    },
+    "Contact between parts needs a STEP assembly; an STL holds no separate solids." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kontakt zwischen Teilen braucht eine STEP-Baugruppe; ein STL enthält keine getrennten Körper."
+          }
+        }
+      }
+    },
+    "Contact needs the conforming tetrahedral mesh." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kontakt braucht das geometrietreue Tetraedernetz."
+          }
+        }
+      }
+    },
+    "Contact with friction" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kontakt mit Reibung"
+          }
+        }
+      }
+    },
+    "Content" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inhalt"
+          }
+        }
+      }
+    },
+    "Counted cycles" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gezählte Zyklen"
+          }
+        }
+      }
+    },
+    "Counts areas under compression as compression, so a mean value there is not treated as harmful tension." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wertet Druckbereiche als Druck, sodass ein Mittelwert dort nicht als schädlicher Zug zählt."
+          }
+        }
+      }
+    },
+    "Cumulative cycles" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Summenhäufigkeit"
+          }
+        }
+      }
+    },
+    "Decisive part: %@, %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maßgebendes Teil: %@, %@."
+          }
+        }
+      }
+    },
+    "Distance from the first point [mm]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abstand vom ersten Punkt [mm]"
+          }
+        }
+      }
+    },
+    "Distance over which the elements grow back to the general size." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strecke, auf der die Elemente wieder zur allgemeinen Größe anwachsen."
+          }
+        }
+      }
+    },
+    "E" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "E"
+          }
+        }
+      }
+    },
+    "Edge length of the elements. For voxels it must be ≤ the thinnest feature (mast–jib junction, boom walls) or those parts vanish from the solid. Smaller = more elements and longer solves." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kantenlänge der Elemente. Bei Voxeln muss sie ≤ dem dünnsten Detail sein, sonst verschwindet es aus dem Körper. Kleiner = mehr Elemente und längere Rechnung."
+          }
+        }
+      }
+    },
+    "Edges between the selected faces" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kanten zwischen den Flächen"
+          }
+        }
+      }
+    },
+    "Element %@ mm · tetrahedra without curvature and local refinement" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Element %@ mm · Tetraeder ohne Krümmungs- und lokale Verfeinerung"
+          }
+        }
+      }
+    },
+    "Elements per full circle" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elemente je Vollkreis"
+          }
+        }
+      }
+    },
+    "Enter the signal value that belongs to the analysed load case (not 0)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signalwert eingeben, der zum gerechneten Lastfall gehört (nicht 0)."
+          }
+        }
+      }
+    },
+    "Estimated error" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geschätzter Fehler"
+          }
+        }
+      }
+    },
+    "Estimated error of the whole stress field (energy norm). 5 % is a good start. Single peak stresses can be further off." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geschätzter Fehler des gesamten Spannungsfelds (Energienorm). 5 % sind ein guter Start. Einzelne Spannungsspitzen können stärker abweichen."
+          }
+        }
+      }
+    },
+    "Estimated mesh error %.1f %% (energy norm)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geschätzter Netzfehler %.1f %% (Energienorm)."
+          }
+        }
+      }
+    },
+    "Eurocode reduction factors" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abminderungsfaktoren nach Eurocode"
+          }
+        }
+      }
+    },
+    "Example: the case was solved with 500 N and the signal is a force in N, so enter 500. All stresses scale with the signal." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beispiel: Gerechnet wurde mit 500 N und das Signal ist eine Kraft in N, dann 500 eingeben. Alle Spannungen skalieren mit dem Signal."
+          }
+        }
+      }
+    },
+    "Extrapolated" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Extrapoliert"
+          }
+        }
+      }
+    },
+    "Extrapolated to an infinitely fine mesh: %.4g %@ (order %.1f)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Extrapoliert auf ein unendlich feines Netz: %.4g %@ (Ordnung %.1f)."
+          }
+        }
+      }
+    },
+    "Faces of two parts closer than this become a contact pair." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flächen zweier Teile mit kleinerem Abstand werden zum Kontaktpaar."
+          }
+        }
+      }
+    },
+    "Finer elements on small radii and bores. 0 switches this off." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feinere Elemente an kleinen Radien und Bohrungen. 0 schaltet das ab."
+          }
+        }
+      }
+    },
+    "First-order tetrahedra are far too stiff in bending. Use 2nd order for results." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tetraeder 1. Ordnung sind bei Biegung viel zu steif. Für Ergebnisse die 2. Ordnung verwenden."
+          }
+        }
+      }
+    },
+    "Fixed bearing (radial + axial)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Festlager (radial + axial)"
+          }
+        }
+      }
+    },
+    "Floating bearing (radial)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loslager (radial)"
+          }
+        }
+      }
+    },
+    "For a large picked face, only the elements below the screw head carry the force." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bei einer großen gewählten Fläche tragen nur die Elemente unter dem Schraubenkopf die Kraft."
+          }
+        }
+      }
+    },
+    "For cylindrical roller bearings and bearing pairs. Deep-groove ball bearings let the shaft tilt." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für Zylinderrollenlager und Lagerpaare. Rillenkugellager lassen die Welle kippen."
+          }
+        }
+      }
+    },
+    "For tetrahedra: 2nd order has mid-side nodes on the curved surface and bends correctly. The voxel mesh always uses first-order hexahedra (C3D8I, or C3D8 on very large meshes)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bei Tetraedern: Die 2. Ordnung hat Mittelknoten auf der gekrümmten Fläche und bildet Biegung richtig ab. Das Voxelnetz nutzt immer Hexaeder 1. Ordnung (C3D8I, bei sehr großen Netzen C3D8)."
+          }
+        }
+      }
+    },
+    "Friction µ" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reibwert µ"
+          }
+        }
+      }
+    },
+    "Frictionless contact" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reibungsfreier Kontakt"
+          }
+        }
+      }
+    },
+    "From the bearing data sheet. 0 = rigid." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus dem Lagerdatenblatt. 0 = starr."
+          }
+        }
+      }
+    },
+    "From the stress jumps between neighbouring elements. The adaptive mesh on the Mesh page reduces it where it matters." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus den Spannungssprüngen zwischen Nachbarelementen. Das adaptive Netz auf der Seite „Netz“ verringert ihn dort, wo es zählt."
+          }
+        }
+      }
+    },
+    "Gmsh meshes the STL surface. Its facets stay in the mesh; import a STEP for true roundings." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gmsh vernetzt die STL-Oberfläche. Deren Facetten bleiben im Netz; für echte Rundungen ein STEP importieren."
+          }
+        }
+      }
+    },
+    "Gmsh meshes the exact STEP surface." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gmsh vernetzt die exakte STEP-Oberfläche."
+          }
+        }
+      }
+    },
+    "Goodman safety factor (largest cycle)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Goodman-Sicherheit (größter Zyklus)"
+          }
+        }
+      }
+    },
+    "Holds the torque" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hält das Drehmoment"
+          }
+        }
+      }
+    },
+    "Import load history (CSV)…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lastverlauf importieren (CSV)…"
+          }
+        }
+      }
+    },
+    "In the thread and under the head. Only used to convert between preload and tightening torque." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im Gewinde und unter dem Kopf. Dient nur zur Umrechnung zwischen Vorspannkraft und Anziehdrehmoment."
+          }
+        }
+      }
+    },
+    "Interference on the diameter [mm]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übermaß am Durchmesser [mm]"
+          }
+        }
+      }
+    },
+    "Keep parts separate and solve the contact" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teile getrennt lassen und Kontakt rechnen"
+          }
+        }
+      }
+    },
+    "Largest displacement" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Größte Verschiebung"
+          }
+        }
+      }
+    },
+    "Largest pressure" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Größte Pressung"
+          }
+        }
+      }
+    },
+    "Largest principal stress" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Größte Hauptspannung"
+          }
+        }
+      }
+    },
+    "Largest von Mises stress" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Größte Vergleichsspannung"
+          }
+        }
+      }
+    },
+    "Linearised section stress (von Mises): membrane %.1f MPa, membrane + bending %.1f / %.1f MPa, peak %.1f MPa." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linearisierte Schnittspannung (von Mises): Membran %.1f MPa, Membran + Biegung %.1f / %.1f MPa, Spitze %.1f MPa."
+          }
+        }
+      }
+    },
+    "Load only the ring under the head" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur den Ring unter dem Kopf belasten"
+          }
+        }
+      }
+    },
+    "Load over time" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last über der Zeit"
+          }
+        }
+      }
+    },
+    "Load-to-support path is plausible for this single connected part." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Lastpfad zur Lagerung ist für dieses zusammenhängende Teil plausibel."
+          }
+        }
+      }
+    },
+    "Loads can also pass through the contacts. Check that no part is held by friction or contact alone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lasten können auch über die Kontakte laufen. Prüfen, dass kein Teil nur durch Reibung oder Kontakt gehalten wird."
+          }
+        }
+      }
+    },
+    "Material values" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Werkstoffwerte"
+          }
+        }
+      }
+    },
+    "Mean pressure" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mittlere Pressung"
+          }
+        }
+      }
+    },
+    "Mean value" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mittelwert"
+          }
+        }
+      }
+    },
+    "Mesh again after changing contact, materials or interference." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach Änderungen an Kontakt, Werkstoffen oder Übermaß neu vernetzen."
+          }
+        }
+      }
+    },
+    "Mesh convergence study" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Netzkonvergenzstudie"
+          }
+        }
+      }
+    },
+    "Mesh once to list the parts and the pairs that touch." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einmal vernetzen, dann erscheinen die Teile und die sich berührenden Paare."
+          }
+        }
+      }
+    },
+    "Mesh type" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Netztyp"
+          }
+        }
+      }
+    },
+    "Miner elementary (slope k continues)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Miner elementar (Neigung k läuft weiter)"
+          }
+        }
+      }
+    },
+    "Miner modified after Haibach (slope 2k − 1)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Miner modifiziert nach Haibach (Neigung 2k − 1)"
+          }
+        }
+      }
+    },
+    "Miner original (no damage below the limit)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Miner original (keine Schädigung unterhalb)"
+          }
+        }
+      }
+    },
+    "No parts touch. Raise the search distance if they should." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Teile berühren sich. Falls doch, den Suchabstand erhöhen."
+          }
+        }
+      }
+    },
+    "Node limit" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Knotengrenze"
+          }
+        }
+      }
+    },
+    "None (0)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keiner (0)"
+          }
+        }
+      }
+    },
+    "Normal force" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Normalkraft"
+          }
+        }
+      }
+    },
+    "Normal stress along the path" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Normalspannung entlang des Pfads"
+          }
+        }
+      }
+    },
+    "Off: touching parts of the STEP file are merged into one solid. On: each part keeps its own mesh and may slide, lift off or be pressed in. Contact solves take several times longer." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus: Sich berührende Teile der STEP-Datei verschmelzen zu einem Körper. Ein: Jedes Teil behält sein eigenes Netz und kann gleiten, abheben oder eingepresst sein. Kontaktrechnungen dauern um ein Mehrfaches länger."
+          }
+        }
+      }
+    },
+    "One row per sample with a header line; comma or semicolon separated. Kernfield counts the cycles with the rainflow method (ASTM E1049). Already counted spectra with amplitude and cycles work too." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Zeile je Messwert mit Kopfzeile, getrennt durch Komma oder Semikolon. Kernfield zählt die Zyklen mit dem Rainflow-Verfahren (ASTM E1049). Bereits gezählte Kollektive mit Amplitude und Zyklenzahl gehen auch."
+          }
+        }
+      }
+    },
+    "One uniform temperature. Stiffness, yield strength and thermal expansion follow the material values at that temperature." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine einheitliche Temperatur. Steifigkeit, Streckgrenze und Wärmedehnung folgen den Werkstoffwerten bei dieser Temperatur."
+          }
+        }
+      }
+    },
+    "Operating [°C]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Betrieb [°C]"
+          }
+        }
+      }
+    },
+    "Outline of the selection" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rand der Auswahl"
+          }
+        }
+      }
+    },
+    "Own table" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eigene Tabelle"
+          }
+        }
+      }
+    },
+    "Own vector" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eigener Vektor"
+          }
+        }
+      }
+    },
+    "Pair" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paar"
+          }
+        }
+      }
+    },
+    "Part %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teil %lld"
+          }
+        }
+      }
+    },
+    "Part at operating temperature" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teil bei Betriebstemperatur"
+          }
+        }
+      }
+    },
+    "Parts and contact" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teile und Kontakt"
+          }
+        }
+      }
+    },
+    "Pass" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Durchgang"
+          }
+        }
+      }
+    },
+    "Pass %d: error %.1f %%, refining to about %d nodes…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Durchgang %d: Fehler %.1f %%, verfeinere auf etwa %d Knoten…"
+          }
+        }
+      }
+    },
+    "Peak stress" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spannungsspitze"
+          }
+        }
+      }
+    },
+    "Pick a probe point and run the study again to see this value." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Messpunkt wählen und die Studie erneut starten, um diesen Wert zu sehen."
+          }
+        }
+      }
+    },
+    "Pick points on the part…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Punkte auf dem Teil wählen…"
+          }
+        }
+      }
+    },
+    "Pick probe point…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Messpunkt wählen…"
+          }
+        }
+      }
+    },
+    "Pick the face under the head first, then the threaded bore or the nut face. The bolt itself needs no mesh. Leave the bolt out of the CAD model." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zuerst die Fläche unter dem Kopf wählen, dann die Gewindebohrung oder die Mutternauflage. Die Schraube selbst braucht kein Netz. Im CAD-Modell weglassen."
+          }
+        }
+      }
+    },
+    "Point %lld [mm]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Punkt %lld [mm]"
+          }
+        }
+      }
+    },
+    "Point [mm]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Punkt [mm]"
+          }
+        }
+      }
+    },
+    "Preload [N]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorspannkraft [N]"
+          }
+        }
+      }
+    },
+    "Preloaded bolts work in a static analysis only." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorgespannte Schrauben gehen nur in der statischen Analyse."
+          }
+        }
+      }
+    },
+    "Press fit between part %lld and part %lld: the parts do not touch. Check the part numbers or raise the search distance." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Presssitz zwischen Teil %lld und Teil %lld: Die Teile berühren sich nicht. Teilenummern prüfen oder Suchabstand erhöhen."
+          }
+        }
+      }
+    },
+    "Press fit: draw both parts with the same nominal diameter and enter the effective interference here. 0 = no press fit." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Presssitz: Beide Teile mit gleichem Nenndurchmesser zeichnen und hier das wirksame Übermaß eingeben. 0 = kein Presssitz."
+          }
+        }
+      }
+    },
+    "Probe" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Messpunkt"
+          }
+        }
+      }
+    },
+    "Radial force" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Radialkraft"
+          }
+        }
+      }
+    },
+    "Radial stiffness [N/µm]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Radialsteifigkeit [N/µm]"
+          }
+        }
+      }
+    },
+    "Refine at faces or edges…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An Flächen oder Kanten verfeinern…"
+          }
+        }
+      }
+    },
+    "Refinement %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verfeinerung %lld"
+          }
+        }
+      }
+    },
+    "Resists tilting" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hält gegen Kippen"
+          }
+        }
+      }
+    },
+    "Rp" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rp"
+          }
+        }
+      }
+    },
+    "Safety" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sicherheit"
+          }
+        }
+      }
+    },
+    "Separate parts need a STEP assembly without left-out or mirrored parts. An STL counts as one part." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Getrennte Teile brauchen eine STEP-Baugruppe ohne weggelassene oder gespiegelte Teile. Ein STL zählt als ein Teil."
+          }
+        }
+      }
+    },
+    "Service life about %.3g h if the time column is in seconds." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lebensdauer etwa %.3g h, wenn die Zeitspalte in Sekunden ist."
+          }
+        }
+      }
+    },
+    "Set to 90 %% of yield (%.1f kN)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf 90 %% der Streckgrenze setzen (%.1f kN)"
+          }
+        }
+      }
+    },
+    "Signal" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signal"
+          }
+        }
+      }
+    },
+    "Signal amplitude" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signalamplitude"
+          }
+        }
+      }
+    },
+    "Signal value of the solved load case" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signalwert des gerechneten Lastfalls"
+          }
+        }
+      }
+    },
+    "Signed stress" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorzeichenbehaftete Spannung"
+          }
+        }
+      }
+    },
+    "Size [mm]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Größe [mm]"
+          }
+        }
+      }
+    },
+    "Smallest %.4g · largest %.4g %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kleinster Wert %.4g · größter %.4g %@"
+          }
+        }
+      }
+    },
+    "Smallest element [mm]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kleinstes Element [mm]"
+          }
+        }
+      }
+    },
+    "Smallest principal stress" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kleinste Hauptspannung"
+          }
+        }
+      }
+    },
+    "Solver of the analysis. CalculiX (ccx) runs in the Multipass VM." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solver der Analyse. CalculiX (ccx) läuft in der Multipass-VM."
+          }
+        }
+      }
+    },
+    "Solves the same case on several meshes, each in its own case folder, and shows whether the result still depends on the mesh." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechnet denselben Fall auf mehreren Netzen, je in einem eigenen Fallordner, und zeigt, ob das Ergebnis noch vom Netz abhängt."
+          }
+        }
+      }
+    },
+    "Solves, estimates the error from the stress jumps between elements, makes the mesh finer where the stress changes quickly, and repeats." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechnet, schätzt den Fehler aus den Spannungssprüngen zwischen den Elementen, verfeinert das Netz bei steilen Spannungsgradienten und wiederholt das."
+          }
+        }
+      }
+    },
+    "Solving the start mesh…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Startnetz wird gerechnet…"
+          }
+        }
+      }
+    },
+    "Start adaptive solve" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adaptive Rechnung starten"
+          }
+        }
+      }
+    },
+    "Steady rotation about an axis, seen from the rotating part. Spin-up and imbalance vibration are not included." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gleichmäßige Drehung um eine Achse, vom drehenden Teil aus gesehen. Hochlauf und Unwuchtschwingungen sind nicht enthalten."
+          }
+        }
+      }
+    },
+    "Stopped at the node limit: estimated error %.1f %%." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An der Knotengrenze gestoppt: geschätzter Fehler %.1f %%."
+          }
+        }
+      }
+    },
+    "Stops the rotation about the axis. One place of the shaft must do this, e.g. the output end." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verhindert die Drehung um die Achse. Eine Stelle der Welle muss das tun, z. B. das Abtriebsende."
+          }
+        }
+      }
+    },
+    "Strength class" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Festigkeitsklasse"
+          }
+        }
+      }
+    },
+    "Stress" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spannung"
+          }
+        }
+      }
+    },
+    "Stress along a path" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spannung entlang eines Pfads"
+          }
+        }
+      }
+    },
+    "Suggest three meshes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drei Netze vorschlagen"
+          }
+        }
+      }
+    },
+    "Target error [%]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zielfehler [%]"
+          }
+        }
+      }
+    },
+    "Target reached: estimated error %.1f %% with %d nodes." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ziel erreicht: geschätzter Fehler %.1f %% mit %d Knoten."
+          }
+        }
+      }
+    },
+    "Tetrahedra: runs Gmsh in the VM. Voxels: writes the solver input from the existing mesh. Needs Create case first." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tetraeder: startet Gmsh in der VM. Voxel: schreibt die Solvereingabe aus dem vorhandenen Netz. Vorher den Fall erstellen."
+          }
+        }
+      }
+    },
+    "The Eurocode factors cover structural steel and aluminium only. This material keeps its room temperature values; enter an own table." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Eurocode-Faktoren gelten nur für Baustahl und Aluminium. Dieser Werkstoff behält seine Werte bei Raumtemperatur; eine eigene Tabelle eingeben."
+          }
+        }
+      }
+    },
+    "The changes grow with refinement. The value probably sits at a sharp corner or point load and has no limit." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Änderungen wachsen mit der Verfeinerung. Der Wert liegt vermutlich an einer scharfen Kante oder Punktlast und hat keinen Grenzwert."
+          }
+        }
+      }
+    },
+    "The file contains no numeric columns." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Datei enthält keine Zahlenspalten."
+          }
+        }
+      }
+    },
+    "The last refinement changes the value by only %.1f %%." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die letzte Verfeinerung ändert den Wert nur um %.1f %%."
+          }
+        }
+      }
+    },
+    "The last refinement still changes the value by %.1f %%. Refine further." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die letzte Verfeinerung ändert den Wert noch um %.1f %%. Weiter verfeinern."
+          }
+        }
+      }
+    },
+    "The material has no thermal expansion coefficient. Enter one in Materials or in the temperature table." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dem Werkstoff fehlt der Wärmeausdehnungskoeffizient. In „Materialien“ oder in der Temperaturtabelle eintragen."
+          }
+        }
+      }
+    },
+    "The mesh error could not be estimated." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Netzfehler ließ sich nicht schätzen."
+          }
+        }
+      }
+    },
+    "The operating temperature lies outside the known values; the last value is used." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Betriebstemperatur liegt außerhalb der bekannten Werte; der letzte Wert wird verwendet."
+          }
+        }
+      }
+    },
+    "The path lies outside the material." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Pfad liegt außerhalb des Materials."
+          }
+        }
+      }
+    },
+    "The result has no element stresses." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Ergebnis enthält keine Elementspannungen."
+          }
+        }
+      }
+    },
+    "The rotation has no valid axis or its coordinate system no longer exists." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Drehung hat keine gültige Achse oder ihr Koordinatensystem existiert nicht mehr."
+          }
+        }
+      }
+    },
+    "The signal needs at least two different values." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Signal braucht mindestens zwei verschiedene Werte."
+          }
+        }
+      }
+    },
+    "The stress at one fixed point converges. The largest stress of the part does not if it sits at a sharp corner." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Spannung an einem festen Punkt konvergiert. Die größte Spannung des Teils tut das nicht, wenn sie an einer scharfen Kante liegt."
+          }
+        }
+      }
+    },
+    "The temperature table lists a temperature twice." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Temperaturtabelle enthält eine Temperatur doppelt."
+          }
+        }
+      }
+    },
+    "The temperature table needs a Young's modulus above 0 in every row." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Temperaturtabelle braucht in jeder Zeile einen E-Modul über 0."
+          }
+        }
+      }
+    },
+    "The value oscillates between the meshes, so it cannot be extrapolated." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Wert schwankt zwischen den Netzen und lässt sich deshalb nicht extrapolieren."
+          }
+        }
+      }
+    },
+    "The voxel grid is refined as a whole. For local refinement use tetrahedra." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Voxelgitter wird als Ganzes verfeinert. Für lokale Verfeinerung Tetraeder verwenden."
+          }
+        }
+      }
+    },
+    "This part has an exact STEP surface. Tetrahedra give better stresses here." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Teil hat eine exakte STEP-Oberfläche. Tetraeder liefern hier bessere Spannungen."
+          }
+        }
+      }
+    },
+    "Thread" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gewinde"
+          }
+        }
+      }
+    },
+    "Tightened" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Angezogen"
+          }
+        }
+      }
+    },
+    "Tightening torque %.3g N·m · utilisation of the proof stress %.0f %%" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anziehdrehmoment %.3g N·m · Ausnutzung der Streckgrenze %.0f %%"
+          }
+        }
+      }
+    },
+    "Tip: “Add coordinate system…” on a bore or shaft face gives the exact axis." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tipp: „Koordinatensystem hinzufügen …“ auf einer Bohrung oder Wellenfläche liefert die exakte Achse."
+          }
+        }
+      }
+    },
+    "Touching area" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anliegende Fläche"
+          }
+        }
+      }
+    },
+    "Transition [mm]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übergang [mm]"
+          }
+        }
+      }
+    },
+    "Under load" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unter Last"
+          }
+        }
+      }
+    },
+    "Use tetrahedra" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tetraeder verwenden"
+          }
+        }
+      }
+    },
+    "Use this spectrum" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Kollektiv verwenden"
+          }
+        }
+      }
+    },
+    "Von Mises stress with the sign of the largest principal stress; no critical-plane assessment." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Von-Mises-Spannung mit dem Vorzeichen der größten Hauptspannung; keine Bewertung in der kritischen Schnittebene."
+          }
+        }
+      }
+    },
+    "Voxel grid (hexahedra)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voxelgitter (Hexaeder)"
+          }
+        }
+      }
+    },
+    "Voxels are robust for any STL but leave steps on curved faces. Tetrahedra follow the exact surface and are needed for contact, bolts, bearings and trustworthy peak stresses." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voxel sind für jedes STL robust, hinterlassen aber Stufen auf gekrümmten Flächen. Tetraeder folgen der exakten Oberfläche und sind für Kontakt, Schrauben, Lager und belastbare Spannungsspitzen nötig."
+          }
+        }
+      }
+    },
+    "Waiting" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wartet"
+          }
+        }
+      }
+    },
+    "Where" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wo"
+          }
+        }
+      }
+    },
+    "Whole faces" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ganze Flächen"
+          }
+        }
+      }
+    },
+    "Writes the case folder. With voxels it also builds the mesh; recreate the case after changing element size or geometry." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schreibt den Fallordner. Bei Voxeln entsteht dabei auch das Netz; nach Änderung von Elementgröße oder Geometrie den Fall neu erstellen."
+          }
+        }
+      }
+    },
+    "rotation" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drehung"
+          }
+        }
+      }
+    },
+    "von Mises stress at the probe point" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vergleichsspannung am Messpunkt"
+          }
+        }
+      }
+    },
+    "z axis of %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "z-Achse von %@"
+          }
+        }
+      }
+    },
+    "µ" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "µ"
+          }
+        }
+      }
+    },
+    "α" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "α"
+          }
+        }
+      }
+    },
+    "“%@” matched no element faces — remesh or pick again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ traf keine Elementflächen – neu vernetzen oder neu wählen."
+          }
+        }
+      }
+    },
+    "“%@” needs the picked geometry, which is missing." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ braucht die gewählte Geometrie, die fehlt."
+          }
+        }
+      }
+    },
+    "“Create case” prepares the folder, “Generate mesh” builds the volume mesh and the solver input. Voxels are cut on this Mac, tetrahedra are built by Gmsh in the VM." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Fall anlegen“ bereitet den Ordner vor, „Netz erzeugen“ baut das Volumennetz und die Solvereingabe. Voxel entstehen auf diesem Mac, Tetraeder mit Gmsh in der VM."
+          }
+        }
+      }
+    },
     "Simulation run" : {
       "localizations" : {
         "de" : {
@@ -62527,6 +64727,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Es öffnet sich ein Fenster mit Kernfield und dem Ordner „Applications“ (Programme). Beende Kernfield, ziehe das neue Kernfield auf „Applications“ und wähle „Ersetzen“. Deine Projekte und Einstellungen bleiben erhalten."
+          }
+        }
+      }
+    },
+    "Solve passes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Durchgänge"
+          }
+        }
+      }
+    },
+    "Press fit between part %lld and part %lld: the faces do not coincide. Draw both parts with exactly the same nominal diameter and without overlap, then mesh again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Presssitz zwischen Teil %1$lld und Teil %2$lld: Die Flächen decken sich nicht. Beide Teile mit genau demselben Nenndurchmesser und ohne Überschneidung zeichnen, dann neu vernetzen."
           }
         }
       }

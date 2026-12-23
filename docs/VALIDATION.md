@@ -161,6 +161,40 @@ This run found two errors that unit tests cannot see:
 To repeat the runs from the command line:
 `TEST_RUNNER_KERNFIELD_REFERENCE_CASES="fem.,thermal." xcodebuild test … -only-testing:"Kernfield - Open Engineering WorkbenchTests/RealSolverReferenceTests"`.
 
+### Tetrahedra and machine elements (1.13)
+
+`FEMLiveSolverTests` and `FEMLiveModelTests` build a STEP part with Gmsh, mesh it
+with C3D10, solve with CalculiX 2.21 on the Kernfield VM and compare with closed
+solutions (23 Dec 2026):
+
+| Case | Reference | Deviation |
+|---|---|---|
+| Rotating disc on a bearing, 10 000 rpm: hoop stress at bore and rim | plane stress disc | < 0.1 % |
+| Bolt M8, 10 kN preload: clamping force between the plates | equilibrium | −0.1 % |
+| Shaft on fixed and floating bearing: reactions | statics | < 0.1 % |
+| Blocked thermal expansion at 300 °C, EN 1993-1-2 modulus | σ = E(T)·α·ΔT | < 0.1 % |
+| Cantilever meshed from an STL: tip deflection | Timoshenko | −0.8 % |
+| Two bonded halves: first bending frequency | Euler–Bernoulli | +0.3 % |
+| Press fit, three variants: contact force | Lamé | −1.8 to +3.0 % |
+| Press fit, three variants: hoop stress at the outer hub surface | Lamé | −2.2 to −2.7 % |
+| Plate with a hole (d/W = 0.25), adaptive mesh: peak stress | Peterson, K = 2.42 | −1.1 % |
+| Same plate: mean stress in the ligament | F/A | +0.8 % |
+
+The press-fit variants are the plain joint, one with a turned seam and swapped
+part order, and one with a shaft 10 mm longer than the hub. They exist because an
+early version was off by −31 % when the nodes of both parts did not match:
+CalculiX splits the round master face into flat pieces, and that shape error is
+as large as the interference. Touching faces now share one mesh, and a press fit
+whose faces do not coincide is refused.
+
+Unit tests (`FEMMechanicalTests`) cover rainflow counting against the example of
+ASTM E1049-85, the Miner slopes, path values and linearised bending on a known
+field, Richardson extrapolation, VDI 2230 preload and torque formulas and
+temperature interpolation.
+
+Repeat with `TEST_RUNNER_KERNFIELD_LIVE_FEM=<Mac mount path> xcodebuild test …
+-only-testing:"Kernfield - Open Engineering WorkbenchTests/FEMLiveSolverTests"`.
+
 ### Modal analysis
 
 Same pipeline with a `*FREQUENCY` step; a free part gets a lower frequency bound of
@@ -205,9 +239,8 @@ Found and fixed while setting these up: the voxelizer grew every part by about
 one cell (surface stamping plus dilation), support and load faces took nodes up
 to 15 mm deep along the side walls, and the point–triangle distance used for
 face mapping had a sign error near triangle edges. Before the fixes the
-cantilever came out roughly 40–50 % too stiff (estimate). Plate with a hole (Kt) is not a
-reference case yet: stair-stepped voxel holes do not give a reliable peak
-stress.
+cantilever came out roughly 40–50 % too stiff (estimate). Stair-stepped voxel
+holes do not give a reliable peak stress; use tetrahedra there.
 
 ## Thermal
 

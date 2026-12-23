@@ -120,6 +120,27 @@ struct FEMFatiguePanel: View {
                     FieldInfoLabel(title: L("Marin factor"), info: L("Product of the surface, size, load, temperature and reliability factors that reduce the polished-specimen fatigue strength (1 = polished specimen)."))
                 }
             }
+            HStack {
+                Picker("Below the endurance limit", selection: Binding(
+                    get: { model.femSettings.fatigue.minerRule ?? .original },
+                    set: { model.femSettings.fatigue.minerRule = $0 == .original ? nil : $0 }
+                )) {
+                    ForEach(FEMMinerRule.allCases) { Text($0.title).tag($0) }
+                }
+                .frame(maxWidth: 460)
+                Toggle(isOn: Binding(get: { model.femSettings.fatigue.usesSignedStress ?? false },
+                                     set: { model.femSettings.fatigue.usesSignedStress = $0 ? true : nil })) {
+                    FieldInfoLabel(title: L("Signed stress"), info: L("Counts areas under compression as compression, so a mean value there is not treated as harmful tension."))
+                }
+            }
+            FEMSpectrumEditor()
+            if model.femSettings.fatigue.spectrum == nil { blocks(model: model) }
+        }
+    }
+
+    private func blocks(model: WorkbenchModel) -> some View {
+        @Bindable var model = model
+        return VStack(alignment: .leading, spacing: 8) {
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 4) {
                 GridRow {
                     Text("Block").font(.caption.weight(.semibold))
@@ -161,7 +182,7 @@ struct FEMFatiguePanel: View {
         VStack(alignment: .leading, spacing: 8) {
             LabeledContent(L("Damage per sequence (Miner)"), value: String(format: "%.3g", result.worstDamage))
             LabeledContent(L("Sequences to failure"), value: result.sequenceRepetitions.isInfinite ? L("infinite (below the endurance limit)") : String(format: "%.3g", result.sequenceRepetitions))
-            LabeledContent(L("Goodman safety factor (block 1, peak)"), value: result.minimumSafetyFactor.isInfinite ? "∞" : String(format: "%.2f", result.minimumSafetyFactor))
+            LabeledContent(model.femSettings.fatigue.spectrum == nil ? L("Goodman safety factor (block 1, peak)") : L("Goodman safety factor (largest cycle)"), value: result.minimumSafetyFactor.isInfinite ? "∞" : String(format: "%.2f", result.minimumSafetyFactor))
             if let worst = result.worstNodeIndex, let node = model.femNodalResults?.nodes[safe: worst] {
                 LabeledContent(L("Critical point (X, Y, Z)"), value: String(format: "(%.1f, %.1f, %.1f) mm", node.position.x * 1e3, node.position.y * 1e3, node.position.z * 1e3))
             }

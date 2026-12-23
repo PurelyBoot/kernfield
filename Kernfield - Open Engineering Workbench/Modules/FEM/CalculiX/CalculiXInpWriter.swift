@@ -17,12 +17,46 @@ struct CalculiXMeshData: Equatable, Sendable {
     struct Element: Equatable, Sendable {
         var id: Int
         var nodeIDs: [Int]
+        /// Part number in an assembly (1-based).
+        var body = 1
     }
 
     var nodes: [Node]
     var elements: [Element]
     /// CalculiX element type, e.g. C3D4 or C3D10.
     var elementType: String
+
+    /// Touching parts share the mesh of their common faces, so the two sides fit
+    /// exactly. Each part gets its own nodes there; contact needs two surfaces.
+    func separatingBodies() -> CalculiXMeshData {
+        var owner: [Int: Int] = [:]
+        var shared: [Int: Set<Int>] = [:]
+        for element in elements {
+            for id in element.nodeIDs {
+                let first = owner[id] ?? element.body
+                owner[id] = min(first, element.body)
+                if first != element.body { shared[id, default: [first]].insert(element.body) }
+            }
+        }
+        guard !shared.isEmpty else { return self }
+        struct Copy: Hashable { var node: Int, body: Int }
+        var copies: [Copy: Int] = [:]
+        var result = self
+        var next = (nodes.map(\.id).max() ?? 0) + 1
+        for node in nodes {
+            guard let bodies = shared[node.id]?.sorted() else { continue }
+            for body in bodies.dropFirst() {
+                copies[Copy(node: node.id, body: body)] = next
+                result.nodes.append(.init(id: next, x: node.x, y: node.y, z: node.z))
+                next += 1
+            }
+        }
+        for index in result.elements.indices {
+            let body = result.elements[index].body
+            result.elements[index].nodeIDs = result.elements[index].nodeIDs.map { copies[Copy(node: $0, body: body)] ?? $0 }
+        }
+        return result
+    }
 }
 
 enum CalculiXInpWriterError: LocalizedError {
@@ -85,6 +119,8 @@ struct CalculiXInpWriter {
     var usesIncompatibleModes = true
     /// Fraction of model height used as min-Z clamp / surface-node tolerance.
     var baseToleranceFraction: Double = 0.01
+    /// Materials of single parts of an assembly (part number → material).
+    var bodyMaterials: [Int: EngineeringMaterial] = [:]
 
     func writeJob(
         casePath: String,
@@ -101,7 +137,7 @@ struct CalculiXInpWriter {
             throw CalculiXInpWriterError.meshMissing(mshURL.path)
         }
         onProgress(L("Reading volume mesh…"), 0.05)
-        let mesh = try Self.parseMSH2(at: mshURL)
+        let mesh = FEMTet10.straightenFolded(try Self.parseMSH2(at: mshURL)).mesh
         onProgress(L("Volume mesh read (\(mesh.nodes.count) nodes, \(mesh.elements.count) elements)."), 0.22)
         let stlMesh: STLMesh?
         if let stlPath, FileManager.default.fileExists(atPath: stlPath) {
@@ -138,19 +174,33 @@ struct CalculiXInpWriter {
         let tolerances = Self.regionTolerances(mesh: mesh, elementSizeMillimetres: settings.elementSizeMillimetres)
         let tol = tolerances.base
         let looseRegionTol = tolerances.loose
+        // Tetrahedra follow the CAD faces, so picks map to element faces.
+        let surface: FEMConformingSurface? = settings.usesConformingMesh && mesh.elementType.hasPrefix("C3D") && mesh.elementType != "C3D8"
+            ? FEMConformingSurface(mesh: mesh) : nil
+        if surface == nil, !settings.bolts.isEmpty || !settings.bearings.isEmpty {
+            throw CalculiXInpWriterError.writeFailed(L("Bolts and bearings need the conforming tetrahedral mesh. Choose it on the Mesh page and mesh again."))
+        }
         func regionNodes(_ region: FEMFaceRegion, stlMesh: STLMesh, exteriorNodes: Set<Int>?, progress: ((Double) -> Void)?) -> [Int] {
-            Self.regionNodeIDs(mesh: mesh, region: region, stlMesh: stlMesh, exteriorNodes: exteriorNodes,
+            if let surface {
+                let faces = surface.faces(on: region, stlMesh: stlMesh)
+                if !faces.isEmpty { return Set(faces.flatMap(\.nodes)).sorted() }
+            }
+            return Self.regionNodeIDs(mesh: mesh, region: region, stlMesh: stlMesh, exteriorNodes: exteriorNodes,
                                tolerances: tolerances, progress: progress)
         }
 
         var fixedSets: [(name: String, nodeIDs: [Int], restraint: FEMSupportRestraint)] = []
+        // Faces held only along their normal (conforming mesh).
+        var slidingNormals: [Int: [SIMD3<Double>]] = [:]
         if settings.autoFixMinZ {
             // Pin the lowest band of EVERY connected FE island. Otherwise a jib that is
             // disconnected from the mast flies away and the solve goes singular.
-            let islands = Self.connectedNodeIslands(mesh: mesh)
+            // Parts in contact support each other: only the lowest level is held.
+            let islands = surface != nil && settings.contact.isEnabled ? [mesh.nodes] : Self.connectedNodeIslands(mesh: mesh)
+            let band = surface == nil ? tol : settings.elementSizeMillimetres * 1e-4
             for (islandIndex, island) in islands.enumerated() {
                 guard let islandMinZ = island.map(\.z).min() else { continue }
-                let ids = island.filter { $0.z <= islandMinZ + tol }.map(\.id).sorted()
+                let ids = island.filter { $0.z <= islandMinZ + band }.map(\.id).sorted()
                 guard !ids.isEmpty else { continue }
                 let name = islandIndex == 0 ? "NfixedBase" : "NfixedIsland\(islandIndex + 1)"
                 fixedSets.append((name: name, nodeIDs: ids, restraint: .fixed))
@@ -175,6 +225,12 @@ struct CalculiXInpWriter {
                         L("Support “\(support.name)” matched no mesh nodes — remesh or pick again.")
                     )
                 }
+                if let surface, support.restraint == .fixedNormal {
+                    for (node, normal) in FEMConformingSurface.nodalNormals(surface.faces(on: support.region, stlMesh: stlMesh)) {
+                        slidingNormals[node, default: []].append(normal)
+                    }
+                    continue
+                }
                 fixedSets.append((name: "Nsupport\(index + 1)", nodeIDs: ids, restraint: support.restraint))
             }
         } else {
@@ -197,7 +253,10 @@ struct CalculiXInpWriter {
         if let problem = settings.nonlinear.problem(material: material, kind: settings.analysisKind) {
             throw CalculiXInpWriterError.writeFailed(problem)
         }
-        guard !fixedSets.isEmpty || isModal else {
+        if let problem = settings.temperature.problem(material: material) {
+            throw CalculiXInpWriterError.writeFailed(problem)
+        }
+        guard !fixedSets.isEmpty || !slidingNormals.isEmpty || !settings.bearings.isEmpty || isModal else {
             throw CalculiXInpWriterError.writeFailed(
                 L("No supports defined. Enable auto min-Z fix or pick a support face.")
             )
@@ -258,6 +317,13 @@ struct CalculiXInpWriter {
                 continue
             }
             let total = load.forceVectorNewtons()
+            if surface != nil {
+                // Quadratic faces carry a uniform load at their mid-side nodes.
+                let vector = SIMD3(total.0, total.1, total.2)
+                let shares = FEMNodalLoadDistribution.weights(mesh: mesh, nodeIDs: ids).weights
+                distributedForces.merge(shares.mapValues { vector * $0 }, uniquingKeysWith: +)
+                continue
+            }
             let count = Double(ids.count)
             loadSets.append((
                 name: "Nload\(index + 1)",
@@ -364,6 +430,26 @@ struct CalculiXInpWriter {
                 throw CalculiXInpWriterError.writeFailed(L("A rigidly coupled moment face lies entirely on a support."))
             }
         }
+        var assembly = FEMDeckAssembly()
+        if let surface {
+            var builder = FEMDeckAssemblyBuilder(mesh: mesh, surface: surface, settings: settings, material: material,
+                                                 bodyMaterials: bodyMaterials, stlMesh: stlMesh, clamped: clamped, nextNode: nextFreeNodeID)
+            assembly = try builder.build()
+            let sliding = FEMDeckAssemblyBuilder.normalConstraints(slidingNormals, excluding: clamped.union(rigidBodies.flatMap(\.nodeIDs)))
+            assembly.fixedDOFs += sliding.fixed
+            assembly.equations += sliding.equations
+        } else {
+            if settings.temperature.isEnabled, settings.analysisKind == .staticLinear { assembly.temperature = settings.temperature }
+            if !isModal, let rotation = settings.rotation, rotation.revolutionsPerMinute != 0 {
+                assembly.centrifugal = try FEMDeckAssemblyBuilder.centrifugalLine(rotation, systems: settings.coordinateSystems)
+            }
+        }
+        notes += assembly.notes
+        // Modal and buckling analyses use the stiffness at operating temperature.
+        let deckMaterial = settings.analysisKind == .staticLinear ? material : settings.temperature.effectiveMaterial(material)
+        if settings.analysisKind != .staticLinear {
+            assembly.bodyMaterials = assembly.bodyMaterials.mapValues { settings.temperature.effectiveMaterial($0, usesTable: false) }
+        }
         onProgress(L("Writing CalculiX nodes and elements…"), 0.76)
 
         let step: Step = isModal
@@ -374,7 +460,7 @@ struct CalculiXInpWriter {
             : settings.nonlinear.isNonlinear ? .staticNonlinear : .staticLinear
         var text = Self.inpContents(
             mesh: mesh,
-            material: material,
+            material: deckMaterial,
             gravityMagnitude: isModal ? 0 : settings.gravityMagnitude,
             fixedSets: fixedSets,
             loadSets: loadSets,
@@ -384,6 +470,7 @@ struct CalculiXInpWriter {
             nonlinear: settings.nonlinear,
             memoryGiB: solverMemoryGiB,
             incompatibleModes: usesIncompatibleModes,
+            assembly: assembly,
             onProgress: { fraction in
                 onProgress(L("Writing CalculiX nodes and elements…"), 0.76 + fraction * 0.17)
             }
@@ -394,6 +481,12 @@ struct CalculiXInpWriter {
         do {
             onProgress(L("Saving job.inp…"), 0.94)
             try text.write(to: url, atomically: true, encoding: .utf8)
+            let record = URL(fileURLWithPath: casePath).appendingPathComponent(FEMCouplingRecord.fileName)
+            if assembly.record == .init() {
+                try? FileManager.default.removeItem(at: record)
+            } else {
+                try JSONEncoder().encode(assembly.record).write(to: record, options: .atomic)
+            }
         } catch {
             throw CalculiXInpWriterError.writeFailed(error.localizedDescription)
         }
@@ -577,6 +670,7 @@ struct CalculiXInpWriter {
         nonlinear: FEMNonlinearSettings = .init(),
         memoryGiB: Double? = nil,
         incompatibleModes: Bool = true,
+        assembly: FEMDeckAssembly = .init(),
         onProgress: (Double) -> Void = { _ in }
     ) -> String {
         var lines: [String] = []
@@ -586,7 +680,7 @@ struct CalculiXInpWriter {
         lines.append("** Units: m, N, Pa, kg, s")
         lines.append("*HEADING")
         lines.append("Kernfield FEM — \(material.name)")
-        lines.append("*NODE")
+        lines.append(assembly.temperature == nil ? "*NODE" : "*NODE, NSET=Nall")
         let sortedNodes = mesh.nodes.indices.dropFirst().allSatisfy { mesh.nodes[$0 - 1].id <= mesh.nodes[$0].id }
             ? mesh.nodes : mesh.nodes.sorted(by: { $0.id < $1.id })
         for (index, node) in sortedNodes.enumerated() {
@@ -601,16 +695,31 @@ struct CalculiXInpWriter {
                 lines.append(String(format: "%d, %.8g, %.8g, %.8g", node.id, node.x, node.y, node.z))
             }
         }
+        if !assembly.auxiliaryNodes.isEmpty {
+            lines.append("*NODE, NSET=Nauxiliary")
+            for node in assembly.auxiliaryNodes { lines.append(String(format: "%d, %.8g, %.8g, %.8g", node.id, node.x, node.y, node.z)) }
+        }
         let solveElementType = Self.solveElementType(for: mesh, memoryGiB: memoryGiB, incompatibleModes: incompatibleModes)
-        lines.append("*ELEMENT, TYPE=\(solveElementType), ELSET=Eall")
+        let bodies = Set(mesh.elements.map(\.body)).sorted()
+        let hasBodies = bodies.count > 1
+        if !hasBodies { lines.append("*ELEMENT, TYPE=\(solveElementType), ELSET=Eall") }
         let sortedElements = mesh.elements.indices.dropFirst().allSatisfy { mesh.elements[$0 - 1].id <= mesh.elements[$0].id }
             ? mesh.elements : mesh.elements.sorted(by: { $0.id < $1.id })
+        var openBody: Int?
         for (index, element) in sortedElements.enumerated() {
+            if hasBodies, element.body != openBody {
+                lines.append("*ELEMENT, TYPE=\(solveElementType), ELSET=Epart\(element.body)")
+                openBody = element.body
+            }
             let ids = element.nodeIDs.map(String.init).joined(separator: ", ")
             lines.append("\(element.id), \(ids)")
             if index.isMultiple(of: 8192) {
                 onProgress(0.5 + Double(index) / Double(max(mesh.elements.count, 1)) * 0.5)
             }
+        }
+        if hasBodies {
+            lines.append("*ELSET, ELSET=Eall")
+            lines += bodies.map { "Epart\($0)" }
         }
         onProgress(1)
 
@@ -629,12 +738,22 @@ struct CalculiXInpWriter {
 
         // Modal and buckling analyses linearise about the elastic state.
         let isPlastic = step == .staticNonlinear && nonlinear.plasticity
-        lines.append(contentsOf: FEMMaterialCards.lines(material: material, settings: nonlinear, plastic: isPlastic))
+        if hasBodies {
+            for (index, body) in bodies.enumerated() {
+                let own = assembly.bodyMaterials[body]
+                lines += FEMMaterialCards.lines(material: own ?? material, settings: nonlinear, plastic: isPlastic, temperature: assembly.temperature,
+                                                usesTable: own == nil, elementSet: "Epart\(body)", number: index + 1)
+            }
+        } else {
+            lines += FEMMaterialCards.lines(material: material, settings: nonlinear, plastic: isPlastic, temperature: assembly.temperature)
+        }
+        lines += assembly.modelLines(firstElement: (sortedElements.last?.id ?? 0) + 1)
         for body in rigidBodies {
             lines.append("*RIGID BODY, NSET=\(body.name), REF NODE=\(body.referenceNode.id), ROT NODE=\(body.rotationNode.id)")
         }
 
-        if !fixedSets.isEmpty { lines.append("*BOUNDARY") }
+        if !fixedSets.isEmpty || !assembly.fixedDOFs.isEmpty { lines.append("*BOUNDARY") }
+        for item in assembly.fixedDOFs { lines.append("\(item.node), \(item.dof), \(item.dof)") }
         for set in fixedSets {
             switch set.restraint {
             case .fixed:
@@ -645,7 +764,18 @@ struct CalculiXInpWriter {
             }
         }
 
-        lines.append(step == .staticNonlinear ? "*STEP, NLGEOM, INC=500" : "*STEP")
+        lines += assembly.initialTemperatureLines
+        let staticKeyword = Self.staticStepKeyword(
+            nodeCount: mesh.nodes.count,
+            equations: Self.equationCount(elementType: solveElementType, mesh: mesh),
+            memoryGiB: memoryGiB
+        )
+        let isStatic = step == .staticLinear || step == .staticNonlinear
+        let isIncremental = isStatic && (step == .staticNonlinear || assembly.isIncremental)
+        if isStatic { lines += assembly.preloadStepLines(staticKeyword: staticKeyword) }
+        // A fixed bolt length only acts in a geometrically nonlinear step.
+        let isLarge = step == .staticNonlinear || (isStatic && !assembly.preloads.isEmpty)
+        lines.append(isLarge ? "*STEP, NLGEOM, INC=500" : isIncremental ? "*STEP, INC=500" : "*STEP")
         if case .frequency(let modes) = step {
             lines.append("*FREQUENCY")
             lines.append("\(modes)")
@@ -659,14 +789,14 @@ struct CalculiXInpWriter {
             lines.append("*BUCKLE")
             lines.append("\(modes)")
         } else {
-            lines.append(Self.staticStepKeyword(
-                nodeCount: mesh.nodes.count,
-                equations: Self.equationCount(elementType: solveElementType, mesh: mesh),
-                memoryGiB: memoryGiB
-            ))
+            lines.append(staticKeyword)
             // First increment, full load, smallest and largest increment.
             if step == .staticNonlinear { lines.append("0.1, 1., 1e-6, 0.25") }
+            else if isIncremental { lines.append("1., 1., 1e-6, 1.") }
+            lines += assembly.lockPreloadLines
+            lines += assembly.temperatureLines(operating: true)
         }
+        if let centrifugal = assembly.centrifugal { lines += ["*DLOAD", centrifugal] }
         if abs(gravityMagnitude) > 1e-12 {
             lines.append("*DLOAD")
             lines.append(String(format: "Eall, GRAV, %.8g, 0., 0., -1.", abs(gravityMagnitude)))
@@ -711,6 +841,8 @@ struct CalculiXInpWriter {
         if case .buckling = step {} else {
             lines.append("*EL FILE")
             lines.append(isPlastic ? "S, E, PEEQ" : "S, E")
+            if assembly.hasOpenContact { lines += ["*CONTACT FILE", "CDIS, CSTR"] }
+            if !assembly.springs.isEmpty { lines += ["*NODE PRINT, NSET=Kfaux", "U"] }
         }
         lines.append("*END STEP")
         lines.append("")
@@ -789,19 +921,21 @@ struct CalculiXInpWriter {
                         throw CalculiXInpWriterError.writeFailed(L("Invalid element line: \(row)"))
                     }
                     let nodeStart = 3 + tagCount
+                    // First tag: physical group, the part number of a tetrahedral mesh.
+                    let body = tagCount > 0 && parts.count > 3 ? max(Int(parts[3]) ?? 1, 1) : 1
                     let nodeIDs = parts.dropFirst(nodeStart).compactMap(Int.init)
                     if type == 4 {
                         guard nodeIDs.count >= 4 else {
                             throw CalculiXInpWriterError.writeFailed(L("Tet4 missing nodes: \(row)"))
                         }
                         elementTypeName = "C3D4"
-                        elements.append(.init(id: id, nodeIDs: Array(nodeIDs.prefix(4))))
+                        elements.append(.init(id: id, nodeIDs: Array(nodeIDs.prefix(4)), body: body))
                     } else if type == 5 {
                         guard nodeIDs.count >= 8 else {
                             throw CalculiXInpWriterError.writeFailed(L("Hex8 missing nodes: \(row)"))
                         }
                         elementTypeName = "C3D8"
-                        elements.append(.init(id: id, nodeIDs: Array(nodeIDs.prefix(8))))
+                        elements.append(.init(id: id, nodeIDs: Array(nodeIDs.prefix(8)), body: body))
                     } else if type == 11 {
                         guard nodeIDs.count >= 10 else {
                             throw CalculiXInpWriterError.writeFailed(L("Tet10 missing nodes: \(row)"))
@@ -812,7 +946,7 @@ struct CalculiXInpWriter {
                         // own INP export swaps them the same way.
                         var ordered = Array(nodeIDs.prefix(10))
                         ordered.swapAt(8, 9)
-                        elements.append(.init(id: id, nodeIDs: ordered))
+                        elements.append(.init(id: id, nodeIDs: ordered, body: body))
                     }
                     advance()
                 }
@@ -824,7 +958,7 @@ struct CalculiXInpWriter {
         }
 
         guard !elements.isEmpty else { throw CalculiXInpWriterError.emptyMesh }
-        return CalculiXMeshData(nodes: nodes, elements: elements, elementType: elementTypeName)
+        return CalculiXMeshData(nodes: nodes, elements: elements, elementType: elementTypeName).separatingBodies()
     }
 
     private static func chunkedCSV(_ values: [Int], perLine: Int) -> [String] {

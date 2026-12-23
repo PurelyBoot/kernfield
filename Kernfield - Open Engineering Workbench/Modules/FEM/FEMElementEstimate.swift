@@ -24,6 +24,20 @@ struct FEMElementEstimate: Equatable, Sendable {
     /// Bounding-box fill estimate for organic print meshes (not a solid brick).
     static let organicFillFraction = 0.35
 
+    /// Uniform tetrahedra: a regular one fills 0.118·h³, meshes about 0.15·h³.
+    /// Curvature and local refinement come on top.
+    static func tetrahedra(volumeCubicMillimetres volume: Double?, boundingBox box: STLBoundingBox, elementSizeMillimetres h: Double,
+                           hardware: HostHardwareProfile = .current) -> FEMElementEstimate? {
+        guard h > 0 else { return nil }
+        let solid = volume ?? box.length * box.width * box.height * organicFillFraction
+        let count = min(solid / (0.15 * h * h * h), 1e9)
+        let hexes = MeshCellBudget.forFEMHardware(hardware)
+        // A ten-node tetrahedron costs about 1.5 nodes, a hexahedron about 1.
+        let budget = MeshCellBudget(greenMax: hexes.greenMax / 2, yellowMax: hexes.yellowMax / 2, orangeMax: hexes.orangeMax / 2)
+        return FEMElementEstimate(elements: Int(count), level: budget.level(for: Int(count)), budget: budget, hardware: hardware,
+                                  requestedCellMillimetres: h, effectiveCellMillimetres: h)
+    }
+
     static func estimate(
         boundingBox: STLBoundingBox,
         elementSizeMillimetres: Double,

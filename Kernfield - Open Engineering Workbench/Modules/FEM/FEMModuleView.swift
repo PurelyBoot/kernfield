@@ -21,6 +21,8 @@ struct FEMModuleView: View {
     @State private var facePickMode: FacePickMode = .none
     @State private var highlightedTriangles: [Int] = []
     @State private var draftRegion: FEMFaceRegion?
+    /// Seat under the bolt head while the thread is picked.
+    @State private var boltHeadRegion: FEMFaceRegion?
     /// After ✓ in `.faces` mode: which load the collected faces get.
     @State private var showsLoadTypeChooser = false
     @State private var loadEditor: LoadEditorState?
@@ -49,12 +51,22 @@ struct FEMModuleView: View {
         case coordinateSystem
         /// One click on a face sets the axis of the moment being edited.
         case momentAxis
+        case bearing
+        /// Face under the head, then thread or nut face.
+        case boltHead
+        case boltThread
+        case refinement
+        /// Points on the surface for the stress path and the mesh study.
+        case pathPoints
+        case probePoint
+
+        var isPoint: Bool { self == .pointLoad || self == .pathPoints || self == .probePoint }
 
         /// Clicks add or remove faces until the selection is confirmed with ✓.
         var collectsFaces: Bool {
             switch self {
-            case .faces, .load, .support, .moment: return true
-            case .none, .pointLoad, .coordinateSystem, .momentAxis: return false
+            case .faces, .load, .support, .moment, .bearing, .boltHead, .boltThread, .refinement: return true
+            case .none, .pointLoad, .coordinateSystem, .momentAxis, .pathPoints, .probePoint: return false
             }
         }
     }
@@ -79,7 +91,7 @@ struct FEMModuleView: View {
             footer: { context.footer(for: $0) },
             willNavigate: { from, to in
                 if from.isSetupStep { model.persistFEMSettingsToManifest() }
-                if to != .loads { cancelPick(reopensMoment: false) }
+                if to != from || to != .loads { cancelPick(reopensMoment: false) }
             },
             checks: { context.checks(for: $0) },
             launchStep: .solve,
@@ -238,8 +250,63 @@ struct FEMModuleView: View {
         }
         facePickMode = .none
         draftRegion = nil
+        boltHeadRegion = nil
         highlightedTriangles = []
         showsLoadTypeChooser = false
+    }
+
+    private func startPick(_ mode: FacePickMode) {
+        facePickMode = mode
+        draftRegion = nil
+        boltHeadRegion = nil
+        highlightedTriangles = []
+    }
+
+    private func addBearing(_ region: FEMFaceRegion) {
+        let count = model.femSettings.bearings.count + 1
+        // Fixed-floating arrangement: only one bearing holds the axial force.
+        let kind: FEMBearing.Kind = model.femSettings.bearings.contains { $0.kind == .fixed } ? .floating : .fixed
+        model.femSettings.bearings.append(FEMBearing(name: L("Bearing \(count)"), region: region, kind: kind))
+        model.persistFEMSettingsToManifest()
+        cancelPick()
+    }
+
+    private func addBolt(head: FEMFaceRegion, thread: FEMFaceRegion) {
+        let count = model.femSettings.bolts.count + 1
+        var bolt = FEMBolt(name: L("Bolt \(count)"), headRegion: head, threadRegion: thread)
+        if let previous = model.femSettings.bolts.last {
+            bolt.threadName = previous.threadName
+            bolt.boltClass = previous.boltClass
+            bolt.friction = previous.friction
+            bolt.preloadNewtons = previous.preloadNewtons
+        } else {
+            bolt.preloadNewtons = FEMBolt.assemblyPreload(bolt.thread, boltClass: bolt.boltClass, friction: bolt.friction).rounded()
+        }
+        model.femSettings.bolts.append(bolt)
+        model.persistFEMSettingsToManifest()
+        cancelPick()
+    }
+
+    private func addRefinement(_ region: FEMFaceRegion) {
+        let size = model.femSettings.elementSizeMillimetres
+        let count = model.femSettings.tetMesh.refinements.count + 1
+        model.femSettings.tetMesh.refinements.append(FEMMeshRefinement(
+            name: L("Refinement \(count)"), region: region, sizeMillimetres: size / 3, transitionMillimetres: size * 3))
+        model.persistFEMSettingsToManifest()
+        cancelPick()
+    }
+
+    /// Clicked surface point [mm] for the path or the probe.
+    private func addPoint(_ point: SIMD3<Double>) {
+        if facePickMode == .probePoint {
+            if model.femConvergenceStudy == nil {
+                model.femConvergenceStudy = .suggested(elementSize: model.femSettings.elementSizeMillimetres)
+            }
+            model.femConvergenceStudy?.probe = [point.x, point.y, point.z]
+            cancelPick()
+        } else {
+            model.femPathPoints.append(point)
+        }
     }
 
     /// ✓ on a collected selection: open the editor of the chosen load type,
@@ -269,11 +336,11 @@ struct FEMModuleView: View {
 
     private func previewPanel(availableHeight: CGFloat, context: FEMCaseWorkflowContext) -> some View {
         let step = caseStep.wrappedValue
-        let showsResult = step == .results && model.femResultsMesh.map { !$0.vertices.isEmpty } == true
+        let showsResult = step == .results && facePickMode != .pathPoints && model.femResultsMesh.map { !$0.vertices.isEmpty } == true
         let share = showsResult ? 0.42 : 0.34
         let height = min(showsResult ? 380 : 320, max(150, availableHeight * share))
         return CaseWorkflowPreviewPanel(
-            title: showsResult ? L("Result preview") : (step == .loads && facePickMode != .none ? L("Pick on the part") : L("Model preview")),
+            title: showsResult ? L("Result preview") : (facePickMode != .none ? L("Pick on the part") : L("Model preview")),
             systemImage: showsResult ? "waveform.path.ecg.rectangle" : "cube.transparent",
             storageKey: "fem.stepPreview.expanded"
         ) {
@@ -315,7 +382,7 @@ struct FEMModuleView: View {
                 domain: nil,
                 flowDirection: .plusX,
                 inletVelocity: 0,
-                facePickEnabled: step == .loads && facePickMode != .none,
+                facePickEnabled: facePickMode != .none,
                 highlightedTriangleIndices: highlightedTriangles,
                 vectorMarkers: step == .geometry ? [] : loadMarkers,
                 onTrianglePicked: { handleTrianglePick($0, extendsSelection: PreviewSCNView.lastPickModifiers.contains(.shift)) },
@@ -345,20 +412,20 @@ struct FEMModuleView: View {
 
     @ViewBuilder
     private func previewBadge(step: FEMCaseStep) -> some View {
-        if step == .loads, facePickMode.collectsFaces {
+        if facePickMode.collectsFaces {
             faceSelectionBar
                 .transition(.move(edge: .bottom).combined(with: .opacity))
-        } else if step == .loads, facePickMode != .none {
+        } else if facePickMode != .none {
             HStack(spacing: 8) {
                 CaseWorkflowPreviewBadge(text: pickModeHint, systemImage: "hand.point.up.left", tint: .orange)
-                if let draftRegion, facePickMode != .pointLoad, facePickMode != .momentAxis {
+                if let draftRegion, !facePickMode.isPoint, facePickMode != .momentAxis {
                     Button(String(format: L("Continue with %@"), selectionLabel(draftRegion))) {
                         openEditor(for: facePickMode, region: draftRegion)
                     }
                     .controlSize(.small)
                     .buttonStyle(.borderedProminent)
                 }
-                Button("Cancel pick") { cancelPick() }
+                Button(facePickMode == .pathPoints && model.femPathPoints.count >= 2 ? L("Done") : L("Cancel pick")) { cancelPick() }
                     .controlSize(.small)
             }
             .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -389,7 +456,11 @@ struct FEMModuleView: View {
                 Text(draftRegion.map { String(format: L("%@ selected"), selectionLabel($0)) } ?? L("No face selected"))
                     .font(.callout.weight(.semibold))
                     .monospacedDigit()
-                Text(facePickMode == .faces
+                Text(facePickMode == .boltHead
+                     ? L("Bolt, step 1 of 2: click the face under the head, then ✓.")
+                     : facePickMode == .boltThread
+                     ? L("Bolt, step 2 of 2: click the threaded bore or the nut face, then ✓.")
+                     : facePickMode == .faces
                      ? L("Click faces to add them, click again to remove. ✓ then choose the load.")
                      : L("Click faces to add them, click again to remove. ✓ when done."))
                     .font(.caption)
@@ -599,6 +670,8 @@ struct FEMModuleView: View {
 
             loadsAndSupportsBox(model: model, simple: false)
                 .caseInputAnchor("loadsAndSupports")
+            FEMMachineElementsBox(isPicking: facePickMode != .none, onPickBearing: { startPick(.bearing) },
+                                  onPickBolt: { startPick(.boltHead) }, onShow: { highlightedTriangles = $0 })
             FEMCFDPressureBox()
         }
     }
@@ -662,7 +735,7 @@ struct FEMModuleView: View {
                         } label: {
                             FieldInfoLabel(
                                 title: L("Backend"),
-                                info: L("FEM solver stack. CalculiX (ccx) is wired today: local voxel hex mesh, then solve on the Multipass VM.")
+                                info: L("Solver of the analysis. CalculiX (ccx) runs in the Multipass VM.")
                             )
                         }
                         LabeledContent {
@@ -753,6 +826,8 @@ struct FEMModuleView: View {
             }
             .caseInputAnchor("material")
 
+            FEMTemperatureBox()
+
             GroupBox("Parameter studies") {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Studies are stored with the FEM setup. Each sample becomes a separate, traceable case when run.")
@@ -796,7 +871,7 @@ struct FEMModuleView: View {
                         } label: {
                             FieldInfoLabel(
                                 title: L("Element size [mm]"),
-                                info: L("Voxel / hex edge length. Must be ≤ the thinnest feature (mast–jib junction, boom walls) or those parts vanish from the solid. Smaller = more elements and longer solves.")
+                                info: L("Edge length of the elements. For voxels it must be ≤ the thinnest feature (mast–jib junction, boom walls) or those parts vanish from the solid. Smaller = more elements and longer solves.")
                             )
                         }
                         LabeledContent {
@@ -807,7 +882,7 @@ struct FEMModuleView: View {
                         } label: {
                             FieldInfoLabel(
                                 title: L("Element order"),
-                                info: L("First-order hexes are used on the voxel path: C3D8I (incompatible modes, accurate in bending) while the system fits the direct solver, C3D8 beyond that. Second-order is reserved for future tet/gmsh paths.")
+                                info: L("For tetrahedra: 2nd order has mid-side nodes on the curved surface and bends correctly. The voxel mesh always uses first-order hexahedra (C3D8I, or C3D8 on very large meshes).")
                             )
                         }
         }
@@ -1042,12 +1117,16 @@ struct FEMModuleView: View {
         let path = model.importedGeometryPath
         guard !path.isEmpty else { return }
         let mode = facePickMode
+        if mode == .pathPoints || mode == .probePoint {
+            if let hitPoint { addPoint(SIMD3<Double>(hitPoint)) }
+            return
+        }
         let catalog = faceCatalogPath == path ? faceCatalog : nil
         let featureAngle = min(max(pickFeatureAngle, STLFaceClusterer.fallbackFeatureAngleRange.lowerBound),
                                STLFaceClusterer.fallbackFeatureAngleRange.upperBound)
         let followsCurvature = pickFollowsCurvature
         let collects = mode.collectsFaces
-        let extends = collects || (extendsSelection && mode != .pointLoad)
+        let extends = collects || (extendsSelection && !mode.isPoint)
         let previous = draftRegion
         model.statusMessage = catalog == nil
             ? L("Clustering face… (large STLs can take a few seconds)")
@@ -1067,7 +1146,7 @@ struct FEMModuleView: View {
             }
             let picked: FEMFaceRegion? = mesh.flatMap { mesh in
                 let cadFace = catalog?.face(containing: triangleIndex)
-                if mode == .pointLoad {
+                if mode.isPoint {
                     var point = STLFaceClusterer.singleTriangleRegion(from: mesh, triangleIndex: triangleIndex, hitPoint: hitPoint)
                     point?.cadFaceReference = cadFace?.reference
                     return point
@@ -1159,7 +1238,18 @@ struct FEMModuleView: View {
             }
         case .faces:
             showsLoadTypeChooser = true
-        case .none, .momentAxis:
+        case .bearing:
+            addBearing(region)
+        case .boltHead:
+            boltHeadRegion = region
+            draftRegion = nil
+            highlightedTriangles = []
+            facePickMode = .boltThread
+        case .boltThread:
+            if let boltHeadRegion { addBolt(head: boltHeadRegion, thread: region) } else { cancelPick() }
+        case .refinement:
+            addRefinement(region)
+        case .none, .momentAxis, .pathPoints, .probePoint:
             break
         }
     }
@@ -1270,6 +1360,9 @@ struct FEMModuleView: View {
         case .coordinateSystem: return L("Pick mode: click a face to place a coordinate system. Orbit is paused.")
         case .faces: return L("Pick mode: click faces to select them, then confirm with ✓.")
         case .momentAxis: return L("Pick mode: click a cylinder face for its axis, or a flat face for its normal.")
+        case .bearing, .boltHead, .boltThread, .refinement: return L("Pick mode: click faces to select them, then confirm with ✓.")
+        case .pathPoints: return L("Click points on the part · \(model.femPathPoints.count) set")
+        case .probePoint: return L("Click the point whose stress the study compares.")
         case .none: return ""
         }
     }
@@ -1318,6 +1411,11 @@ struct FEMModuleView: View {
                     .font(.body.monospaced())
             }
 
+            if model.femSettings.usesConformingMesh {
+                Text("Element \(estimate.requestedCellMillimetres.formatted(.number.precision(.fractionLength(2)))) mm · tetrahedra without curvature and local refinement")
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
+            } else {
             Text(
                 estimate.isCapped
                     ? "Requested \(estimate.requestedCellMillimetres.formatted(.number.precision(.fractionLength(2)))) mm → effective \(estimate.effectiveCellMillimetres.formatted(.number.precision(.fractionLength(2)))) mm (grid limit \(STLMeshPrep.femMaxGridCells.formatted(.number.notation(.compactName))) cells) · fill ≈ \(Int(FEMElementEstimate.organicFillFraction * 100))%"
@@ -1325,6 +1423,7 @@ struct FEMModuleView: View {
             )
             .font(.caption.monospaced())
             .foregroundStyle(.secondary)
+            }
 
             Text(
                 String(
@@ -1362,7 +1461,7 @@ struct FEMModuleView: View {
             GroupBox("Mesh") {
                 VStack(alignment: .leading, spacing: 12) {
                     if !isSimple {
-                    Text("Creates a case on the shared mount and builds a local voxel hex mesh at the element size (no gmsh — thin CAD and print STLs used to hang there). Generate mesh then only writes job.inp. Prefer element size ≤ thinnest feature (crane boom, stays).")
+                    Text("“Create case” prepares the folder, “Generate mesh” builds the volume mesh and the solver input. Voxels are cut on this Mac, tetrahedra are built by Gmsh in the VM.")
                         .foregroundStyle(.secondary)
                     }
 
@@ -1396,7 +1495,10 @@ struct FEMModuleView: View {
                         )
                     }
 
+                    FEMMeshMethodEditor(isPicking: facePickMode != .none, onPickRefinement: { startPick(.refinement) },
+                                        onShow: { highlightedTriangles = $0 })
                     meshSizeFields(model: model)
+                    if !model.femSettings.usesConformingMesh {
                     Button("Refine voxel mesh 2×", systemImage: "square.grid.4x3.fill") {
                         model.femSettings.elementSizeMillimetres = max(
                             STLMeshPrep.minCellMillimetres,
@@ -1407,17 +1509,18 @@ struct FEMModuleView: View {
                     .disabled(model.isComputeBusy || model.isFEMSimulationRunning
                         || model.femSettings.elementSizeMillimetres <= STLMeshPrep.minCellMillimetres)
                     }
+                    }
                     if let estimate = model.femElementEstimate {
                         femAmpel(estimate)
                     }
-                    if !isSimple {
-                    Text("FEM currently refines the complete voxel grid. CFD-style local refinement needs conforming transition elements and is not yet available for these hex elements.")
+                    if !isSimple, !model.femSettings.usesConformingMesh {
+                    Text("The voxel grid is refined as a whole. For local refinement use tetrahedra.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     }
                     LabeledContent("Material", value: model.selectedFEMMaterial?.name ?? "—")
                     LabeledContent("Loads", value: "\(model.femSettings.surfaceLoads.count)")
-                    LabeledContent("Supports", value: "\(model.femSettings.surfaceSupports.count)\(model.femSettings.autoFixMinZ ? " + min-Z" : "")")
+                    LabeledContent("Supports", value: "\(model.femSettings.surfaceSupports.count + model.femSettings.bearings.count)\(model.femSettings.autoFixMinZ ? " + min-Z" : "")")
                     LabeledContent("Case", value: model.calculiXCasePath.isEmpty ? "—" : URL(fileURLWithPath: model.calculiXCasePath).lastPathComponent)
 
                     if model.isComputeBusy && model.femStep == .mesh {
@@ -1447,7 +1550,7 @@ struct FEMModuleView: View {
                         Button("Create case", systemImage: "folder.badge.plus") {
                             Task { await model.createCalculiXCase() }
                         }
-                        .fieldInfo(L("Writes the case folder and builds a local voxel hex mesh at the element size. Skips gmsh. Recreate after changing element size or geometry."))
+                        .fieldInfo(L("Writes the case folder. With voxels it also builds the mesh; recreate the case after changing element size or geometry."))
                         .disabled(
                             model.isComputeBusy
                                 || model.isFEMSimulationRunning
@@ -1460,7 +1563,7 @@ struct FEMModuleView: View {
                         Button("Generate mesh", systemImage: "square.grid.3x3") {
                             Task { await model.runCalculiXMesh() }
                         }
-                        .fieldInfo(L("On the voxel path this mostly writes job.inp from the existing mesh.msh (no gmsh). Requires Create case first."))
+                        .fieldInfo(L("Tetrahedra: runs Gmsh in the VM. Voxels: writes the solver input from the existing mesh. Needs Create case first."))
                         .disabled(model.isComputeBusy || model.isFEMSimulationRunning || model.calculiXCasePath.isEmpty)
                         .keyboardShortcut(.defaultAction)
                     }
@@ -1469,6 +1572,11 @@ struct FEMModuleView: View {
                 .padding(.vertical, 4)
             }
             .caseInputAnchor("mesh")
+            if !isSimple {
+                FEMContactBox()
+                FEMAdaptiveMeshBox()
+                FEMConvergenceBox(isPicking: facePickMode != .none) { startPick(.probePoint) }
+            }
         }
     }
 
@@ -1477,10 +1585,13 @@ struct FEMModuleView: View {
         let settings = model.femSettings
         let part = model.importedGeometryPath.isEmpty
             ? L("None") : URL(fileURLWithPath: model.importedGeometryPath).lastPathComponent
-        var supports = "\(settings.surfaceSupports.count)"
+        var supports = "\(settings.surfaceSupports.count + settings.bearings.count)"
         if settings.autoFixMinZ { supports += " + " + L("fixed base") }
         var loads = "\(settings.surfaceLoads.count + settings.surfaceMoments.count)"
         if abs(settings.gravityMagnitude) > 1e-12 { loads += " + " + L("gravity") }
+        if !settings.bolts.isEmpty { loads += " + " + L("\(settings.bolts.count) bolt(s)") }
+        if settings.rotation != nil { loads += " + " + L("rotation") }
+        if settings.temperature.isEnabled { loads += String(format: " + %.0f °C", settings.temperature.operatingCelsius) }
         let size = settings.elementSizeMillimetres.formatted(.number.precision(.fractionLength(0...2)))
         return [
             CaseLaunchSummaryItem(id: "part", title: L("Part"), value: part, systemImage: "cube", step: .geometry, anchor: "geometry"),
@@ -1567,6 +1678,13 @@ struct FEMModuleView: View {
                 FEMResultDashboard(assessment: assessment)
             }
             if model.femModalResults == nil { FEMNonlinearResultPanel() }
+            if let estimate = model.femErrorEstimate {
+                Label(String(format: L("Estimated mesh error %.1f %% (energy norm)."), estimate.relativeErrorPercent),
+                      systemImage: estimate.relativeErrorPercent <= 10 ? "checkmark.seal" : "exclamationmark.triangle")
+                    .foregroundStyle(estimate.relativeErrorPercent <= 10 ? Color.secondary : Color.orange)
+                    .fieldInfo(L("From the stress jumps between neighbouring elements. The adaptive mesh on the Mesh page reduces it where it matters."))
+            }
+            FEMCouplingResultsBox()
             if let material = model.selectedFEMMaterial {
                 FEMMaterialReferenceCharts(material: material, peakVonMisesPa: model.femNodalResults?.maxVonMises)
             }
@@ -1614,6 +1732,7 @@ struct FEMModuleView: View {
             if model.femSettings.analysisKind == .staticLinear, model.femNodalResults?.maxVonMises != nil {
                 FEMFatiguePanel()
             }
+            if !isSimple { FEMStressPathBox(isPicking: facePickMode != .none) { startPick(.pathPoints) } }
             if !model.calculiXCasePath.isEmpty {
                 ComputeTimingSummaryView(casePath: model.calculiXCasePath)
             }
@@ -1665,7 +1784,7 @@ struct FEMModuleView: View {
                             }
                         }
 
-                        if let yield = model.selectedFEMMaterial?.yieldStrengthPa, yield > 0 {
+                        if let yield = model.femEffectiveMaterial?.yieldStrengthPa, yield > 0 {
                             LabeledContent {
                                 Text(String(format: L("%.1f MPa"), yield / 1e6))
                             } label: {

@@ -29,6 +29,7 @@ struct FEMNodalResults: Sendable {
         var position: SIMD3<Double>
         var displacement: SIMD3<Double>
         var vonMises: Double?
+        var stress: FEMStress? = nil
     }
 
     var nodes: [Node]
@@ -49,13 +50,22 @@ struct FEMNodalResults: Sendable {
     /// 99.5th percentile of tension and compression along global x, y, z [Pa].
     var tensileStress: SIMD3<Double>? = nil
     var compressiveStress: SIMD3<Double>? = nil
+    /// Volume elements as indices into `nodes`, for values inside the part.
+    var elements: [[Int32]] = []
+    /// Part number of each element (order of the materials in the deck).
+    var elementBodies: [Int] = []
+    /// Part number of each node; empty with a single part.
+    var nodeBodies: [Int32] = []
+    /// Contact pressure per node [Pa], 0 away from contacts; empty without contact.
+    var contactPressure: [Double] = []
 
     /// Display scale of the safety-factor field: values above are shown as "safe".
     static func safetyFactorDisplayMaximum(designSafetyFactor: Double) -> Double { max(3, designSafetyFactor * 2) }
 
     /// Surface mesh coloured by the chosen quantity. Stresses are shown in MPa and
     /// displacements in mm so the legend reads in engineering units.
-    func meshData(quantity: ResultsColorQuantity, yieldStrengthPa: Double? = nil, designSafetyFactor: Double = 1.5) -> ResultsMeshData {
+    func meshData(quantity: ResultsColorQuantity, yieldStrengthPa: Double? = nil, designSafetyFactor: Double = 1.5,
+                  nodeYields: [Double]? = nil) -> ResultsMeshData {
         let vertices = nodes.map {
             SIMD3<Float>(Float($0.position.x), Float($0.position.y), Float($0.position.z))
         }
@@ -91,7 +101,8 @@ struct FEMNodalResults: Sendable {
         case .safetyFactor:
             let cap = Self.safetyFactorDisplayMaximum(designSafetyFactor: designSafetyFactor)
             let yield = max(yieldStrengthPa ?? 0, 0)
-            scalars = nodes.map { node in
+            scalars = nodes.enumerated().map { index, node in
+                let yield = nodeYields?[index] ?? yield
                 guard let stress = node.vonMises, stress > 0, yield > 0 else { return Float(cap) }
                 return Float(min(cap, yield / stress))
             }
@@ -265,11 +276,14 @@ struct CalculiXResultsReader {
 
         var positions: [Int: SIMD3<Double>] = [:]
         var elements: [(type: Int, nodes: [Int])] = []
+        var bodies: [Int] = []
         var displacements: [Int: SIMD3<Double>] = [:]
         var stresses: [Int: (sxx: Double, syy: Double, szz: Double, sxy: Double, syz: Double, szx: Double)] = [:]
 
         var plastic: [Int: Double] = [:]
         var stepValue: Double?
+        var stepNumber = 1
+        var pressures: [Int: Double] = [:]
 
         var index = 0
         while index < lines.count {
@@ -277,6 +291,7 @@ struct CalculiXResultsReader {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
 
             if trimmed.hasPrefix("100C") { stepValue = CalculiXFRDBlocks.headerValue(line) ?? stepValue }
+            if trimmed.hasPrefix("1PSTEP") { stepNumber = Self.tokens(trimmed).last.flatMap { Int($0) } ?? stepNumber }
             if trimmed.hasPrefix("2C") || line.contains("    2C") {
                 index += 1
                 while index < lines.count {
@@ -293,6 +308,7 @@ struct CalculiXResultsReader {
             } else if trimmed.hasPrefix("3C") || line.contains("    3C") {
                 index += 1
                 var currentType = 0
+                var currentBody = 1
                 var currentNodes: [Int] = []
                 while index < lines.count {
                     let row = lines[index]
@@ -301,12 +317,14 @@ struct CalculiXResultsReader {
                     if rowTrim.hasPrefix("-1") {
                         if !currentNodes.isEmpty {
                             elements.append((currentType, currentNodes))
+                            bodies.append(currentBody)
                             currentNodes = []
                         }
                         let tokens = Self.tokens(rowTrim)
                         // -1  elemId  type  group  material
                         if tokens.count >= 3, let type = Int(tokens[2]) {
                             currentType = type
+                            currentBody = tokens.count >= 5 ? Int(tokens[4]) ?? 1 : 1
                         }
                     } else if rowTrim.hasPrefix("-2") {
                         let tokens = Self.tokens(rowTrim)
@@ -320,6 +338,7 @@ struct CalculiXResultsReader {
                 }
                 if !currentNodes.isEmpty {
                     elements.append((currentType, currentNodes))
+                    bodies.append(currentBody)
                 }
             } else if let block = Self.parseResultHeader(trimmed) ?? Self.parseResultHeader(line) {
                 index += 1
@@ -353,6 +372,9 @@ struct CalculiXResultsReader {
                             }
                         case .plasticStrain:
                             if let parsed = Self.parseFRDFloatRow(row, valueCount: 1) { plastic[parsed.id] = parsed.values[0] }
+                        case .contact:
+                            // COPEN, CSLIP1, CSLIP2, CPRESS, CSHEAR1, CSHEAR2
+                            if let parsed = Self.parseFRDFloatRow(row, valueCount: 6) { pressures[parsed.id] = max(0, parsed.values[3]) }
                         case .other:
                             break
                         }
@@ -366,7 +388,9 @@ struct CalculiXResultsReader {
         guard !positions.isEmpty else { throw CalculiXResultsReaderError.noNodes }
         guard !displacements.isEmpty else { throw CalculiXResultsReaderError.noDisplacements }
 
-        let sortedIDs = positions.keys.sorted()
+        // Auxiliary nodes of bolts and bearings belong to no volume element.
+        let inElements = Set(elements.flatMap(\.nodes))
+        let sortedIDs = (inElements.isEmpty ? positions.keys.sorted() : positions.keys.filter(inElements.contains).sorted())
         var idToIndex: [Int: Int] = [:]
         idToIndex.reserveCapacity(sortedIDs.count)
 
@@ -396,7 +420,8 @@ struct CalculiXResultsReader {
                     id: id,
                     position: position,
                     displacement: disp,
-                    vonMises: vm
+                    vonMises: vm,
+                    stress: stresses[id].map { FEMStress(xx: $0.sxx, yy: $0.syy, zz: $0.szz, xy: $0.sxy, yz: $0.syz, zx: $0.szx) }
                 )
             )
         }
@@ -424,6 +449,13 @@ struct CalculiXResultsReader {
         func component(_ pick: (SIMD3<Double>) -> Double) -> Double {
             max(0, FEMNodalResults.percentile(stresses.values.map { pick(SIMD3($0.sxx, $0.syy, $0.szz)) }, 0.995))
         }
+        var nodeBodies: [Int32] = []
+        if Set(bodies).count > 1 {
+            nodeBodies = [Int32](repeating: 1, count: nodes.count)
+            for (element, body) in zip(elements, bodies) {
+                for id in element.nodes { if let index = idToIndex[id] { nodeBodies[index] = Int32(body) } }
+            }
+        }
         return FEMNodalResults(
             nodes: nodes,
             surfaceTriangles: surface,
@@ -433,9 +465,17 @@ struct CalculiXResultsReader {
             displayVonMises: displayVM,
             isDisplacementPathological: pathological,
             maxPlasticStrain: plastic.values.max(),
-            loadFraction: stepValue,
+            // Total time counts the preload step too.
+            loadFraction: stepValue.map { $0 - Double(stepNumber - 1) },
             tensileStress: stresses.isEmpty ? nil : SIMD3(component { $0.x }, component { $0.y }, component { $0.z }),
-            compressiveStress: stresses.isEmpty ? nil : SIMD3(component { -$0.x }, component { -$0.y }, component { -$0.z })
+            compressiveStress: stresses.isEmpty ? nil : SIMD3(component { -$0.x }, component { -$0.y }, component { -$0.z }),
+            elements: elements.compactMap { element in
+                let indices = element.nodes.compactMap { idToIndex[$0].map(Int32.init) }
+                return indices.count == element.nodes.count ? indices : nil
+            },
+            elementBodies: bodies,
+            nodeBodies: nodeBodies,
+            contactPressure: pressures.isEmpty ? [] : sortedIDs.map { pressures[$0] ?? 0 }
         )
     }
 
@@ -445,6 +485,7 @@ struct CalculiXResultsReader {
         case disp
         case stress
         case plasticStrain
+        case contact
         case other
     }
 
@@ -455,6 +496,7 @@ struct CalculiXResultsReader {
         if upper.contains("DISP") { return .disp }
         if upper.contains("STRESS") { return .stress }
         if tokens(trimmed).dropFirst().first?.uppercased() == "PE" { return .plasticStrain }
+        if upper.contains("CONTACT") { return .contact }
         return .other
     }
 
@@ -575,6 +617,7 @@ struct CalculiXResultsReader {
 
     /// FRD element type codes: 1 = hex8, 3 = tet4, 4 = tet10. Prefer node count.
     private static func cornerNodes(type: Int, nodes: [Int]) -> [Int] {
+        if nodes.count == 10 { return Array(nodes.prefix(4)) }
         if nodes.count >= 8 { return Array(nodes.prefix(8)) }
         switch type {
         case 1:

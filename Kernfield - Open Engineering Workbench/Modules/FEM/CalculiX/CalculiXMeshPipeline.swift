@@ -64,7 +64,8 @@ struct CalculiXMeshPipeline {
             geoFileName: CalculiXCaseBuilder.meshScriptFileName,
             meshFileName: meshOutput,
             logFileName: logFileName,
-            statusFileName: statusFileName
+            statusFileName: statusFileName,
+            timeoutSeconds: GmshTetMesh.timeoutSeconds
         )
 
         let heartbeat = Task {
@@ -111,6 +112,46 @@ struct CalculiXMeshPipeline {
             output: OpenFOAMMeshPipeline.compactFailureOutput(combined),
             logPath: localLogURL.path
         )
+    }
+
+    /// Switches an existing case between the voxel grid and tetrahedra and
+    /// writes the current Gmsh script. Works on the case folder only.
+    static func prepareMeshMethod(casePath: String, settings: FEMAnalysisSettings, stlMesh: STLMesh?,
+                                  source: FEMTetGeometrySource?, usesSizeField: Bool) throws {
+        let folder = URL(fileURLWithPath: casePath)
+        if settings.meshMethod == .voxel, prefersPrebuiltVoxelMesh(casePath: casePath) || isPendingVoxelMesh(casePath: casePath) { return }
+        let manifestURL = folder.appendingPathComponent(CalculiXCaseBuilder.manifestFileName)
+        var manifest = try decodeManifest(Data(contentsOf: manifestURL))
+        let previous = manifest.meshSource
+        manifest.elementOrder = settings.elementOrder == .second ? 2 : 1
+        if settings.meshMethod == .voxel {
+            // A mesh left behind by Gmsh is no voxel mesh.
+            if previous == "tetrahedral" { manifest.meshSource = "pendingVoxel" }
+        } else {
+            manifest.meshSource = "tetrahedral"
+            let stepURL = folder.appendingPathComponent(GmshTetMesh.stepFileName)
+            if let source, !FileManager.default.fileExists(atPath: stepURL.path) {
+                try FileManager.default.copyItem(at: URL(fileURLWithPath: source.stepPath), to: stepURL)
+            }
+            if settings.contact.isEnabled, source == nil {
+                throw ComputeBackendError.executionFailed(L("Contact between parts needs a STEP assembly; an STL holds no separate solids."))
+            }
+            var input = GmshTetMesh.Input(stepUnitScale: source?.unitScale, elementSizeMillimetres: settings.elementSizeMillimetres,
+                                          elementOrder: settings.elementOrder, settings: settings.tetMesh)
+            input.keepsBodiesSeparate = settings.contact.isEnabled
+            input.usesSizeField = usesSizeField
+            input.hasPressFit = settings.contact.isEnabled && settings.contact.pairs.contains { $0.interferenceMillimetres > 0 }
+            if let stlMesh { input.refinementPoints = settings.tetMesh.refinements.map { GmshTetMesh.samplePoints($0, stlMesh: stlMesh) } }
+            try GmshTetMesh.script(input).write(to: folder.appendingPathComponent(CalculiXCaseBuilder.meshScriptFileName), atomically: true, encoding: .utf8)
+            // Parts and results of the previous mesh no longer apply.
+            for name in [CalculiXVoxelMesher.meshFileName, FEMMeshAssembly.fileName] {
+                try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+            }
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        try encoder.encode(manifest).write(to: manifestURL, options: .atomic)
     }
 
     /// True when case create wrote a local voxel volume mesh (dense STLs).
@@ -199,8 +240,11 @@ struct CalculiXMeshPipeline {
         geoFileName: String,
         meshFileName: String,
         logFileName: String,
-        statusFileName: String = "status.gmsh"
+        statusFileName: String = "status.gmsh",
+        timeoutSeconds: Int? = nil
     ) -> String {
+        let limit = timeoutSeconds.map { "timeout \($0) " } ?? ""
+        return
         """
         command -v gmsh >/dev/null 2>&1 || { echo 'gmsh not found — install gmsh on the kernfield VM'; exit 127; }; \
         cd \(ShellQuoting.quote(remoteCase)) || exit 1; \
@@ -208,7 +252,7 @@ struct CalculiXMeshPipeline {
         _kf_log="/tmp/kernfield-gmsh-$$.log"; \
         _kf_ec="/tmp/kernfield-gmsh-$$.ec"; \
         rm -f "$_kf_log" "$_kf_ec"; \
-        ( stdbuf -oL -eL gmsh -nt 0 -v 2 -3 \(ShellQuoting.quote(geoFileName)) -o \(ShellQuoting.quote(meshFileName)) -format msh2 >"$_kf_log" 2>&1; echo $? >"$_kf_ec" ) & \
+        ( \(limit)stdbuf -oL -eL gmsh -nt 0 -v 2 -3 \(ShellQuoting.quote(geoFileName)) -o \(ShellQuoting.quote(meshFileName)) -format msh2 >"$_kf_log" 2>&1; echo $? >"$_kf_ec" ) & \
         _kf_pid=$!; \
         echo "gmsh started (pid $_kf_pid)" >\(ShellQuoting.quote(statusFileName)); \
         while kill -0 $_kf_pid 2>/dev/null; do \

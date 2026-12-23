@@ -154,6 +154,14 @@ extension WorkbenchModel {
         for i in out.surfaceSupports.indices { out.surfaceSupports[i].region = try remap(out.surfaceSupports[i].region, out.surfaceSupports[i].name) }
         for i in out.surfaceLoads.indices { out.surfaceLoads[i].region = try remap(out.surfaceLoads[i].region, out.surfaceLoads[i].name) }
         for i in out.surfaceMoments.indices { out.surfaceMoments[i].region = try remap(out.surfaceMoments[i].region, out.surfaceMoments[i].name) }
+        for i in out.bearings.indices { out.bearings[i].region = try remap(out.bearings[i].region, out.bearings[i].name) }
+        for i in out.bolts.indices {
+            out.bolts[i].headRegion = try remap(out.bolts[i].headRegion, out.bolts[i].name)
+            out.bolts[i].threadRegion = try remap(out.bolts[i].threadRegion, out.bolts[i].name)
+        }
+        for i in out.tetMesh.refinements.indices {
+            out.tetMesh.refinements[i].region = try remap(out.tetMesh.refinements[i].region, out.tetMesh.refinements[i].name)
+        }
         return out
     }
 

@@ -6,7 +6,7 @@ simple part), set up CFD or FEM, run OpenFOAM or CalculiX in a managed Linux
 environment, inspect the results in the app and keep a traceable record of
 which geometry and settings produced them.
 
-[Version 1.12 · Run comparisons, result checks and project recovery](docs/Release-1.12.md)
+[Version 1.13 · FEM for machine elements](docs/Release-1.13.md)
 
 > **Status: test version.** CFD, FEM and Thermal are **stable**: their
 > reference cases run end-to-end with the real solvers from Settings →
@@ -17,7 +17,7 @@ which geometry and settings produced them.
 | Module | Maturity | What it does |
 |--------|----------|--------------|
 | CFD (OpenFOAM 13) | stable | Case type first (external flow or geometry-free Couette-Poiseuille channel), then geometry/domain, grouped setup, case summary with validation, mesh, run, results. External aerodynamics (Laminar, kOmegaSST, kEpsilon, SpalartAllmaras): meshing with a cell-quality check, steady/transient solve, continuing a run, force coefficients, surface, streamline, midplane, vortex and Cp-section views, parameter and mesh-independence studies. Also internal flow through pipes and ducts, radiators, rotating zones (MRF), y⁺ and an aero map |
-| FEM (CalculiX) | stable | Linear static, modal (eigenfrequencies, animated mode shapes) and fatigue (S-N curve, Goodman/Gerber, Miner) on a voxel hex mesh: face/point loads (exact STEP faces, select several faces and confirm with ✓, then choose the load; pressure follows curved faces), moments (distributed or `*RIGID BODY`, axis picked by clicking a cylinder face), local Cartesian/cylindrical coordinate systems, supports, load cases, CFD wall pressures as a load. Optional: large deformation, plasticity, buckling and direction-dependent stiffness of printed parts |
+| FEM (CalculiX) | stable | Linear static, modal (eigenfrequencies, animated mode shapes) and fatigue (S-N curve, Goodman/Gerber, Miner, rainflow from CSV load histories) on a voxel mesh or conforming second-order tetrahedra with local and adaptive refinement; contact, press fits, preloaded bolts, bearings, centrifugal load, temperature-dependent materials: face/point loads (exact STEP faces, select several faces and confirm with ✓, then choose the load; pressure follows curved faces), moments (distributed or `*RIGID BODY`, axis picked by clicking a cylinder face), local Cartesian/cylindrical coordinate systems, supports, load cases, CFD wall pressures as a load. Optional: large deformation, plasticity, buckling and direction-dependent stiffness of printed parts |
 | Thermal | stable | 3D heat conduction in CalculiX (steady/transient; fixed temperature, flux, convection, sources; optional thermal stress) plus lumped networks |
 | Generative design | beta | SIMP topology optimisation shaped by the manufacturing process: 3-axis milling (prismatic, editable CAD feature tree), 5-axis milling (tool accessibility), SLM (overhang, no trapped powder, lattice) |
 | Topo-Opt | beta | Bionic structures along the load paths (bone-like struts or the stiffest shape), solved again in every iteration; the earlier stress-guided removal is still available. Smoothed and taken back into CAD |
@@ -294,6 +294,10 @@ The original parameters and geometry are restored at the end.
 
 ### FEM and Topo-Opt
 
+- Two mesh types: a voxel grid that accepts any STL, and Gmsh tetrahedra on the
+  exact STEP surface. Contact, bolts and bearings need the tetrahedra.
+- The adaptive mesh and the mesh convergence study show how far a result still
+  depends on the mesh.
 - Modal analysis lists the eigenfrequencies and animates the mode shapes.
   Fatigue uses S-N curves from the material catalog with Goodman/Gerber mean
   stress correction and Miner's rule over load blocks.
@@ -541,7 +545,7 @@ The shared scheme runs tests in English (`KERNFIELD_LANGUAGE=english`).
   tessellated the STEP again and lost the rotation, so every angle computed the
   same attitude. Repeat those studies.
 - An aero map moves the whole body including its wheels.
-- FEM has no contact, no bolt pretension and no shell elements. CFD does not
+- FEM has no shell elements. Bolts are axial springs without bending. CFD does not
   solve heat transfer between air and solids (CHT).
 - Angle-of-attack studies pitch the body in the case. The freestream, drag and
   lift directions stay fixed.

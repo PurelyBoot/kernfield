@@ -105,30 +105,49 @@ enum FEMMaterialCards {
         return [(yield, 0), (yield + slope * end, end)]
     }
 
-    /// Cards up to and including *SOLID SECTION.
-    static func lines(material: EngineeringMaterial, settings: FEMNonlinearSettings, plastic: Bool) -> [String] {
+    /// Cards up to and including *SOLID SECTION. With a temperature, every
+    /// property is listed over the temperature points of the material.
+    static func lines(material: EngineeringMaterial, settings: FEMNonlinearSettings, plastic: Bool,
+                      temperature: FEMTemperatureSettings? = nil, usesTable: Bool = true,
+                      elementSet: String = "Eall", number: Int = 1) -> [String] {
         var lines: [String] = []
-        var section = "*SOLID SECTION, ELSET=Eall, MATERIAL=Mat1"
+        var section = "*SOLID SECTION, ELSET=\(elementSet), MATERIAL=Mat\(number)"
         let constants = settings.directionalStiffness ? orthotropicConstants(material) : nil
         if constants != nil {
             let a = settings.primaryAxis.vector
             let b = simd_cross(settings.normalAxis.vector, a)
-            lines.append("*ORIENTATION, NAME=Or1, SYSTEM=RECTANGULAR")
+            lines.append("*ORIENTATION, NAME=Or\(number), SYSTEM=RECTANGULAR")
             lines.append(String(format: "%g, %g, %g, %g, %g, %g", a.x, a.y, a.z, b.x, b.y, b.z))
-            section += ", ORIENTATION=Or1"
+            section += ", ORIENTATION=Or\(number)"
         }
-        lines.append("*MATERIAL, NAME=Mat1")
+        let rows = temperature?.points(for: material, usesTable: usesTable) ?? []
+        // One entry without temperature for a constant material.
+        let states: [(point: FEMTemperaturePoint?, suffix: String)] = rows.isEmpty
+            ? [(nil, "")] : rows.map { ($0, String(format: ", %.6g", $0.celsius)) }
+        lines.append("*MATERIAL, NAME=Mat\(number)")
         if let c = constants {
             lines.append("*ELASTIC, TYPE=ENGINEERING CONSTANTS")
-            lines.append(String(format: "%.8g, %.8g, %.8g, %.8g, %.8g, %.8g, %.8g, %.8g", c.e1, c.e2, c.e3, c.nu12, c.nu13, c.nu23, c.g12, c.g13))
-            lines.append(String(format: "%.8g", c.g23))
+            for state in states {
+                let f = (state.point?.youngsModulusPa ?? material.youngsModulusPa) / material.youngsModulusPa
+                lines.append(String(format: "%.8g, %.8g, %.8g, %.8g, %.8g, %.8g, %.8g, %.8g", c.e1 * f, c.e2 * f, c.e3 * f, c.nu12, c.nu13, c.nu23, c.g12 * f, c.g13 * f))
+                lines.append(String(format: "%.8g", c.g23 * f) + state.suffix)
+            }
         } else {
             lines.append("*ELASTIC")
-            lines.append(String(format: "%.8g, %.8g", material.youngsModulusPa, material.poissonsRatio))
+            for state in states {
+                lines.append(String(format: "%.8g, %.8g", state.point?.youngsModulusPa ?? material.youngsModulusPa, material.poissonsRatio) + state.suffix)
+            }
         }
         if plastic {
             lines.append("*PLASTIC")
-            for point in hardeningCurve(material) { lines.append(String(format: "%.8g, %.8g", point.stress, point.strain)) }
+            for state in states {
+                let f = (state.point?.yieldStrengthPa).flatMap { y in material.yieldStrengthPa.map { y / $0 } } ?? 1
+                for point in hardeningCurve(material) { lines.append(String(format: "%.8g, %.8g", point.stress * f, point.strain) + state.suffix) }
+            }
+        }
+        if let temperature, rows.contains(where: { $0.thermalExpansionPerK != nil }) {
+            lines.append(String(format: "*EXPANSION, ZERO=%.6g", temperature.referenceCelsius))
+            for state in states { lines.append(String(format: "%.8g", state.point?.thermalExpansionPerK ?? 0) + state.suffix) }
         }
         lines.append("*DENSITY")
         lines.append(String(format: "%.8g", material.densityKgM3))

@@ -145,6 +145,7 @@ struct FEMLoadCase: Codable, Equatable, Identifiable, Sendable {
     var surfaceLoads: [FEMSurfaceLoad]
     var surfaceMoments: [FEMSurfaceMoment]
     var surfaceSupports: [FEMSurfaceSupport]
+    var rotation: FEMRotationLoad? = nil
 
     init(id: UUID = UUID(), name: String = L("Load case"), gravityMagnitude: Double = 9.81,
          autoFixMinZ: Bool = true, surfaceLoads: [FEMSurfaceLoad] = [],
@@ -200,6 +201,26 @@ struct FEMAnalysisSettings: Equatable, Codable, Sendable {
     var cfdPressureLoad: FEMCFDPressureLoad? = nil
     /// Local coordinate systems referenced by loads and moments of every load case.
     var coordinateSystems: [FEMCoordinateSystem] = []
+    var meshMethod: FEMMeshMethod = .voxel
+    var tetMesh = FEMTetMeshSettings()
+    var contact = FEMContactSettings()
+    var bodies: [FEMBodySetting] = []
+    var bolts: [FEMBolt] = []
+    var bearings: [FEMBearing] = []
+    /// Centrifugal load of a rotating part.
+    var rotation: FEMRotationLoad? = nil
+    var temperature = FEMTemperatureSettings()
+
+    /// Bolts, bearings, contact and exact face loads need surface-true nodes.
+    var usesConformingMesh: Bool { meshMethod == .tetrahedral }
+    var hasSupport: Bool { autoFixMinZ || !surfaceSupports.isEmpty || !bearings.isEmpty }
+    /// Anything that loads the part in a static analysis.
+    var hasLoad: Bool {
+        if abs(gravityMagnitude) > 1e-12 || !surfaceLoads.isEmpty || !surfaceMoments.isEmpty || cfdPressureLoad != nil { return true }
+        if !bolts.isEmpty || (rotation?.revolutionsPerMinute ?? 0) != 0 { return true }
+        if temperature.isEnabled, temperature.operatingCelsius != temperature.referenceCelsius { return true }
+        return contact.isEnabled && contact.pairs.contains { $0.interferenceMillimetres > 0 }
+    }
 
     static let standard = FEMAnalysisSettings(
         backend: .calculix,
@@ -256,6 +277,7 @@ struct FEMAnalysisSettings: Equatable, Codable, Sendable {
         case analysisKind, modalModeCount, dynamicDurationSeconds
         case gravityMagnitude, autoFixMinZ, surfaceLoads, surfaceMoments, surfaceSupports, loadCases, activeLoadCaseID, loadCombinations, parameterStudies, cfdPressureLoad
         case modalExcludeRigidBodyModes, fatigue, coordinateSystems, nonlinear
+        case meshMethod, tetMesh, contact, bodies, bolts, bearings, rotation, temperature
         // legacy keys from before material picker / BC work
         case youngsModulusPa, poissonsRatio, densityKgM3
     }
@@ -322,6 +344,14 @@ struct FEMAnalysisSettings: Equatable, Codable, Sendable {
         fatigue = try container.decodeIfPresent(FEMFatigueSettings.self, forKey: .fatigue) ?? .standard
         coordinateSystems = try container.decodeIfPresent([FEMCoordinateSystem].self, forKey: .coordinateSystems) ?? []
         nonlinear = try container.decodeIfPresent(FEMNonlinearSettings.self, forKey: .nonlinear) ?? .init()
+        meshMethod = try container.decodeIfPresent(FEMMeshMethod.self, forKey: .meshMethod) ?? .voxel
+        tetMesh = try container.decodeIfPresent(FEMTetMeshSettings.self, forKey: .tetMesh) ?? .init()
+        contact = try container.decodeIfPresent(FEMContactSettings.self, forKey: .contact) ?? .init()
+        bodies = try container.decodeIfPresent([FEMBodySetting].self, forKey: .bodies) ?? []
+        bolts = try container.decodeIfPresent([FEMBolt].self, forKey: .bolts) ?? []
+        bearings = try container.decodeIfPresent([FEMBearing].self, forKey: .bearings) ?? []
+        rotation = try container.decodeIfPresent(FEMRotationLoad.self, forKey: .rotation)
+        temperature = try container.decodeIfPresent(FEMTemperatureSettings.self, forKey: .temperature) ?? .init()
     }
 
     func encode(to encoder: Encoder) throws {
@@ -348,16 +378,29 @@ struct FEMAnalysisSettings: Equatable, Codable, Sendable {
         try container.encode(modalExcludeRigidBodyModes, forKey: .modalExcludeRigidBodyModes)
         try container.encode(fatigue, forKey: .fatigue)
         try container.encode(coordinateSystems, forKey: .coordinateSystems)
+        // Written only when used: solved-input signatures of projects from
+        // before 1.13 stay valid.
+        if meshMethod != .voxel { try container.encode(meshMethod, forKey: .meshMethod) }
+        if tetMesh != .init() { try container.encode(tetMesh, forKey: .tetMesh) }
+        if contact != .init() { try container.encode(contact, forKey: .contact) }
+        if !bodies.isEmpty { try container.encode(bodies, forKey: .bodies) }
+        if !bolts.isEmpty { try container.encode(bolts, forKey: .bolts) }
+        if !bearings.isEmpty { try container.encode(bearings, forKey: .bearings) }
+        try container.encodeIfPresent(rotation, forKey: .rotation)
+        if temperature != .init() { try container.encode(temperature, forKey: .temperature) }
     }
 
     func currentLoadCase(named name: String) -> FEMLoadCase {
-        FEMLoadCase(name: name, gravityMagnitude: gravityMagnitude, autoFixMinZ: autoFixMinZ,
-                    surfaceLoads: surfaceLoads, surfaceMoments: surfaceMoments, surfaceSupports: surfaceSupports)
+        var snapshot = FEMLoadCase(name: name, gravityMagnitude: gravityMagnitude, autoFixMinZ: autoFixMinZ,
+                                   surfaceLoads: surfaceLoads, surfaceMoments: surfaceMoments, surfaceSupports: surfaceSupports)
+        snapshot.rotation = rotation
+        return snapshot
     }
 
     mutating func apply(_ loadCase: FEMLoadCase) {
         gravityMagnitude = loadCase.gravityMagnitude; autoFixMinZ = loadCase.autoFixMinZ
         surfaceLoads = loadCase.surfaceLoads; surfaceMoments = loadCase.surfaceMoments; surfaceSupports = loadCase.surfaceSupports
+        rotation = loadCase.rotation
         activeLoadCaseID = loadCase.id
     }
 
@@ -370,6 +413,15 @@ struct FEMAnalysisSettings: Equatable, Codable, Sendable {
             result.gravityMagnitude += loadCase.gravityMagnitude * factor
             result.surfaceLoads += loadCase.surfaceLoads.map { var x = $0; x.magnitude *= factor; return x }
             result.surfaceMoments += loadCase.surfaceMoments.map { var x = $0; x.magnitudeNewtonMetres *= factor; return x }
+            guard let rotation = loadCase.rotation, rotation.revolutionsPerMinute != 0, factor != 0 else { continue }
+            // Centrifugal forces scale with n²; only one axis can be combined.
+            var other = result.rotation ?? rotation
+            let present = result.rotation?.revolutionsPerMinute ?? 0
+            let squared = present * present + factor * rotation.revolutionsPerMinute * rotation.revolutionsPerMinute
+            other.revolutionsPerMinute = rotation.revolutionsPerMinute
+            guard other == rotation, squared >= 0 else { return nil }
+            other.revolutionsPerMinute = squared.squareRoot()
+            result.rotation = other
         }
         return result
     }

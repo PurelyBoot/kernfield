@@ -1,0 +1,65 @@
+# Kernfield 1.13 · Build 1
+
+FEM for machine elements: exact meshes, contact, bolts, press fits, bearings,
+rotation, temperature and load histories. Existing projects keep the voxel mesh
+and their results.
+
+## Mesh
+
+- **Conforming tetrahedra (Gmsh).** Choose the mesh type on the Mesh page. Gmsh
+  meshes the exact STEP surface in the compute environment. An STL works too,
+  but its facets stay in the mesh.
+- **Second-order elements** (C3D10) with mid-side nodes on the curved surface.
+  First order remains selectable and shows a warning.
+- **Local refinement** at picked faces, the outline of a selection or the edges
+  between picked faces, each with its own size and transition.
+- **Adaptive mesh.** Solve, estimate the error from the stress jumps between
+  elements (Zienkiewicz–Zhu), refine, repeat. Stops at a target error, a number
+  of passes or a node limit.
+- **Mesh convergence study.** Three to six meshes, each in its own case folder,
+  with Richardson extrapolation, a probe point and CSV export.
+
+## Machine elements
+
+- **Contact** between the parts of a STEP assembly: bonded, frictionless or with
+  friction, per pair. Each part can have its own material; safety factors use
+  the yield strength of the part.
+- **Press fits**: draw both parts with the same nominal diameter and enter the
+  interference. Joint faces that do not coincide are refused.
+- **Bolts** M4–M30, 8.8 to 12.9: pick the face under the head and the thread.
+  Kernfield tightens to the preload first, then applies the load, and reports
+  bolt force, additional force and stress. The tightening torque is shown.
+- **Bearings** as fixed or floating supports with optional stiffness. The seat
+  may deform and tilt. Reaction forces are listed.
+- **Centrifugal load** about a free axis or a coordinate system.
+- **Temperature-dependent material** from EN 1993-1-2 (steel), EN 1999-1-2
+  (aluminium) or an own table, including thermal expansion.
+
+## Results and fatigue
+
+- **Load history from CSV** (German or English number format) with rainflow
+  counting after ASTM E1049, or an already counted spectrum.
+- **Damage** after Miner: original, elementary or modified after Haibach.
+- **Stress along a path** through picked or typed points: components, principal
+  stresses, displacement, linearised section stress and CSV export.
+
+## Limits
+
+- Contact, bolts and bearings need tetrahedra; contact also needs a STEP
+  assembly without left-out or mirrored parts.
+- A bolt is an axial spring. Bending, thread stripping and settling need a
+  separate check. Bolts are left out of modal and buckling analyses.
+- Contact solves take several times longer; the direct solver uses one core on
+  Apple silicon. A part held by friction alone may not converge.
+- Round contact faces with play between them are solved as flat pieces. Use at
+  least 36 elements per full circle there and check a finer mesh.
+- One uniform temperature per analysis. The Eurocode factors are for structural
+  steel and the lower bound of common aluminium alloys.
+- Fatigue scales one static load case with the signal. Preload, press fits and
+  contact do not scale that way.
+- The error estimate covers the whole stress field. A peak at a sharp inner
+  corner has no finite value on any mesh.
+- "Generate mesh" builds the start mesh again; run the adaptive solve after
+  changing loads.
+
+Checks against closed solutions: [VALIDATION.md](VALIDATION.md).

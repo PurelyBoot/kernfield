@@ -26,14 +26,13 @@ enum FEMValidation {
         items.append(FEMValidationCheck(id: "material", title: L("Material"),
             detail: material == nil ? L("No material is selected.") : L("\(material!.name) is assigned to the solved model."),
             state: material == nil ? .fail : .pass))
-        let hasSupport = settings.autoFixMinZ || !settings.surfaceSupports.isEmpty
+        let hasSupport = settings.hasSupport
         let freeModal = settings.analysisKind == .modal && !hasSupport
         items.append(FEMValidationCheck(id: "boundary", title: L("Boundary conditions"),
             detail: freeModal ? L("Unsupported part: free-free modes are computed.")
-                : hasSupport ? L("\(settings.surfaceLoads.count) loads, \(settings.surfaceMoments.count) moments and \(settings.surfaceSupports.count) picked supports.") : L("No support is defined; the model can be singular."),
+                : hasSupport ? L("\(settings.surfaceLoads.count) loads, \(settings.surfaceMoments.count) moments and \(settings.surfaceSupports.count + settings.bearings.count) picked supports.") : L("No support is defined; the model can be singular."),
             state: hasSupport ? .pass : freeModal ? .warning : .fail))
-        let hasMechanicalLoad = abs(settings.gravityMagnitude) > 1e-12
-            || !settings.surfaceLoads.isEmpty || !settings.surfaceMoments.isEmpty
+        let hasMechanicalLoad = settings.hasLoad
         let pathState: FEMValidationCheck.State = !hasMechanicalLoad ? .pass : !hasSupport ? .fail : .warning
         let pathDetail: String
         if !hasMechanicalLoad {
@@ -41,9 +40,15 @@ enum FEMValidation {
         } else if !hasSupport {
             pathDetail = L("Mechanical loads have no path to a support; the solve would be singular.")
         } else {
-            pathDetail = L("Load-to-support path is plausible for this single connected part. Assembly contacts are not solved yet.")
+            pathDetail = settings.contact.isEnabled
+                ? L("Loads can also pass through the contacts. Check that no part is held by friction or contact alone.")
+                : L("Load-to-support path is plausible for this single connected part.")
         }
         items.append(FEMValidationCheck(id: "loadPath", title: L("Mechanical load path"), detail: pathDetail, state: pathState))
+        if settings.usesConformingMesh, settings.elementOrder == .first {
+            items.append(FEMValidationCheck(id: "elementOrder", title: L("Element order"),
+                detail: L("First-order tetrahedra are far too stiff in bending. Use 2nd order for results."), state: .warning))
+        }
         let resultOK = summary?.frdPresent == true && !pathologicalDisplacement
         items.append(FEMValidationCheck(id: "result", title: L("Solver output"),
             detail: pathologicalDisplacement ? L("Displacement field is non-physical; inspect supports and contacts.") : summary?.frdPresent == true ? L("job.frd was read successfully.") : L("No readable job.frd result is available."),
@@ -149,11 +154,36 @@ struct FEMResultAssessment: Equatable, Sendable {
     }
 }
 
+extension FEMAnalysisSettings {
+    /// First setting of bolts, bearings, contact, rotation or temperature that
+    /// blocks the solve, with the readiness check it belongs to.
+    func assemblyProblem(material: EngineeringMaterial?) -> (check: String, text: String)? {
+        if !usesConformingMesh, !bolts.isEmpty || !bearings.isEmpty || contact.isEnabled {
+            return ("supports", L("Bolts, bearings and contact need the conforming tetrahedral mesh. Choose it on the Mesh page."))
+        }
+        if let bolt = bolts.first(where: { !($0.preloadNewtons > 0) }) { return ("loads", L("Bolt “\(bolt.name)” needs a preload above 0 N.")) }
+        if !bolts.isEmpty, analysisKind != .staticLinear { return ("loads", L("Preloaded bolts work in a static analysis only.")) }
+        if let rotation, rotation.resolved(in: coordinateSystems) == nil {
+            return ("loads", L("The rotation has no valid axis or its coordinate system no longer exists."))
+        }
+        return temperature.problem(material: material).map { ("material", $0) }
+    }
+}
+
 extension FEMValidation {
     /// What still blocks a meaningful solve, shown before the user starts ccx.
     static func readiness(hasGeometry: Bool, material: EngineeringMaterial?, settings: FEMAnalysisSettings, hasCase: Bool) -> [FEMValidationCheck] {
-        let hasSupport = settings.autoFixMinZ || !settings.surfaceSupports.isEmpty
-        let hasLoad = abs(settings.gravityMagnitude) > 1e-12 || !settings.surfaceLoads.isEmpty || !settings.surfaceMoments.isEmpty || settings.cfdPressureLoad != nil
+        let hasSupport = settings.hasSupport
+        let hasLoad = settings.hasLoad
+        if let problem = settings.assemblyProblem(material: material) {
+            var plain = settings
+            plain.bolts = []; plain.bearings = []; plain.contact = .init(); plain.temperature = .init(); plain.rotation = nil
+            var checks = readiness(hasGeometry: hasGeometry, material: material, settings: plain, hasCase: hasCase)
+            let index = checks.firstIndex { $0.id == problem.check } ?? 0
+            checks[index].detail = problem.text
+            checks[index].state = .fail
+            return checks
+        }
         if let material, let problem = settings.nonlinear.problem(material: material, kind: settings.analysisKind) {
             var plain = settings
             plain.nonlinear = .init()
@@ -165,7 +195,7 @@ extension FEMValidation {
             return [
                 .init(id: "geometry", title: L("Geometry"), detail: hasGeometry ? L("Active part selected.") : L("Import or build a part in Geometry first."), state: hasGeometry ? .pass : .fail),
                 .init(id: "material", title: L("Material"), detail: material.map { L("\($0.name) assigned.") } ?? L("Select a material."), state: material == nil ? .fail : .pass),
-                .init(id: "supports", title: L("Supports"), detail: hasSupport ? L("\(settings.surfaceSupports.count) picked support(s)\(settings.autoFixMinZ ? " + " + L("fixed base") : "").") : (settings.modalExcludeRigidBodyModes ? L("No support: free-free modes; the six rigid-body modes are left out.") : L("No support: free-free modes including six rigid-body modes near 0 Hz.")), state: hasSupport ? .pass : .warning),
+                .init(id: "supports", title: L("Supports"), detail: hasSupport ? L("\(settings.surfaceSupports.count + settings.bearings.count) picked support(s)\(settings.autoFixMinZ ? " + " + L("fixed base") : "").") : (settings.modalExcludeRigidBodyModes ? L("No support: free-free modes; the six rigid-body modes are left out.") : L("No support: free-free modes including six rigid-body modes near 0 Hz.")), state: hasSupport ? .pass : .warning),
                 .init(id: "loads", title: L("Loads"), detail: L("Modal analysis needs no loads; they are ignored."), state: .pass),
                 .init(id: "case", title: L("Mesh & case"), detail: hasCase ? L("CalculiX case is prepared.") : L("Create the mesh and case in step Mesh."), state: hasCase ? .pass : .fail)
             ]
@@ -173,7 +203,7 @@ extension FEMValidation {
         return [
             .init(id: "geometry", title: L("Geometry"), detail: hasGeometry ? L("Active part selected.") : L("Import or build a part in Geometry first."), state: hasGeometry ? .pass : .fail),
             .init(id: "material", title: L("Material"), detail: material.map { $0.yieldStrengthPa == nil ? L("\($0.name) has no yield strength – safety factors cannot be shown.") : L("\($0.name) assigned.") } ?? L("Select a material."), state: material == nil ? .fail : (material?.yieldStrengthPa == nil ? .warning : .pass)),
-            .init(id: "supports", title: L("Supports"), detail: hasSupport ? L("\(settings.surfaceSupports.count) picked support(s)\(settings.autoFixMinZ ? " + " + L("fixed base") : "").") : L("Add at least one support, otherwise the model can move freely."), state: hasSupport ? .pass : .fail),
+            .init(id: "supports", title: L("Supports"), detail: hasSupport ? L("\(settings.surfaceSupports.count + settings.bearings.count) picked support(s)\(settings.autoFixMinZ ? " + " + L("fixed base") : "").") : L("Add at least one support, otherwise the model can move freely."), state: hasSupport ? .pass : .fail),
             .init(id: "loads", title: L("Loads"), detail: hasLoad ? L("\(settings.surfaceLoads.count) load(s), \(settings.surfaceMoments.count) moment(s)\(abs(settings.gravityMagnitude) > 1e-12 ? " + " + L("gravity") : "").") : L("No load is defined; the result would be zero."), state: hasLoad ? .pass : settings.analysisKind == .buckling ? .fail : .warning),
             .init(id: "case", title: L("Mesh & case"), detail: hasCase ? L("CalculiX case is prepared.") : L("Create the mesh and case in step Mesh."), state: hasCase ? .pass : .fail)
         ]
