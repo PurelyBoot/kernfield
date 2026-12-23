@@ -145,6 +145,18 @@ struct GeometryPreviewView: View {
     /// Minimum size of the 3D viewport (compact panels pass a smaller one).
     var minimumViewportSize = CGSize(width: 420, height: 280)
 
+    private var previewDescription: String {
+        var parts = [L("3D geometry preview: \(URL(fileURLWithPath: stlPath).lastPathComponent)")]
+        if domain != nil {
+            parts.append(L("wind-tunnel domain and flow direction \(flowDirection.rawValue)"))
+            if !symmetryPatches.isEmpty {
+                parts.append(L("symmetry planes \(symmetryPatches.joined(separator: ", "))"))
+            }
+            if let groundPatch { parts.append(L("ground \(groundPatch)")) }
+        }
+        return parts.joined(separator: ", ")
+    }
+
     var body: some View {
         GeometryPreviewRepresentable(
             stlPath: stlPath,
@@ -162,10 +174,7 @@ struct GeometryPreviewView: View {
         )
         .frame(minWidth: minimumViewportSize.width, minHeight: minimumViewportSize.height)
         .accessibilityElement()
-        .accessibilityLabel(L("3D geometry preview: \(URL(fileURLWithPath: stlPath).lastPathComponent)")
-            + (domain == nil ? "" : ", " + L("wind-tunnel domain and flow direction \(flowDirection.rawValue)"))
-            + (domain == nil || symmetryPatches.isEmpty ? "" : ", " + L("symmetry planes \(symmetryPatches.joined(separator: ", "))"))
-            + (domain == nil || groundPatch == nil ? "" : ", " + L("ground \(groundPatch ?? "")")))
+        .accessibilityLabel(previewDescription)
         .accessibilityAddTraits(.isImage)
         .contentShape(Rectangle())
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))

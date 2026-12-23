@@ -617,7 +617,10 @@ final class VoxelGalerkinLevel {
         var rows: [Int32] = [], cols: [Int32] = [], values: [Double] = []
         for e in active {
             let nodes = grid.elementNodes(Int(e))
-            let dofs = (0..<24).map { equation[3 * nodes[$0 / 3] + $0 % 3] }
+            let dofs: [Int32] = (0..<24).map { index in
+                let base = 3 * nodes[index / 3]
+                return equation[base + index % 3]
+            }
             for i in 0..<24 where dofs[i] >= 0 {
                 for j in 0..<24 where dofs[j] >= 0 && dofs[i] >= dofs[j] {
                     rows.append(dofs[i]); cols.append(dofs[j]); values.append(matrices[Int(e) * 576 + i * 24 + j])

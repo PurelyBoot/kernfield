@@ -2011,7 +2011,9 @@ private struct CADSketchEditor: View {
         for x in stride(from: origin.x.truncatingRemainder(dividingBy:step), through:size.width, by:step) { grid.move(to:CGPoint(x:x,y:0)); grid.addLine(to:CGPoint(x:x,y:size.height)) }
         for y in stride(from: origin.y.truncatingRemainder(dividingBy:step), through:size.height, by:step) { grid.move(to:CGPoint(x:0,y:y)); grid.addLine(to:CGPoint(x:size.width,y:y)) }
         context.stroke(grid,with:.color(.secondary.opacity(0.15)),lineWidth:0.5)
-        context.draw(Text("10 " + (document.unitSystem == .millimetres ? "mm" : "m") + " · " + Int(zoom*100).description + "%").font(.caption2),at:CGPoint(x:65,y:15))
+        let unit = document.unitSystem == .millimetres ? "mm" : "m"
+        let label = "10 \(unit) · \(Int(zoom * 100))%"
+        context.draw(Text(label).font(.caption2), at: CGPoint(x: 65, y: 15))
     }
     private func drawAxes(_ context: inout GraphicsContext, size: CGSize) {
         let origin = canvasPoint(x: 0, y: 0, in: size)

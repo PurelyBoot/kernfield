@@ -173,7 +173,7 @@ enum FEMFatigue {
     static func assess(results: FEMNodalResults, material: EngineeringMaterial, settings: FEMFatigueSettings) throws -> Result {
         let curve = try FEMSNCurve(material: material, lowCycleFraction: settings.lowCycleFraction, marinFactor: settings.marinFactor)
         let stresses = results.nodes.map { $0.vonMises ?? 0 }
-        let damage = stresses.map { damage(stress: $0, blocks: settings.blocks, curve: curve, correction: settings.correction) }
+        let damage = stresses.map { Self.damage(stress: $0, blocks: settings.blocks, curve: curve, correction: settings.correction) }
         let worst = damage.indices.max { damage[$0] < damage[$1] }
         let worstDamage = worst.map { damage[$0] } ?? 0
         var safety = Double.infinity

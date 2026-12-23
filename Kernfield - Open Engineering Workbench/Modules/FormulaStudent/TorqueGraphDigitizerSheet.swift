@@ -246,6 +246,7 @@ private enum TorqueGraphImageDigitizer {
         guard let c = color.usingColorSpace(.deviceRGB) else { return nil }
         let maxC = max(c.redComponent, c.greenComponent, c.blueComponent)
         let minC = min(c.redComponent, c.greenComponent, c.blueComponent)
-        return (c.redComponent, c.greenComponent, c.blueComponent, maxC > 0 ? (maxC - minC) / maxC : 0)
+        let saturation = maxC > 0 ? (maxC - minC) / maxC : 0
+        return (Double(c.redComponent), Double(c.greenComponent), Double(c.blueComponent), Double(saturation))
     }
 }
