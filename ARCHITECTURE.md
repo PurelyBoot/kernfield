@@ -63,7 +63,7 @@ flowchart TB
 |-------|----------------|-----------|
 | UI | Window shell: `NavigationSplitView` with a native source-list sidebar grouped by workflow stage (Project · Model · Simulate · Optimize · Applications · My Modules, `SidebarGroup`), load rings (`ResourceRings`: CPU blue, VM memory orange, Mac memory purple) and one compute row in the sidebar footer with a detail popover (`ComputeStatusStyle` holds the one wording/colour per compute state), a three-item toolbar (Run, Report, Search ⌘K) and a one-line status bar. Menus carry the full command set: File (New, Open, Open Recent, Save — asks for a location while untitled, Show in Finder ⌥⌘R, Import Geometry ⇧⌘I, Export Report), Go (every destination in sidebar order, ⌘1 … ⌘9), Compute (Run current module, Start/Stop, Refresh), CAD (Open CAD Studio ⇧⌘C; Create Sketch ⇧⌘K, Sketch on XY/XZ/YZ, Measure ⌥⌘M, Cancel ⌘. while the studio is open). Keyboard focus: clicking empty detail space ends text editing through a background tap target, so clicks into text fields keep focus; CAD sketch tool shortcuts use Control-Shift (⌃⇧L/R/C/A/D/F/⌫) so plain letter/Delete keys stay available for name fields (`KeyboardShortcutUITests`). Project overview: header, workflow strip (Model → Simulate → Optimize with what each holds), case list (paths and hashes in the context menu), report, timeline. Every GroupBox in the detail area uses `KernfieldGroupBoxStyle` (headline label, hairline container; nested boxes drop the container). Design rules in `PRODUCT.md` / `DESIGN.md`. All UI state on the main actor | `WorkbenchModel`, `WorkbenchRootView`, `UI/WorkbenchSidebar.swift`, `ProjectOverviewView`, `SettingsView` |
 | Localization | English source strings, German catalog, in-app language switch | `KernfieldLanguage`, `L()`, `Localizable.xcstrings` |
-| Project | Portable `.kernfield` bundle, schema migration, recent projects; MissionPlanning and AeroVariants persistence via `WorkbenchProjectSettings` | `EngineeringProject`, `ProjectStore`, `ProjectModuleConfiguration`, `WorkbenchProjectSettings` |
+| Project | Portable `.kernfield` bundle, schema migration, recent projects; MissionPlanning and AeroVariants persistence via `WorkbenchProjectSettings` | `EngineeringProject`, `ProjectStore`, `ProjectBackups.swift`, `SimulationRun`, `ProjectModuleConfiguration`, `WorkbenchProjectSettings` |
 | Geometry | STL analysis, STEP assembly tree with part selection and mirror plane before tessellation (OpenCASCADE), STEP tessellation via Gmsh/OpenCASCADE, G-code/BGCode reconstruction, voxel sidecars, parametric CAD document | `GeometryImportService`, `GmshSTEPConverter`, `GCodeToolpathReconstructor`, `VoxelSolidStore`, `CADPartDocument`; CAD studio fixes: sketch plane offset in 3D preview (`CADSceneView`), pan gesture held until release (`CADStudioView`), origin snap, keyboard shortcuts (⌃⇧⌫ for sketch delete) |
 | Provenance | Geometry identity, per-geometry drafts, prepared and solved inputs | `GeometryFingerprint`, `AnalysisRecord`, `WorkbenchAnalysisState` |
 | Modules | Registered tools with title, maturity and root view; solver adapters | `WorkbenchModule`, `ModuleMaturity`, `ModuleRegistry`, `SolverAdapter` |
@@ -105,7 +105,31 @@ project overview. New modules default to `alpha`.
 ## Project bundle and provenance
 
 A project is a directory `Name.kernfield` containing `project.json`,
-`geometry/` and optional `exports/`.
+`geometry/` and optional `exports/`, `backups/`, `previous.json` and
+`recovery.json`.
+
+- **Backups** (`ProjectBackups.swift`, `WorkbenchModel+Backups`): a restore
+  point with the saved manifest and, on volumes that can clone files, the
+  `geometry/` folder. Taken before a schema upgrade, removing or separating
+  geometry, applying a STEP re-tessellation, restoring a checkpoint and
+  restoring another backup; if the backup fails, the change does not happen.
+  The newest 10 stay. Restoring keeps runs recorded since then.
+  `previous.json` is only the manifest before the last save.
+- **Recovery**: every 30 s while idle, unsaved changes go to `recovery.json`;
+  the next opening offers to restore them. Runs still marked as running are
+  shown as interrupted.
+- **Run history** (`SimulationRun`, `WorkbenchModel+RunHistory`): each run keeps
+  settings, geometry hash, solver version from the log, compute plan and
+  dictionaries. `assessFlow` and the FEM assessment fill `ResultCheck`s, which
+  carry a language-independent `kind`. `SimulationRunReport.swift` derives the
+  overall rating and next steps; `WorkbenchModel+FollowUp` prepares them only
+  while geometry and inputs still match the run, and never starts a solver.
+  Model validity compares Reynolds and Mach number with the chosen model.
+- **Diagnosis** (`Compute/RunDiagnosis.swift`): one list of message patterns
+  → cause → remedy, for failed runs and the toolchain alert. The message is
+  judged before the log, and only the last 80 log lines count.
+- **Estimates** (`RunEstimate`): RAM and disk from cell or element count,
+  order of magnitude only.
 
 - Removing a geometry also moves its files to the Trash
   (`GeometryFileCleanup`, called by `WorkbenchModel.removeGeometryReference`
@@ -114,7 +138,7 @@ A project is a directory `Name.kernfield` containing `project.json`,
   geometry or an imported CAD body (`CADFeature.sourcePath`) still uses stay,
   so a STEP master goes with its last work mesh. Solver cases and analysis
   records are kept for provenance.
-- The manifest has a schema version (currently 4) and preserves configurations
+- The manifest has a schema version (currently 5) and preserves configurations
   from modules that this version does not understand.
 - STEP import is a background job (`WorkbenchModel+STEPImport`,
   `STEPImportJobState`): coarse preview (`STEPTessellationOptions.importPreview`,
@@ -468,6 +492,11 @@ mesh work are not UI-isolated and run in detached tasks where they are heavy
 (results loading, case staging, topology export). This is the migration path
 toward Swift 6 concurrency checking.
 
+`WorkbenchModel` is being split step by step into `WorkbenchModel+….swift`
+extensions by topic. New behaviour goes into an extension or its own type, not
+into the main file; 1.12 moved out thermal/propulsion, run history, backups and
+follow-ups. The stored state is still one class.
+
 ## Validation contract
 
 | State | Meaning |
@@ -603,7 +632,7 @@ Kernfield itself is licensed under GPL-3.0-or-later.
 
 ## Testing
 
-Unit tests (`Kernfield - Open Engineering WorkbenchTests`, ~300 tests) cover
+Unit tests (`Kernfield - Open Engineering WorkbenchTests`, ~1100 tests) cover
 project persistence and migration, geometry/case provenance, case workspace
 staging and archiving, compute plans and toolchain scripts, thermal energy
 balances, CFD/FEM parsing and case generation, topology connectivity, Formula
@@ -611,3 +640,9 @@ Student models and localization completeness.
 
 Run them with the shared scheme `Kernfield - Open Engineering Workbench`
 (Product → Test, or `xcodebuild test -scheme "Kernfield - Open Engineering Workbench" -destination 'platform=macOS'`).
+
+`Scripts/Release/regression.sh` runs the numerical and recovery suites.
+`publish_release.sh --publish` runs it first and stops on a failure.
+`.github/workflows/validation.yml` runs it plus all unit tests on every push,
+pull request and release (`macos-26`). Cases with the real solvers need a compute
+environment and stay opt-in (`TEST_RUNNER_KERNFIELD_REFERENCE_CASES`).

@@ -1,6 +1,736 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Simulation run" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechnung"
+          }
+        }
+      }
+    },
+    "Run finished" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "abgeschlossen"
+          }
+        }
+      }
+    },
+    "Run failed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "fehlgeschlagen"
+          }
+        }
+      }
+    },
+    "Run in progress" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "läuft"
+          }
+        }
+      }
+    },
+    "Run not started" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nicht gestartet"
+          }
+        }
+      }
+    },
+    "Some cells exceed y⁺ 300, the first layer is too thick there." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einzelne Zellen liegen über y⁺ 300, dort ist die erste Schicht zu dick."
+          }
+        }
+      }
+    },
+    " " : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " "
+          }
+        }
+      }
+    },
+    "Δ" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Δ"
+          }
+        }
+      }
+    },
+    "Above Ma 0.3 the incompressible model misses density changes." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Über Ma 0,3 fehlen dem inkompressiblen Modell die Dichteänderungen."
+          }
+        }
+      }
+    },
+    "Adjust the first layer height so that y⁺ fits the turbulence model." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Höhe der ersten Zellschicht so anpassen, dass y⁺ zum Turbulenzmodell passt."
+          }
+        }
+      }
+    },
+    "Allow access to the folder in System Settings → Privacy & Security, or choose another case location." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugriff auf den Ordner in Systemeinstellungen → Datenschutz & Sicherheit erlauben oder einen anderen Fallordner wählen."
+          }
+        }
+      }
+    },
+    "Apply the load in smaller increments and check contact, plasticity and supports." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last in kleineren Schritten aufbringen und Kontakt, Plastizität und Lagerung prüfen."
+          }
+        }
+      }
+    },
+    "Back up now" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jetzt sichern"
+          }
+        }
+      }
+    },
+    "Backup failed, nothing was changed: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sicherung fehlgeschlagen, nichts wurde geändert: %@"
+          }
+        }
+      }
+    },
+    "Backup restored. The state before it is in the backup list." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sicherung wiederhergestellt. Der vorherige Stand steht in der Liste der Sicherungen."
+          }
+        }
+      }
+    },
+    "Before re-tessellating the STEP part" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vor dem Neuvernetzen des STEP-Teils"
+          }
+        }
+      }
+    },
+    "Before removing a geometry" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vor dem Entfernen einer Geometrie"
+          }
+        }
+      }
+    },
+    "Before restoring a backup" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vor dem Wiederherstellen einer Sicherung"
+          }
+        }
+      }
+    },
+    "Before restoring a checkpoint" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vor dem Wiederherstellen eines Zwischenstands"
+          }
+        }
+      }
+    },
+    "Before separating objects" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vor dem Trennen von Objekten"
+          }
+        }
+      }
+    },
+    "Before the project upgrade" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vor der Projektaktualisierung"
+          }
+        }
+      }
+    },
+    "Case files do not match the setup" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Falldateien passen nicht zum Setup"
+          }
+        }
+      }
+    },
+    "Cause not recognised" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ursache nicht erkannt"
+          }
+        }
+      }
+    },
+    "Check mesh quality first, then lower relaxation or the time step and review the boundary conditions." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zuerst die Netzqualität prüfen, dann Relaxation oder Zeitschritt verkleinern und die Randbedingungen kontrollieren."
+          }
+        }
+      }
+    },
+    "Check openings and iterate further until inflow and outflow match." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffnungen prüfen und weiterrechnen, bis Zu- und Abfluss übereinstimmen."
+          }
+        }
+      }
+    },
+    "Compare with a second turbulence model or a measurement." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit einem zweiten Turbulenzmodell oder einer Messung vergleichen."
+          }
+        }
+      }
+    },
+    "Compute environment not reachable" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechenumgebung nicht erreichbar"
+          }
+        }
+      }
+    },
+    "Create the case again from the current settings; edited dictionaries may reference old patch names." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fall aus den aktuellen Einstellungen neu erstellen; bearbeitete Dictionaries können alte Patch-Namen enthalten."
+          }
+        }
+      }
+    },
+    "Create the case and mesh again. If files were moved, choose the case folder anew." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fall und Netz neu erstellen. Wurden Dateien verschoben, den Fallordner neu wählen."
+          }
+        }
+      }
+    },
+    "Distorted mesh cells" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verzerrte Netzzellen"
+          }
+        }
+      }
+    },
+    "Element size reduced to %@ mm. Mesh and solve again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elementgröße auf %@ mm verkleinert. Neu vernetzen und rechnen."
+          }
+        }
+      }
+    },
+    "File missing in the case" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datei im Fall fehlt"
+          }
+        }
+      }
+    },
+    "Flow regime and model match. Not a comparison with measurements." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strömungsbereich und Modell passen zusammen. Kein Vergleich mit Messungen."
+          }
+        }
+      }
+    },
+    "Global continuity error of the last step %.2g. No openings to balance." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Globaler Kontinuitätsfehler im letzten Schritt %.2g. Keine Öffnungen für eine Bilanz."
+          }
+        }
+      }
+    },
+    "Improve the mesh before interpreting results: refine distorted areas and mesh again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Netz vor der Auswertung verbessern: verzerrte Bereiche verfeinern und neu vernetzen."
+          }
+        }
+      }
+    },
+    "Iteration did not converge" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iteration nicht konvergiert"
+          }
+        }
+      }
+    },
+    "Keep iterating until residuals and forces settle." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weiterrechnen, bis Residuen und Kräfte stabil sind."
+          }
+        }
+      }
+    },
+    "Kernfield also backs up before removing geometry, re-tessellating, restoring and upgrading. The newest 10 stay in the project." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kernfield sichert außerdem vor dem Entfernen, Trennen und Neuvernetzen von Geometrie, vor dem Wiederherstellen und vor Projektaktualisierungen. Die neuesten 10 bleiben im Projekt."
+          }
+        }
+      }
+    },
+    "Laminar model in the turbulent range." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laminares Modell im turbulenten Bereich."
+          }
+        }
+      }
+    },
+    "Last run" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letzte Rechnung"
+          }
+        }
+      }
+    },
+    "Manual backup" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manuelle Sicherung"
+          }
+        }
+      }
+    },
+    "Model can move freely" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modell ist nicht ausreichend gelagert"
+          }
+        }
+      }
+    },
+    "No access to the case folder" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Zugriff auf den Fallordner"
+          }
+        }
+      }
+    },
+    "Not enough memory" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zu wenig Arbeitsspeicher"
+          }
+        }
+      }
+    },
+    "Not usable" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht verwendbar"
+          }
+        }
+      }
+    },
+    "Open Settings → Compute and complete the installation of the listed tools." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einstellungen → Berechnung öffnen und die Installation der aufgeführten Werkzeuge abschließen."
+          }
+        }
+      }
+    },
+    "Open result report" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prüfbericht öffnen"
+          }
+        }
+      }
+    },
+    "Plausible, checks incomplete" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plausibel, Prüfungen unvollständig"
+          }
+        }
+      }
+    },
+    "Prepare finer mesh" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feineres Netz vorbereiten"
+          }
+        }
+      }
+    },
+    "Prepare run until converged" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechnung bis zur Konvergenz vorbereiten"
+          }
+        }
+      }
+    },
+    "Project backup created." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Projektsicherung erstellt."
+          }
+        }
+      }
+    },
+    "Project backups" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Projektsicherungen"
+          }
+        }
+      }
+    },
+    "Quantify the mesh influence with three mesh sizes." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Netzeinfluss mit drei Netzweiten bestimmen."
+          }
+        }
+      }
+    },
+    "Recommended next steps" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empfohlene nächste Schritte"
+          }
+        }
+      }
+    },
+    "Refine around small features, reduce the number of layers and mesh again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kleine Details feiner vernetzen, Anzahl der Grenzschichtlagen verringern und neu vernetzen."
+          }
+        }
+      }
+    },
+    "Repeat a transient run with half the time step and compare the averages." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instationäre Rechnung mit halbem Zeitschritt wiederholen und Mittelwerte vergleichen."
+          }
+        }
+      }
+    },
+    "Repeat with a finer mesh and compare stress and displacement." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit feinerem Netz wiederholen und Spannung und Verschiebung vergleichen."
+          }
+        }
+      }
+    },
+    "Restore this backup? The current state is backed up first; runs stay in the history." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Sicherung wiederherstellen? Der aktuelle Stand wird vorher gesichert; Rechnungen bleiben im Verlauf."
+          }
+        }
+      }
+    },
+    "Restore…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wiederherstellen…"
+          }
+        }
+      }
+    },
+    "Results up to the last written step remain in the case folder." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ergebnisse bis zum letzten geschriebenen Schritt bleiben im Fallordner."
+          }
+        }
+      }
+    },
+    "Reynolds number not available." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reynoldszahl nicht verfügbar."
+          }
+        }
+      }
+    },
+    "Run cancelled" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechnung abgebrochen"
+          }
+        }
+      }
+    },
+    "Run until converged is on. Start the solver again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Bis zur Konvergenz rechnen“ ist aktiv. Solver neu starten."
+          }
+        }
+      }
+    },
+    "Settings only" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur Einstellungen"
+          }
+        }
+      }
+    },
+    "Solution diverged" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lösung divergiert"
+          }
+        }
+      }
+    },
+    "Solver or tool missing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solver oder Werkzeug fehlt"
+          }
+        }
+      }
+    },
+    "Start the compute environment in the sidebar, refresh its status (⇧⌘R) and run again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechenumgebung in der Seitenleiste starten, Status aktualisieren (⇧⌘R) und erneut rechnen."
+          }
+        }
+      }
+    },
+    "Storage full" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speicherplatz voll"
+          }
+        }
+      }
+    },
+    "Three-mesh study prepared. Start it on the Run page." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drei-Netz-Studie vorbereitet. Auf der Seite „Rechnen“ starten."
+          }
+        }
+      }
+    },
+    "Transition range: the model does not predict where the flow becomes turbulent." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transitionsbereich: Das Modell sagt nicht voraus, wo die Strömung turbulent wird."
+          }
+        }
+      }
+    },
+    "Turbulence model in the laminar range." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turbulenzmodell im laminaren Bereich."
+          }
+        }
+      }
+    },
+    "Usable with reservations" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit Vorbehalt verwendbar"
+          }
+        }
+      }
+    },
+    "Well supported" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gut abgesichert"
+          }
+        }
+      }
+    },
     "Free space on both the case volume and the VM. Increase the write interval." : {
       "localizations" : {
         "de" : {

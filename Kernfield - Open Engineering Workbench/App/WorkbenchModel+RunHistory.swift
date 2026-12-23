@@ -12,23 +12,6 @@ struct RunEstimate {
     }
 }
 
-enum RunDiagnosis {
-    static func guidance(_ message: String) -> String {
-        let text = message.lowercased()
-        if text.contains("no space") || text.contains("speicherplatz") {
-            return L("Free space on both the case volume and the VM. Increase the write interval.")
-        }
-        if text.contains("out of memory") || text.contains("killed") || text.contains("bad_alloc") {
-            return L("Check VM memory usage. Reduce mesh density or allocate more RAM.")
-        }
-        if text.contains("singular") { return L("Check supports, disconnected parts and rigid-body modes.") }
-        if text.contains("diverg") || text.contains("floating point") {
-            return L("Inspect the solver log, time step and boundary conditions.")
-        }
-        return L("Check the last solver log, case mount and toolchain before rerunning.")
-    }
-}
-
 extension WorkbenchModel {
     func checkpointProject() {
         guard let url = projectBundleURL, !recoveryAvailable, !isComputeBusy else { return }
@@ -41,7 +24,10 @@ extension WorkbenchModel {
     func resolveRecovery(restore: Bool) {
         guard let url = projectBundleURL else { return }
         do {
-            if restore { try openProject(at: url, recover: true) }
+            if restore {
+                try backUpProject(.recovery)
+                try openProject(at: url, recover: true)
+            }
             projectStore.discardRecovery(in: url)
             recoveryAvailable = false
         } catch { historyWarning = error.localizedDescription }
@@ -106,10 +92,10 @@ extension WorkbenchModel {
         }
         if status == .failed {
             let detail = failure ?? L("Cancelled")
-            run.checks = [.init(run.solver, .failed, detail + " " + RunDiagnosis.guidance(detail + log))]
+            run.checks = [.init(run.solver, .failed, detail + " " + RunDiagnosis.guidance(detail, log: log))]
         } else if fem {
             if let mesh = femMeshQualityReport {
-                run.checks.append(.init(L("Mesh quality"), mesh.level == .pass ? .pass : .review, mesh.summary))
+                run.checks.append(.init(L("Mesh quality"), mesh.level == .pass ? .pass : .review, mesh.summary, kind: .mesh))
                 run.metrics["Elements"] = Double(mesh.elementCount)
             }
             run.metrics["u [m]"] = femNodalResults?.maxDisplacementMagnitude
@@ -119,7 +105,7 @@ extension WorkbenchModel {
                     .init(check.title, check.state == .pass ? .pass : check.state == .fail ? .failed : .review, check.detail)
                 }
             }
-            run.checks.append(.init(L("Mesh independence"), .unknown, L("Compare stress and displacement on a finer mesh.")))
+            run.checks.append(.init(L("Mesh independence"), .unknown, L("Compare stress and displacement on a finer mesh."), kind: .meshIndependence))
         } else if let settings = try? run.configuration?.decode(CFDAnalysisSettings.self) {
             let mesh = (try? String(contentsOf: folder.appendingPathComponent("log.checkMesh"), encoding: .utf8)) ?? ""
             run.environment["MPI ranks"] = try? String(contentsOf: folder.appendingPathComponent(".kernfield.parallel-ranks"), encoding: .utf8)
@@ -144,7 +130,7 @@ extension WorkbenchModel {
                                 configuration: try? ProjectModuleConfiguration(inputs), solver: solver,
                                 version: SimulationRun.versionHeader(log))
         run.assessFlow(inputs, mesh: read("log.checkMesh"), log: log, forces: nil, internalFlow: nil, walls: [])
-        run.checks.removeAll { $0.title == L("Force history") || $0.title == L("Mass balance") || $0.title == L("Wall resolution") }
+        run.checks.removeAll { [.forces, .massBalance, .wall, .validity].contains($0.kind) }
         run.metrics["Re"] = inputs.caseKind == .channel ? inputs.channel.reynoldsNumber : inputs.boxChannel.reynoldsNumber
         if let profileError, profileError.isFinite {
             run.metrics["Δu [%]"] = profileError * 100

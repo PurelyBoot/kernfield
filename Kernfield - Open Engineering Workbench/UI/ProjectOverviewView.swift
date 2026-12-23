@@ -22,6 +22,7 @@ struct ProjectOverviewView: View {
                 casesSection
                 ProjectReportCard(model: model)
                 ProjectTimelineCard(model: model)
+                ProjectBackupsCard(model: model)
             }
             .padding(.horizontal, 32)
             .padding(.vertical, 28)

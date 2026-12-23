@@ -1526,6 +1526,7 @@ struct FEMModuleView: View {
 
                     Text(model.estimateText(fem: true))
                         .font(.caption).foregroundStyle(.secondary)
+                    LatestRunVerdict(model: model, moduleID: "fem.calculix")
                     HStack {
                         Button("Start solver", systemImage: "play.fill") {
                             Task { await model.runCalculiXSolver() }

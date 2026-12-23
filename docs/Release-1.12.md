@@ -21,6 +21,19 @@ before interpreting changes. A completed process can still produce warnings.
 - Internal flow uses the absolute inlet/outlet imbalance relative to inflow
   with a 0.5% guide. Wall resolution uses the chosen turbulence model and
   available patch statistics. Missing evidence stays unassessed.
+- Every finished run gets an overall rating: well supported, plausible with
+  incomplete checks, usable with reservations, or not usable. The CFD and FEM Run
+  pages show it for the last run. It summarises the recorded checks and does not
+  replace a comparison with measurements.
+- Model validity compares the flow regime with the chosen model. Guides:
+  internal flow Re 2300–4000 and external flow Re 10⁴–3·10⁶ count as transition
+  range; above Ma 0.3 in air the incompressible model is flagged.
+- External flow has no metered openings, so its mass balance stays unassessed;
+  the solver's global continuity error is shown instead.
+- Recommended next steps follow from the checks. Kernfield can prepare a
+  three-mesh study, a run until converged or a finer FEM mesh.
+- Failed runs name the likely cause (storage, memory, environment, missing tool,
+  distorted cells, rigid-body motion, divergence, case files …) and what to do.
 - For a matching CFD setup, prepare a three-mesh study from the report.
   Confirming replaces the queue. Start it separately on the Run page.
   A completed study adds the Cd extrapolation to the fine run. This does
@@ -32,6 +45,13 @@ Opening an older supported project upgrades the manifest to schema 5 after
 validation. Before each replacement the preceding manifest is saved as
 previous.json in the bundle. This is a rolling copy. Back up the entire project
 and external cases separately before upgrading if you need long-term rollback.
+
+Project backups are restore points in the bundle's backups folder. Kernfield
+creates one before upgrading a project, removing or separating geometry,
+re-tessellating a STEP part, and restoring a checkpoint or backup; **Project →
+Project backups → Back up now** adds one by hand. The newest 10 stay. Geometry is
+included on volumes that can clone files (APFS); elsewhere the entry says
+"Settings only". Solver cases are outside the bundle and not included.
 
 Every 30 seconds while idle, saved projects can write a recovery.json checkpoint.
 Reopen the project and choose Restore or Discard. Checkpoints contain project

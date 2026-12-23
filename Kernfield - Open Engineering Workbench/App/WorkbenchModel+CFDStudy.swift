@@ -70,13 +70,13 @@ extension WorkbenchModel {
                let evaluation = CFDMeshStudyEvaluation(study: study, ratioSource: .cellCount)
                     ?? CFDMeshStudyEvaluation(study: study, ratioSource: .cellSize),
                let id = runIDs.last, let i = project.runs.firstIndex(where: { $0.id == id }),
-               let j = project.runs[i].checks.firstIndex(where: { $0.title == L("Mesh independence") }) {
+               let j = project.runs[i].checks.firstIndex(where: { $0.kind == .meshIndependence }) {
                 let cd = CFDMeshIndependence(richardson: evaluation.cd)
                 let reliable = project.runs.filter { runIDs.contains($0.id) }.allSatisfy {
-                    $0.checks.first { $0.title == L("Force history") }?.state == .pass
+                    $0.checks.first { $0.kind == .forces }?.state == .pass
                 }
                 project.runs[i].checks[j] = .init(L("Mesh independence"), cd.isIndependent && reliable ? .pass : .review,
-                    CFDMeshStudyEvaluation.summary(evaluation.cd, name: "Cd") + " · " + evaluation.ratioSource.title)
+                    CFDMeshStudyEvaluation.summary(evaluation.cd, name: "Cd") + " · " + evaluation.ratioSource.title, kind: .meshIndependence)
                 project.runs[i].metrics["GCI Cd"] = cd.gci.flatMap { $0.isFinite ? $0 : nil }
                 if projectBundleURL != nil {
                     do { try saveProject() } catch { historyWarning = error.localizedDescription }

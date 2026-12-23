@@ -10,7 +10,8 @@ final class RunReliabilityTests: XCTestCase {
         var run = sample()
         run.assessFlow(.standard, mesh: "", log: "", forces: nil, internalFlow: nil, walls: [])
         XCTAssertEqual(run.checks.count, 7)
-        XCTAssertTrue(run.checks.allSatisfy { $0.state == .unknown })
+        // The flow regime follows from the inputs; everything else needs output files.
+        XCTAssertTrue(run.checks.filter { $0.kind != .validity }.allSatisfy { $0.state == .unknown })
         XCTAssertNil(SimulationRun.versionHeader("Time = 13"))
         XCTAssertEqual(SimulationRun.versionHeader("Build  : 13-abc\nExec   : foamRun"), "Build  : 13-abc")
         XCTAssertEqual(SimulationRun.versionHeader("CalculiX Version 2.22, Copyright"), "CalculiX Version 2.22, Copyright")
@@ -33,7 +34,7 @@ final class RunReliabilityTests: XCTestCase {
                                          lossCoefficient: 1, volumeFlow: 1, massImbalance: -0.0003)
         run.assessFlow(settings, mesh: "Mesh OK.", log: log, forces: nil, internalFlow: flow,
                        walls: [.init(patch: "wall", minimum: 7, maximum: 100, average: 51)])
-        XCTAssertEqual(run.checks.map(\.state), [.pass, .pass, .unknown, .pass, .review, .unknown, .unknown])
+        XCTAssertEqual(run.checks.map(\.state), [.pass, .pass, .unknown, .pass, .review, .unknown, .review])
         XCTAssertEqual(try XCTUnwrap(run.metrics["Δṁ [%]"]), 0.03, accuracy: 1e-10)
         XCTAssertEqual(try XCTUnwrap(run.metrics["max residual"]), 9e-5, accuracy: 1e-12)
         run.assessFlow(settings, mesh: "Failed 1 mesh checks", log: log + "\nFOAM FATAL ERROR: diverged",
@@ -96,7 +97,108 @@ final class RunReliabilityTests: XCTestCase {
         XCTAssertGreaterThan(many.diskGiB, small.diskGiB)
         XCTAssertEqual(many.ramGiB, small.ramGiB)
         XCTAssertGreaterThan(RunEstimate(count: 30000, fem: true, writes: 1).ramGiB, small.ramGiB)
-        XCTAssertNotEqual(RunDiagnosis.guidance("out of memory"), RunDiagnosis.guidance("no space left"))
+    }
+
+    func testDiagnosisNamesTheCause() {
+        let cases: [(String, RunDiagnosis.Cause)] = [
+            ("write failed: No space left on device", .diskFull),
+            ("std::bad_alloc", .outOfMemory),
+            ("bash: ccx: command not found", .missingTool),
+            ("*ERROR in e_c3d: nonpositive jacobian determinant in element 12", .badElements),
+            ("*ERROR: zero pivot, matrix is singular", .rigidBody),
+            ("*ERROR: too many cutbacks", .noConvergence),
+            ("keyword div(phi,k) is undefined in dictionary fvSchemes", .caseSetup),
+            ("Permission denied", .permission),
+            ("exit 1", .unknown)
+        ]
+        for (message, cause) in cases { XCTAssertEqual(RunDiagnosis(message: message).cause, cause, message) }
+        // The start-up banner of every OpenFOAM log is not a divergence.
+        let banner = "sigFpe : Enabling floating point exception trapping (FOAM_SIGFPE).\nTime = 1"
+        XCTAssertEqual(RunDiagnosis(message: "exit 1", log: banner).cause, .unknown)
+        XCTAssertEqual(RunDiagnosis(message: "exit 1", log: banner + "\nFloating point exception").cause, .divergence)
+        XCTAssertEqual(RunDiagnosis(message: "No space left on device", log: "Floating point exception").cause, .diskFull)
+    }
+
+    func testModelValidityFollowsTheFlowRegime() {
+        var settings = CFDAnalysisSettings.standard
+        settings.fluid = .custom
+        settings.fluidDensity = 1
+        settings.inletVelocity = 1
+        settings.characteristicLengthMetres = 1
+        func state(_ re: Double, _ model: String, _ kind: CFDCaseKind) -> ResultCheck.State {
+            settings.dynamicViscosity = 1 / re
+            settings.turbulenceModel = model
+            settings.caseKind = kind
+            return SimulationRun.modelValidity(settings).state
+        }
+        XCTAssertEqual(state(1e7, "kOmegaSST", .externalFlow), .pass)
+        XCTAssertEqual(state(5e5, "kOmegaSST", .externalFlow), .review)
+        XCTAssertEqual(state(1e4, "kOmegaSST", .externalFlow), .review)
+        XCTAssertEqual(state(1000, "Laminar", .internalFlow), .pass)
+        XCTAssertEqual(state(3000, "kEpsilon", .internalFlow), .review)
+        XCTAssertEqual(state(1e5, "Laminar", .internalFlow), .review)
+        settings.fluid = .air
+        settings.inletVelocity = 150
+        XCTAssertTrue(SimulationRun.modelValidity(settings).detail.contains("Ma 0.4"))
+    }
+
+    func testVerdictAndRecommendations() {
+        var run = sample()
+        XCTAssertNil(run.verdict)
+        run.status = .completed
+        run.checks = [.init("a", .pass, "", kind: .mesh)]
+        XCTAssertEqual(run.verdict, .supported)
+        run.checks.append(.init("b", .unknown, "", kind: .meshIndependence))
+        XCTAssertEqual(run.verdict, .incomplete)
+        XCTAssertEqual(run.recommendations.map(\.action), [.meshStudy])
+        run.checks += [.init("c", .review, "", kind: .residuals), .init("d", .review, "", kind: .forces)]
+        XCTAssertEqual(run.verdict, .limited)
+        XCTAssertEqual(run.recommendations.map(\.action), [.meshStudy, .runUntilConverged])
+        run.checks.append(.init("e", .failed, "", kind: .mesh))
+        XCTAssertEqual(run.verdict, .unusable)
+        run.module = "fem.calculix"
+        run.checks = [.init("b", .unknown, "", kind: .meshIndependence)]
+        XCTAssertEqual(run.recommendations.map(\.action), [.finerFEMMesh])
+        run.status = .failed
+        XCTAssertEqual(run.verdict, .unusable)
+        XCTAssertTrue(run.recommendations.isEmpty)
+        XCTAssertNotNil(SimulationRun.continuityNote("time step continuity errors : sum local = 1e-05, global = -2e-07, cumulative = 1e-06"))
+    }
+
+    func testBackupsRestoreGeometryKeepRunsAndAreLimited() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = ProjectStore()
+        var (project, folder) = try store.createNew(named: "Study", at: root)
+        let geometry = folder.appendingPathComponent("geometry")
+        try FileManager.default.createDirectory(at: geometry, withIntermediateDirectories: true)
+        let part = geometry.appendingPathComponent("wing.stl")
+        try Data("original".utf8).write(to: part)
+        project.name = "Before"
+        try store.save(project, to: folder)
+        let backup = try store.createBackup(in: folder, reason: .geometryRemoval)
+        XCTAssertEqual(store.backups(in: folder).map(\.id), [backup.id])
+        try FileManager.default.removeItem(at: part)
+        project.name = "After"
+        project.runs = [sample()]
+        try store.save(project, to: folder)
+        try store.restoreBackup(backup, in: folder)
+        let restored = try store.load(from: folder)
+        XCTAssertEqual(restored.name, "Before")
+        XCTAssertEqual(restored.runs.count, 1)
+        XCTAssertTrue(backup.includesGeometry)
+        XCTAssertEqual(try Data(contentsOf: part), Data("original".utf8))
+        for offset in 1...12 {
+            try store.createBackup(in: folder, reason: .manual, now: Date().addingTimeInterval(Double(offset)))
+        }
+        XCTAssertEqual(store.backups(in: folder).count, ProjectStore.maximumBackups)
+        XCTAssertFalse(store.backups(in: folder).contains { $0.id == backup.id })
+        // A backup of another project is refused.
+        let other = try store.createNew(named: "Other", at: root).bundleURL
+        let foreign = try store.createBackup(in: other, reason: .manual)
+        try FileManager.default.copyItem(at: other.appendingPathComponent("backups/" + foreign.id),
+                                         to: folder.appendingPathComponent("backups/" + foreign.id))
+        XCTAssertThrowsError(try store.restoreBackup(foreign, in: folder))
     }
 }
 
@@ -122,6 +224,11 @@ final class RunRecoveryIntegrationTests: XCTestCase {
         model.resolveRecovery(restore: true)
         XCTAssertEqual(model.cfdSettings.inletVelocity, 23)
         XCTAssertFalse(model.recoveryAvailable)
+        XCTAssertEqual(model.projectBackups.map(\.reason), [.recovery])
+        model.restoreProjectBackup(try XCTUnwrap(model.projectBackups.first))
+        XCTAssertEqual(model.cfdSettings.inletVelocity, 11)
+        model.restoreProjectBackup(try XCTUnwrap(model.projectBackups.first { $0.reason == .restore }))
+        XCTAssertEqual(model.cfdSettings.inletVelocity, 23)
         model.runThermalNetwork()
         try model.openProject(at: url)
         XCTAssertEqual(model.project.runs.last?.module, "thermal.lumped")

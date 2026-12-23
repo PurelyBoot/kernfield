@@ -238,6 +238,14 @@ extension WorkbenchModel {
                 self.isSTEPTessellationBusy = false
                 switch result {
                 case .success(let imported):
+                    do {
+                        try self.saveProject()
+                        try self.backUpProject(.retessellation)
+                    } catch {
+                        self.stepImportStatusText = error.localizedDescription
+                        self.statusMessage = error.localizedDescription
+                        return
+                    }
                     self.applyImportedGeometry(imported, projectBundleURL: projectBundleURL)
                     do { try self.saveProject() } catch {
                         self.statusMessage = error.localizedDescription

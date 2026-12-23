@@ -99,6 +99,7 @@ final class WorkbenchModel {
     var project: EngineeringProject
     var recoveryAvailable = false
     var historyWarning: String?
+    var projectBackups: [ProjectBackup] = []
     var projectBundleURL: URL?
     var selection: SidebarItem = .project
     /// File → New Project… (also ⌘N).
@@ -1328,6 +1329,7 @@ final class WorkbenchModel {
         projectBundleURL = result.bundleURL
         recoveryAvailable = false
         historyWarning = nil
+        projectBackups = []
         resetProjectModuleState()
         clearGeometrySessionState()
         clearSolverSessionState()
@@ -1348,7 +1350,9 @@ final class WorkbenchModel {
         // Decode before changing the current document, so unsupported module versions
         // cannot silently discard settings or partially replace the active project.
         let settings = try WorkbenchProjectSettings(project: loaded)
-        if recover || projectStore.needsMigration(in: bundleURL) {
+        let migrates = projectStore.needsMigration(in: bundleURL)
+        if migrates { try projectStore.createBackup(in: bundleURL, reason: .migration) }
+        if recover || migrates {
             try projectStore.save(loaded, to: bundleURL)
         }
         loaded.markInterruptedRuns()
@@ -1356,6 +1360,7 @@ final class WorkbenchModel {
         historyWarning = nil
         project = loaded
         projectBundleURL = bundleURL
+        refreshProjectBackups()
         resetProjectModuleState()
         clearSolverSessionState()
         restoreGeometrySessionState(from: bundleURL)
@@ -1412,7 +1417,10 @@ final class WorkbenchModel {
     func removeGeometryReference(_ reference: GeometryReference) {
         do {
             try ensureProjectCanChange()
-            if projectBundleURL != nil { try saveProject() }
+            if projectBundleURL != nil {
+                try saveProject()
+                try backUpProject(.geometryRemoval)
+            }
             let wasActive = isActiveGeometryReference(reference)
             if wasActive {
                 guard archiveCFDCaseForView(), archiveFEMCaseForView() else {
@@ -1482,6 +1490,8 @@ final class WorkbenchModel {
                         return
                     }
                     do {
+                        try self.saveProject()
+                        try self.backUpProject(.geometrySplit)
                         let wasActive = self.isActiveGeometryReference(reference)
                         if wasActive {
                             guard self.archiveCFDCaseForView(), self.archiveFEMCaseForView() else {
@@ -1758,7 +1768,9 @@ final class WorkbenchModel {
 
     /// Surfaces missing Multipass / OpenFOAM / gmsh / ccx / mounts with an alert + status text.
     func presentToolchainFailure(_ error: Error, alsoUpdate extra: ((String) -> Void)? = nil) {
-        let text = error.localizedDescription + "\n" + RunDiagnosis.guidance(error.localizedDescription)
+        let diagnosis = RunDiagnosis(message: error.localizedDescription)
+        let text = diagnosis.cause == .unknown ? error.localizedDescription
+            : error.localizedDescription + "\n" + diagnosis.text
         statusMessage = text
         computeDetail = text
         extra?(text)
