@@ -54,6 +54,7 @@ extension WorkbenchModel {
         let baseName = (openFOAMCaseName.isEmpty ? suggestedOpenFOAMCaseName() : openFOAMCaseName)
         var completed = 0
         var failed = 0
+        var runIDs: [UUID] = []
         defer {
             cfdSettings = base
             isCFDStudyRunning = false
@@ -65,6 +66,22 @@ extension WorkbenchModel {
                 cfdStudy = study
             }
             saveCFDStudy()
+            if let study = cfdStudy, study.kind == .meshIndependence, Set(runIDs).count == 3,
+               let evaluation = CFDMeshStudyEvaluation(study: study, ratioSource: .cellCount)
+                    ?? CFDMeshStudyEvaluation(study: study, ratioSource: .cellSize),
+               let id = runIDs.last, let i = project.runs.firstIndex(where: { $0.id == id }),
+               let j = project.runs[i].checks.firstIndex(where: { $0.title == L("Mesh independence") }) {
+                let cd = CFDMeshIndependence(richardson: evaluation.cd)
+                let reliable = project.runs.filter { runIDs.contains($0.id) }.allSatisfy {
+                    $0.checks.first { $0.title == L("Force history") }?.state == .pass
+                }
+                project.runs[i].checks[j] = .init(L("Mesh independence"), cd.isIndependent && reliable ? .pass : .review,
+                    CFDMeshStudyEvaluation.summary(evaluation.cd, name: "Cd") + " · " + evaluation.ratioSource.title)
+                project.runs[i].metrics["GCI Cd"] = cd.gci.flatMap { $0.isFinite ? $0 : nil }
+                if projectBundleURL != nil {
+                    do { try saveProject() } catch { historyWarning = error.localizedDescription }
+                }
+            }
             ComputeEventBus.shared.post(.queueDrained(completed: completed, failed: failed))
         }
 
@@ -75,6 +92,10 @@ extension WorkbenchModel {
             do {
                 job = try await runCFDStudyJob(job, base: base, baseName: baseName)
                 job.status = .done
+                if let run = project.runs.last(where: { $0.module == "cfd.openfoam" }),
+                   run.status == .completed, run.environment["Case"] == job.casePath {
+                    runIDs.append(run.id)
+                }
                 completed += 1
             } catch is CancellationError {
                 job.status = .cancelled

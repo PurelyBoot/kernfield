@@ -97,6 +97,8 @@ private enum CaseWorkspaceTransitionError: LocalizedError {
 @MainActor @Observable
 final class WorkbenchModel {
     var project: EngineeringProject
+    var recoveryAvailable = false
+    var historyWarning: String?
     var projectBundleURL: URL?
     var selection: SidebarItem = .project
     /// File → New Project… (also ⌘N).
@@ -226,8 +228,8 @@ final class WorkbenchModel {
     @ObservationIgnored var disposeGeometryFile: (URL) throws -> Void = {
         try FileManager.default.trashItem(at: $0, resultingItemURL: nil)
     }
-    @ObservationIgnored private var rocketJetTask: Task<Void, Never>?
-    @ObservationIgnored private var rocketJetCancel = RocketJetCancelFlag()
+    @ObservationIgnored var rocketJetTask: Task<Void, Never>?
+    @ObservationIgnored var rocketJetCancel = RocketJetCancelFlag()
 
     /// Recently opened/created `.kernfield` bundles (sidebar + project overview).
     var recentProjects: [RecentProjectEntry] = RecentProjectsStore.load()
@@ -410,8 +412,9 @@ final class WorkbenchModel {
     /// dependency; native, remote and HPC implementations can be injected here.
     var computeBackend: any ComputeBackend
     let projectStore: ProjectStore
+    private let workingRootOverride: URL?
     var caseWorkspace: ManagedCaseWorkspace {
-        ManagedCaseWorkspace(archivePath: computeSettings.archivePath)
+        ManagedCaseWorkspace(archivePath: computeSettings.archivePath, workingRoot: workingRootOverride)
     }
 
     init(
@@ -419,17 +422,19 @@ final class WorkbenchModel {
         computeSettings: ComputeSettings = ComputeSettings(),
         experienceSettings: WorkbenchExperienceSettings = WorkbenchExperienceSettings(),
         projectStore: ProjectStore = ProjectStore(),
+        workingRootOverride: URL? = nil,
         computeBackend: (any ComputeBackend)? = nil
     ) {
         self.moduleRegistry = moduleRegistry
         self.computeSettings = computeSettings
         self.experienceSettings = experienceSettings
         self.projectStore = projectStore
+        self.workingRootOverride = workingRootOverride
         let formerMountPath = computeSettings.macPath
         if computeSettings.archivePath.isEmpty, !formerMountPath.isEmpty {
             computeSettings.archivePath = formerMountPath
         }
-        let workspace = ManagedCaseWorkspace(archivePath: computeSettings.archivePath)
+        let workspace = ManagedCaseWorkspace(archivePath: computeSettings.archivePath, workingRoot: workingRootOverride)
         try? workspace.prepare()
         computeSettings.macPath = workspace.workingRoot.path
         // Persist the archive that is really used (an unsafe stored path, e.g.
@@ -1321,6 +1326,8 @@ final class WorkbenchModel {
         let result = try projectStore.createNew(named: name, at: directory)
         project = result.project
         projectBundleURL = result.bundleURL
+        recoveryAvailable = false
+        historyWarning = nil
         resetProjectModuleState()
         clearGeometrySessionState()
         clearSolverSessionState()
@@ -1330,15 +1337,23 @@ final class WorkbenchModel {
         selection = .project
     }
 
-    func openProject(at bundleURL: URL) throws {
+    func openProject(at bundleURL: URL, recover: Bool = false) throws {
         try ensureProjectCanChange()
         guard archiveCFDCaseForView(), archiveFEMCaseForView() else {
             throw CaseWorkspaceTransitionError.archiveFailed(statusMessage)
         }
-        let loaded = try projectStore.load(from: bundleURL)
+        let saved = try projectStore.load(from: bundleURL)
+        let candidate = projectStore.recovery(in: bundleURL, for: saved.id)
+        var loaded = recover ? (candidate ?? saved) : saved
         // Decode before changing the current document, so unsupported module versions
         // cannot silently discard settings or partially replace the active project.
         let settings = try WorkbenchProjectSettings(project: loaded)
+        if recover || projectStore.needsMigration(in: bundleURL) {
+            try projectStore.save(loaded, to: bundleURL)
+        }
+        loaded.markInterruptedRuns()
+        recoveryAvailable = !recover && candidate != nil
+        historyWarning = nil
         project = loaded
         projectBundleURL = bundleURL
         resetProjectModuleState()
@@ -1363,6 +1378,7 @@ final class WorkbenchModel {
         syncSolverCasesIntoProject()
         try captureModuleConfigurations()
         try projectStore.save(project, to: projectBundleURL)
+        if !recoveryAvailable { projectStore.discardRecovery(in: projectBundleURL) }
         rememberOpenProject()
         statusMessage = L("Saved \(project.name)")
     }
@@ -1396,6 +1412,7 @@ final class WorkbenchModel {
     func removeGeometryReference(_ reference: GeometryReference) {
         do {
             try ensureProjectCanChange()
+            if projectBundleURL != nil { try saveProject() }
             let wasActive = isActiveGeometryReference(reference)
             if wasActive {
                 guard archiveCFDCaseForView(), archiveFEMCaseForView() else {
@@ -1741,7 +1758,7 @@ final class WorkbenchModel {
 
     /// Surfaces missing Multipass / OpenFOAM / gmsh / ccx / mounts with an alert + status text.
     func presentToolchainFailure(_ error: Error, alsoUpdate extra: ((String) -> Void)? = nil) {
-        let text = error.localizedDescription
+        let text = error.localizedDescription + "\n" + RunDiagnosis.guidance(error.localizedDescription)
         statusMessage = text
         computeDetail = text
         extra?(text)
@@ -2287,7 +2304,7 @@ final class WorkbenchModel {
 
         let runConfiguration = try? currentInputConfiguration(moduleID: "cfd.openfoam")
         ComputeTimingStore.remove(casePath: casePath, stages: ["OpenFOAM solver"])
-        recordSolverOutcome(moduleID: "cfd.openfoam", status: .running)
+        recordSolverOutcome(moduleID: "cfd.openfoam", status: .running, configuration: runConfiguration)
         let runProjectID = project.id
         let solverStartedAt = Date()
         solverRunTask?.cancel()
@@ -2316,9 +2333,9 @@ final class WorkbenchModel {
                 await MainActor.run {
                     guard !Task.isCancelled, self.cfdSolverProgressGeneration == progressGeneration,
                           self.project.id == runProjectID, self.openFOAMCasePath == casePath else { return }
-                    self.recordSolverOutcome(moduleID: "cfd.openfoam", status: .completed, configuration: runConfiguration)
                     ComputeTimingStore.record(casePath: casePath, stage: "OpenFOAM solver", startedAt: solverStartedAt, succeeded: true)
                     self.loadForceResults()
+                    self.recordSolverOutcome(moduleID: "cfd.openfoam", status: .completed, configuration: runConfiguration)
                     if untilConverged {
                         if let settled = OpenFOAMSolverPipeline.settledIteration(casePath: casePath) {
                             self.statusMessage = L("\(solver) converged: forces settled at iteration \(settled).")
@@ -2337,7 +2354,7 @@ final class WorkbenchModel {
                 await MainActor.run {
                     guard !Task.isCancelled, self.cfdSolverProgressGeneration == progressGeneration,
                           self.project.id == runProjectID, self.openFOAMCasePath == casePath else { return }
-                    self.recordSolverOutcome(moduleID: "cfd.openfoam", status: .failed)
+                    self.recordSolverOutcome(moduleID: "cfd.openfoam", status: .failed, failure: error.localizedDescription)
                     ComputeTimingStore.record(casePath: casePath, stage: "OpenFOAM solver", startedAt: solverStartedAt, succeeded: false)
                     if Task.isCancelled {
                         self.statusMessage = "\(solver) cancelled."
@@ -2785,7 +2802,7 @@ final class WorkbenchModel {
         femSolveStatusText = computeDetail
 
         ComputeTimingStore.remove(casePath: casePath, stages: ["CalculiX solver", "Result loading"])
-        recordSolverOutcome(moduleID: "fem.calculix", status: .running)
+        recordSolverOutcome(moduleID: "fem.calculix", status: .running, configuration: runConfiguration)
         let solverStartedAt = Date()
         // Keep the long solve off the MainActor so heartbeats / Multipass wait cannot freeze the UI.
         femSolverRunTask = Task { [weak self] in
@@ -2815,7 +2832,7 @@ final class WorkbenchModel {
                     ComputeTimingStore.record(casePath: casePath, stage: "Result loading", startedAt: resultsStartedAt, succeeded: false)
                     await MainActor.run { [weak self] in
                         guard let self, self.solverProgressGeneration == progressGeneration else { return }
-                        self.recordSolverOutcome(moduleID: "fem.calculix", status: .failed, configuration: runConfiguration)
+                        self.recordSolverOutcome(moduleID: "fem.calculix", status: .failed, configuration: runConfiguration, failure: L("Missing or unreadable job.frd"))
                         self.applyLoadedCalculiXResults(summary: payload.0, nodal: payload.1)
                         self.statusMessage = L("CalculiX exited, but no readable job.frd result was produced. Check the VM mount and log.ccx.")
                         self.femSolveStatusText = self.statusMessage
@@ -2829,8 +2846,9 @@ final class WorkbenchModel {
                 ComputeTimingStore.record(casePath: casePath, stage: "Result loading", startedAt: resultsStartedAt, succeeded: true)
                 await MainActor.run { [weak self] in
                     guard let self, self.solverProgressGeneration == progressGeneration else { return }
-                    self.recordSolverOutcome(moduleID: "fem.calculix", status: .completed, configuration: runConfiguration)
-                    self.applyLoadedCalculiXResults(summary: payload.0, nodal: payload.1)
+                    self.recordSolverOutcome(moduleID: "fem.calculix", status: .completed, configuration: runConfiguration) {
+                        self.applyLoadedCalculiXResults(summary: payload.0, nodal: payload.1)
+                    }
                     self.statusMessage = L("ccx finished.")
                     self.femSolveStatusText = self.statusMessage
                     self.computeProgress = 1
@@ -2849,7 +2867,7 @@ final class WorkbenchModel {
                 ComputeTimingStore.record(casePath: casePath, stage: "CalculiX solver", startedAt: solverStartedAt, succeeded: false)
                 await MainActor.run { [weak self] in
                     guard let self, self.solverProgressGeneration == progressGeneration else { return }
-                    self.recordSolverOutcome(moduleID: "fem.calculix", status: .failed)
+                    self.recordSolverOutcome(moduleID: "fem.calculix", status: .failed, failure: error.localizedDescription)
                     if Task.isCancelled {
                         self.statusMessage = L("ccx cancelled.")
                         self.femSolveStatusText = self.statusMessage
@@ -2889,274 +2907,6 @@ final class WorkbenchModel {
             femSolveStatusText = statusMessage
             computeDetail = statusMessage
         }
-    }
-
-    func runThermalNetwork() {
-        thermalResult = nil
-        thermalResultsMesh = nil
-        do {
-            let result = try ThermalNetworkSolver.run(settings: thermalSettings)
-            thermalResult = result
-            thermalStatusText = result.notes
-            thermalStep = .results
-        } catch {
-            thermalStatusText = error.localizedDescription
-        }
-        statusMessage = thermalStatusText
-    }
-
-    func refreshThermalResultsPreview() {
-        guard let result = thermalResult else {
-            thermalResultsMesh = nil
-            return
-        }
-        do {
-            thermalResultsMesh = try ThermalResultsPreview.build(
-                stlPath: importedGeometryPath.isEmpty ? nil : importedGeometryPath,
-                settings: thermalSettings,
-                result: result,
-                field: thermalPreviewField
-            )
-        } catch {
-            thermalResultsMesh = nil
-            if thermalStatusText == thermalResult?.notes {
-                thermalStatusText = (thermalResult?.notes ?? "") + " · " + error.localizedDescription
-            }
-        }
-    }
-
-    /// Runs the transient axisymmetric jet off the main actor.
-    func runRocketJetSimulation() {
-        guard !isRocketJetRunning else { return }
-        if rocketPerformance == nil { runRocketSizing(advanceToResults: false) }
-        guard let performance = rocketPerformance else { return }
-        let settings = rocketJetSettings
-        let engine = rocketSettings
-        isRocketJetRunning = true
-        rocketJetProgress = 0
-        rocketJetLiveChange = nil
-        rocketJetStatusText = L("Starting jet simulation…")
-        let cancel = RocketJetCancelFlag()
-        rocketJetCancel = cancel
-        rocketJetTask = Task { [weak self] in
-            guard let model = self else { return }
-            let started = Date()
-            do {
-                let result = try await Task.detached(priority: .userInitiated) {
-                    try RocketJetSimulation.run(
-                        settings: settings, engine: engine, performance: performance,
-                        progress: { fraction, time in
-                            Task { @MainActor in
-                                guard model.isRocketJetRunning else { return }
-                                model.rocketJetProgress = fraction
-                                let elapsed = Date().timeIntervalSince(started)
-                                let eta = fraction > 0.02 ? elapsed * (1 - fraction) / fraction : 0
-                                if let change = model.rocketJetLiveChange, settings.runUntilConverged {
-                                    model.rocketJetStatusText = String(
-                                        format: L("T+ %.2f ms · axis change %.1f %% (target < %.1f %%) · at most %.0f s left"),
-                                        time * 1000, change * 100, settings.convergenceTolerancePercent, eta
-                                    )
-                                } else {
-                                    model.rocketJetStatusText = String(
-                                        format: L("T+ %.2f ms · %.0f %% · %.0f s left"),
-                                        time * 1000, fraction * 100, eta
-                                    )
-                                }
-                            }
-                        },
-                        convergence: { change in
-                            Task { @MainActor in
-                                guard model.isRocketJetRunning else { return }
-                                model.rocketJetLiveChange = change
-                            }
-                        },
-                        isCancelled: { cancel.isSet }
-                    )
-                }.value
-                model.rocketJetResult = result
-                model.rocketJetStatusText = String(format: L("%d frames · %.2f ms simulated"), result.frames.count, result.timing.end * 1000)
-                if let report = result.convergence, report.stopReason != .fixedDuration {
-                    model.rocketJetStatusText += " · " + report.stopReason.title
-                }
-            } catch is CancellationError {
-                model.rocketJetStatusText = L("Jet simulation cancelled.")
-            } catch {
-                model.rocketJetStatusText = error.localizedDescription
-            }
-            model.isRocketJetRunning = false
-            model.rocketJetTask = nil
-        }
-    }
-
-    func cancelRocketJetSimulation() {
-        rocketJetCancel.set()
-        rocketJetStatusText = L("Cancelling…")
-    }
-
-    func runRocketSizing(advanceToResults: Bool = true) {
-        // Invalid inputs give a message instead of a silently clamped result.
-        if let issue = RocketInputValidation.engine(rocketSettings).first(where: \.isError) {
-            rocketStatusText = issue.message
-            statusMessage = issue.message
-            return
-        }
-        let performance = RocketIdealPerformance.evaluate(settings: rocketSettings)
-        rocketPerformance = performance
-        rocketNozzleContour = RocketNozzleContourBuilder.build(
-            settings: rocketSettings,
-            performance: performance,
-            kind: rocketSettings.nozzleContourKind
-        )
-        if rocketSettings.enablePlumeSketch2D {
-            rocketPlumeSketch = RocketNozzleFlow2D.sketch(performance: performance, settings: rocketSettings)
-        } else {
-            rocketPlumeSketch = nil
-        }
-        let text = String(
-            format: L("F≈%.0f N · Isp,SL≈%.0f s · Isp,vac≈%.0f s · ṁ≈%.3f kg/s"),
-            performance.thrustNewtons,
-            performance.ispSeaLevelSeconds,
-            performance.ispVacuumSeconds,
-            performance.massFlowKgS
-        )
-        rocketStatusText = text
-        statusMessage = text
-        if advanceToResults { rocketStep = .results }
-    }
-
-    @MainActor
-    func exportRocketResultsCSV() {
-        guard let p = rocketPerformance else { return }
-        let s = rocketSettings
-        let csv = "cycle,propellant,mixture_ratio,solve_target,pc_bar,throat_diameter_mm,expansion_ratio,ambient_pa,chamber_temperature_k,bell_length_fraction,bell_start_angle_deg,bell_exit_angle_deg,thrust_n,mass_flow_kg_s,isp_ambient_s,isp_vac_s,exit_pressure_pa,exit_mach,exit_velocity_m_s,exit_temperature_k,nozzle_length_mm\n"
-            + String(format: "%@,%@,%.6f,%@,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f\n",
-                     s.cycle.rawValue, s.propellant.rawValue, s.mixtureRatio, s.solveTarget.rawValue,
-                     p.chamberPressurePa / 1e5, s.throatDiameterMillimetres, p.expansionRatio,
-                     s.ambientPressurePa, s.chamberTemperatureKelvin, s.bellLengthFraction,
-                     s.bellStartAngleDegrees, s.bellExitAngleDegrees, p.thrustNewtons,
-                     p.massFlowKgS, p.ispSeaLevelSeconds, p.ispVacuumSeconds, p.exitPressurePa,
-                     p.exitMach, p.exitVelocityMPS, p.exitTemperatureKelvin,
-                     rocketNozzleContour?.lengthMillimetres ?? 0)
-        exportRocketText(csv, stem: "\(project.name)-rocket-results", ext: "csv")
-    }
-
-    @MainActor
-    func exportRocketPlumeCSV() {
-        guard let plume = rocketPlumeSketch else { return }
-        exportRocketText(RocketNozzleFlow2D.csv(plume), stem: "\(project.name)-illustrative-plume", ext: "csv")
-    }
-
-    @MainActor
-    func exportRocketSweepCSV(points: [RocketSweepPoint], parameter: RocketSweepParameter) {
-        guard !points.isEmpty else { return }
-        exportRocketText(RocketParameterSweep.csv(points, parameter: parameter),
-                         stem: "\(project.name)-rocket-sweep-\(parameter.rawValue)", ext: "csv")
-    }
-
-    @MainActor
-    private func exportRocketText(_ text: String, stem: String, ext: String) {
-        do {
-            let url = try rocketExportURL(stem: stem, ext: ext)
-            try text.write(to: url, atomically: true, encoding: .utf8)
-            rocketStatusText = L("Exported \(url.lastPathComponent)")
-            statusMessage = rocketStatusText
-            NSWorkspace.shared.activateFileViewerSelecting([url])
-        } catch {
-            rocketStatusText = error.localizedDescription
-            statusMessage = rocketStatusText
-        }
-    }
-
-    @MainActor
-    func exportRocketNozzleCSV() {
-        guard let contour = rocketNozzleContour ?? buildContourIfNeeded() else {
-            rocketStatusText = L("Evaluate sizing first to build a nozzle contour.")
-            statusMessage = rocketStatusText
-            return
-        }
-        do {
-            let csv = RocketNozzleContourBuilder.csv(contour: contour)
-            let url = try rocketExportURL(stem: "\(project.name)-nozzle-contour", ext: "csv")
-            try csv.write(to: url, atomically: true, encoding: .utf8)
-            rocketStatusText = L("Exported nozzle CSV: \(url.lastPathComponent)")
-            statusMessage = rocketStatusText
-            NSWorkspace.shared.activateFileViewerSelecting([url])
-        } catch {
-            rocketStatusText = error.localizedDescription
-            statusMessage = rocketStatusText
-        }
-    }
-
-    @MainActor
-    func exportRocketNozzleOpenSCAD() {
-        guard let contour = rocketNozzleContour ?? buildContourIfNeeded() else {
-            rocketStatusText = L("Evaluate sizing first to build a nozzle contour.")
-            statusMessage = rocketStatusText
-            return
-        }
-        do {
-            let scad = RocketNozzleContourBuilder.openSCAD(
-                contour: contour,
-                name: ProjectExportNaming.sanitizeStem("\(project.name)_nozzle")
-            )
-            let url = try rocketExportURL(stem: "\(project.name)-nozzle", ext: "scad")
-            try scad.write(to: url, atomically: true, encoding: .utf8)
-            rocketStatusText = L("Exported OpenSCAD: \(url.lastPathComponent)")
-            statusMessage = rocketStatusText
-            NSWorkspace.shared.activateFileViewerSelecting([url])
-        } catch {
-            rocketStatusText = error.localizedDescription
-            statusMessage = rocketStatusText
-        }
-    }
-
-    @MainActor
-    func exportRocketNozzleSTL() {
-        guard let contour = rocketNozzleContour ?? buildContourIfNeeded() else {
-            rocketStatusText = L("Evaluate sizing first to build a nozzle contour.")
-            statusMessage = rocketStatusText
-            return
-        }
-        do {
-            let stl = RocketNozzleSTLWriter.asciiSTL(
-                contour: contour,
-                name: ProjectExportNaming.sanitizeStem("\(project.name)_nozzle")
-            )
-            let url = try rocketExportURL(stem: "\(project.name)-nozzle", ext: "stl")
-            try stl.write(to: url, atomically: true, encoding: .utf8)
-            rocketStatusText = L("Exported nozzle STL (revolve): \(url.lastPathComponent)")
-            statusMessage = rocketStatusText
-            NSWorkspace.shared.activateFileViewerSelecting([url])
-        } catch {
-            rocketStatusText = error.localizedDescription
-            statusMessage = rocketStatusText
-        }
-    }
-
-    private func buildContourIfNeeded() -> RocketNozzleContour? {
-        let contour = RocketNozzleContourBuilder.build(
-            settings: rocketSettings,
-            performance: rocketPerformance,
-            kind: rocketSettings.nozzleContourKind
-        )
-        rocketNozzleContour = contour
-        return contour
-    }
-
-    @MainActor
-    private func rocketExportURL(stem: String, ext: String) throws -> URL {
-        let safe = ProjectExportNaming.sanitizeStem(stem)
-        if let exports = exportsDirectoryURL(for: .rocket) {
-            return ProjectExportNaming.nextVersionedURL(directory: exports, stem: safe, ext: ext)
-        }
-        let panel = NSSavePanel()
-        panel.title = L("Export rocket nozzle")
-        panel.nameFieldStringValue = "\(safe)_v001.\(ext)"
-        panel.canCreateDirectories = true
-        guard panel.runModal() == .OK, let url = panel.url else {
-            throw PreviewCaptureError.cancelled
-        }
-        return url
     }
 
     func runTopologyOptimization() async {
@@ -3298,6 +3048,7 @@ final class WorkbenchModel {
         )
         TopologyRunHistory.append(record, to: &topoRunHistory)
         topoSelectedRunID = record.id
+        recordLocalRun("optimization", settings: settings, metrics: ["V/V₀": result.volumeFractionAchieved], note: L("Verify the proposed geometry with a new FEM analysis."))
     }
 
     /// Grid the current proposal lives on. A bionic run may use a coarser grid

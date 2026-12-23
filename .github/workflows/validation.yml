@@ -1,0 +1,26 @@
+name: Kernfield validation
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  release:
+    types: [published]
+permissions:
+  contents: read
+jobs:
+  macos:
+    runs-on: macos-26
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: brew install eigen boost
+      - name: Numerical regressions
+        run: Scripts/Release/regression.sh
+      - name: Unit tests
+        run: |
+          scheme="Kernfield - Open Engineering Workbench"
+          xcodebuild test -project "$scheme.xcodeproj" -scheme "$scheme" \
+            -destination 'platform=macOS' -only-testing:"${scheme}Tests" \
+            -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO

@@ -15,6 +15,12 @@ struct KernfieldApp: App {
         WindowGroup {
             WorkbenchRootView(model: model)
                 .frame(minWidth: 900, minHeight: 560)
+                .task {
+                    while !Task.isCancelled {
+                        do { try await Task.sleep(for: .seconds(30)) } catch { break }
+                        model.checkpointProject()
+                    }
+                }
                 .onAppear {
                     appDelegate.model = model
                     CompanionController.shared.attach(model)

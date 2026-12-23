@@ -1,6 +1,446 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Free space on both the case volume and the VM. Increase the write interval." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf dem Falllaufwerk und in der VM Platz schaffen. Schreibintervall vergrößern."
+          }
+        }
+      }
+    },
+    "Check VM memory usage. Reduce mesh density or allocate more RAM." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RAM-Auslastung der VM prüfen. Netz vergröbern oder mehr Arbeitsspeicher zuweisen."
+          }
+        }
+      }
+    },
+    "Check supports, disconnected parts and rigid-body modes." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lagerungen, unverbundene Bauteile und Starrkörpermoden prüfen."
+          }
+        }
+      }
+    },
+    "Inspect the solver log, time step and boundary conditions." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solverprotokoll, Zeitschritt und Randbedingungen prüfen."
+          }
+        }
+      }
+    },
+    "Check the last solver log, case mount and toolchain before rerunning." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vor dem Neustart das letzte Solverprotokoll, die Fallfreigabe und die Werkzeuge prüfen."
+          }
+        }
+      }
+    },
+    "Resource estimate unavailable until mesh dimensions are known." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schätzung erst bei bekannten Netzabmessungen möglich."
+          }
+        }
+      }
+    },
+    "Estimate · %.2f GiB RAM · %.2f GiB disk" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schätzung · %.2f GiB RAM · %.2f GiB Speicherplatz"
+          }
+        }
+      }
+    },
+    "Mesh quality" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Netzqualität"
+          }
+        }
+      }
+    },
+    "Mesh independence" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Netzunabhängigkeit"
+          }
+        }
+      }
+    },
+    "Compare stress and displacement on a finer mesh." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spannung und Verschiebung auf einem feineren Netz vergleichen."
+          }
+        }
+      }
+    },
+    "Mass balance" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Massenbilanz"
+          }
+        }
+      }
+    },
+    "Wall resolution" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wandauflösung"
+          }
+        }
+      }
+    },
+    "Maximum profile deviation %.3g %% (guide ≤ 2 %%)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maximale Profilabweichung %.3g %% (Richtwert ≤ 2 %%)."
+          }
+        }
+      }
+    },
+    "Finite results" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Endliche Ergebniswerte"
+          }
+        }
+      }
+    },
+    "Model validity" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modellgültigkeit"
+          }
+        }
+      }
+    },
+    "Inspect log.checkMesh and distorted cells." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "log.checkMesh und verzerrte Zellen prüfen."
+          }
+        }
+      }
+    },
+    "Residuals" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Residuen"
+          }
+        }
+      }
+    },
+    "Last five initial residuals per field, max %.2g (guide ≤ 1e−4)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letzte fünf Anfangsresiduen je Feld, Maximum %.2g (Richtwert ≤ 1e−4)."
+          }
+        }
+      }
+    },
+    "Requires steady pressure and velocity histories. Check transient time-step sensitivity separately." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erfordert stationäre Druck- und Geschwindigkeitsverläufe. Bei instationären Rechnungen den Einfluss des Zeitschritts separat prüfen."
+          }
+        }
+      }
+    },
+    "No current force coefficients." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine aktuellen Kraftbeiwerte."
+          }
+        }
+      }
+    },
+    "Inlet/outlet difference %.3g %% (guide ≤ 0.5 %%)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abweichung zwischen Ein- und Auslass %.3g %% (Richtwert ≤ 0,5 %%)."
+          }
+        }
+      }
+    },
+    "Requires patch fluxes at all openings." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für alle Öffnungen werden Flüsse benötigt."
+          }
+        }
+      }
+    },
+    "No applicable y⁺ data." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine auswertbaren y⁺-Daten."
+          }
+        }
+      }
+    },
+    "Compare three meshes using the same physical inputs." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drei Netze bei gleichen physikalischen Einstellungen vergleichen."
+          }
+        }
+      }
+    },
+    "Check characteristic length, transition and boundary conditions against the experiment." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Charakteristische Länge, Transition und Randbedingungen mit dem Versuch abgleichen."
+          }
+        }
+      }
+    },
+    "Interrupted" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unterbrochen"
+          }
+        }
+      }
+    },
+    "Check the remote process and existing results before restarting." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vor dem Neustart den Prozess in der Rechenumgebung und vorhandene Ergebnisse prüfen."
+          }
+        }
+      }
+    },
+    "Unsaved project checkpoint available. Restoring replaces the current settings." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein ungespeicherter Zwischenstand ist verfügbar. Die Wiederherstellung ersetzt die aktuellen Einstellungen."
+          }
+        }
+      }
+    },
+    "Restore" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wiederherstellen"
+          }
+        }
+      }
+    },
+    "Discard" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verwerfen"
+          }
+        }
+      }
+    },
+    "Simulation history" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Simulationsverlauf"
+          }
+        }
+      }
+    },
+    "Compare with" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vergleichen mit"
+          }
+        }
+      }
+    },
+    "Result assessment" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ergebnisprüfbericht"
+          }
+        }
+      }
+    },
+    "Version unavailable" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version unbekannt"
+          }
+        }
+      }
+    },
+    "Inputs, geometry or solver version differ. Review before comparing." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eingaben, Geometrie oder Solverversion unterscheiden sich. Vor dem Vergleich prüfen."
+          }
+        }
+      }
+    },
+    "Prepare three-mesh study…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Studie mit drei Netzen vorbereiten …"
+          }
+        }
+      }
+    },
+    "Replace the current study queue with three mesh sizes? No solver will start." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktuelle Warteschlange durch drei Netzgrößen ersetzen? Der Solver startet dabei nicht."
+          }
+        }
+      }
+    },
+    "Prepare study" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Studie vorbereiten"
+          }
+        }
+      }
+    },
+    "Solver inputs and environment" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solver-Eingaben und Rechenumgebung"
+          }
+        }
+      }
+    },
+    "Not assessed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht untersucht"
+          }
+        }
+      }
+    },
+    "Check time-step sensitivity." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einfluss des Zeitschritts prüfen."
+          }
+        }
+      }
+    },
+    "Missing or unreadable job.frd" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "job.frd fehlt oder ist nicht lesbar"
+          }
+        }
+      }
+    },
+    "Verify the proposed geometry with a new FEM analysis." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die vorgeschlagene Geometrie mit einer neuen FEM-Rechnung prüfen."
+          }
+        }
+      }
+    },
+    "Project identity changed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Projektkennung hat sich geändert."
+          }
+        }
+      }
+    },
     "%.2f m/s · %.3f m³/s · up to %.2f kW" : {
       "localizations" : {
         "de" : {

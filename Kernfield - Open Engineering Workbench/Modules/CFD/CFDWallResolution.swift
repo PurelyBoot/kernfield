@@ -79,11 +79,13 @@ struct CFDWallResolution: Identifiable, Equatable, Sendable {
     }
 
     /// Last written y⁺ per patch from `postProcessing/yPlus1/<time>/yPlus.dat`.
-    static func readLatest(casePath: String) -> [CFDWallResolution] {
+    static func readLatest(casePath: String, since: Date? = nil) -> [CFDWallResolution] {
         let root = URL(fileURLWithPath: casePath).appendingPathComponent("postProcessing/\(functionName)")
         let folders = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
         for folder in folders.sorted(by: { (Double($0.lastPathComponent) ?? -1) > (Double($1.lastPathComponent) ?? -1) }) {
-            if let text = try? String(contentsOf: folder.appendingPathComponent("yPlus.dat"), encoding: .utf8) {
+            let file = folder.appendingPathComponent("yPlus.dat")
+            if let since, (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast < since { continue }
+            if let text = try? String(contentsOf: file, encoding: .utf8) {
                 let values = parse(text)
                 if !values.isEmpty { return values }
             }

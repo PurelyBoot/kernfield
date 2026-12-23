@@ -116,7 +116,8 @@ extension WorkbenchModel {
     }
 
     func recordSolverOutcome(moduleID: String, status: AnalysisStatus,
-                             configuration: ProjectModuleConfiguration? = nil) {
+                             configuration: ProjectModuleConfiguration? = nil, failure: String? = nil,
+                             loadResults: (() -> Void)? = nil) {
         guard let id = activeAnalysis(moduleID: moduleID)?.id,
               let index = project.analyses.firstIndex(where: { $0.id == id }) else { return }
         project.analyses[index].status = status
@@ -126,8 +127,10 @@ extension WorkbenchModel {
         } else {
             project.analyses[index].resultConfiguration = nil
         }
+        loadResults?()
+        updateRun(project.analyses[index], status: status, configuration: configuration, failure: failure)
         do { try saveProject() }
-        catch { statusMessage = L("Run state could not be saved: \(error.localizedDescription)") }
+        catch { historyWarning = error.localizedDescription; statusMessage = L("Run state could not be saved: \(error.localizedDescription)") }
     }
 
     func resetGeometryDependentState() {

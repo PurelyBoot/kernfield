@@ -88,13 +88,18 @@ extension WorkbenchModel {
                 self?.thermalStatusText = message
             }
             let name = URL(fileURLWithPath: importedGeometryPath).deletingPathExtension().lastPathComponent
-            let (result, _) = try await ThermalFieldRunner.run(
+            let inputs = thermalSettings
+            let (result, folder) = try await ThermalFieldRunner.run(
                 model: self, caseName: "Thermal_\(name)", stlPath: importedGeometryPath,
                 settings: thermalSettings, material: material, keepCase: true
             ) { [weak self] message, progress in
                 self?.thermalStatusText = message
                 self?.computeProgress = progress
             }
+            struct FieldInputs: Encodable { let settings: ThermalAnalysisSettings; let material: EngineeringMaterial }
+            recordLocalRun("thermal.field", settings: FieldInputs(settings: inputs, material: material),
+                           metrics: ["T min [°C]": result.minimumCelsius, "T max [°C]": result.maximumCelsius],
+                           note: result.notes, ccxCase: folder)
             thermalFieldResult = result
             thermalFieldFrame = result.frames.count - 1
             refreshThermalFieldMesh()

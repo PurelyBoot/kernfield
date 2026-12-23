@@ -22,7 +22,7 @@ final class AnalysisProvenanceTests: XCTestCase {
         settings.archivePath = root.appendingPathComponent("archive", isDirectory: true).path
         settings.macPath = settings.archivePath
         settings.remotePath = "/home/ubuntu/Kernfield-tests"
-        return WorkbenchModel(computeSettings: settings)
+        return WorkbenchModel(computeSettings: settings, workingRootOverride: root.appendingPathComponent("working"))
     }
 
     private func model() throws -> WorkbenchModel {

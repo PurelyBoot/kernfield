@@ -31,7 +31,7 @@ final class BoxChannelUITests: XCTestCase {
         settings.macPath = settings.archivePath
         settings.remotePath = "/home/ubuntu/Kernfield-tests"
         try? FileManager.default.createDirectory(atPath: settings.macPath, withIntermediateDirectories: true)
-        return WorkbenchModel(computeSettings: settings)
+        return WorkbenchModel(computeSettings: settings, workingRootOverride: root.appendingPathComponent("working"))
     }
 
     func testSimplePrimaryChoicesAreWindTunnelAndBoxChannel() {

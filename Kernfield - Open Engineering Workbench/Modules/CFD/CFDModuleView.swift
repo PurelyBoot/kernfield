@@ -1012,6 +1012,8 @@ struct CFDModuleView: View {
                         }
                     }
 
+                    Text(model.estimateText(fem: false))
+                        .font(.caption).foregroundStyle(.secondary)
                     HStack {
                         Button("Start solver", systemImage: "play.fill") {
                             Task { await model.runOpenFOAMSolver() }

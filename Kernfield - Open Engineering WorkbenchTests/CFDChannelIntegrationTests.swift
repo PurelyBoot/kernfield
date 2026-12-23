@@ -31,7 +31,7 @@ final class CFDChannelIntegrationTests: XCTestCase {
         settings.macPath = settings.archivePath
         settings.remotePath = "/home/ubuntu/Kernfield-tests"
         try? FileManager.default.createDirectory(atPath: settings.macPath, withIntermediateDirectories: true)
-        return WorkbenchModel(computeSettings: settings)
+        return WorkbenchModel(computeSettings: settings, workingRootOverride: root.appendingPathComponent("working"))
     }
 
     // MARK: Analytical reference (hand-computed, independent of the implementation)
@@ -275,7 +275,8 @@ final class CFDChannelIntegrationTests: XCTestCase {
         model.cfdChannelCaseSettings = nil
         model.cfdChannelUnavailablePath = root.appendingPathComponent("gone").path
         model.reconnectLatestChannelCase()
-        XCTAssertEqual(model.cfdChannelCasePath, casePath)
+        XCTAssertEqual(URL(fileURLWithPath: model.cfdChannelCasePath).resolvingSymlinksInPath(),
+                       URL(fileURLWithPath: casePath).resolvingSymlinksInPath())
         XCTAssertTrue(model.cfdChannelUnavailablePath.isEmpty)
         XCTAssertNotNil(model.cfdChannelCaseSettings)
     }

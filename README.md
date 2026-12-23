@@ -6,6 +6,8 @@ simple part), set up CFD or FEM, run OpenFOAM or CalculiX in a managed Linux
 environment, inspect the results in the app and keep a traceable record of
 which geometry and settings produced them.
 
+[Version 1.12 · Run comparisons, result checks and project recovery](docs/Release-1.12.md)
+
 > **Status: test version.** CFD, FEM and Thermal are **stable**: their
 > reference cases run end-to-end with the real solvers from Settings →
 > Validation. All other modules are **beta**. Results are engineering estimates, not certified

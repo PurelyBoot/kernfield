@@ -7,7 +7,7 @@ import Foundation
 
 /// Solver-agnostic engineering project document (bundle manifest).
 struct EngineeringProject: Codable, Equatable, Identifiable, Sendable {
-    static let currentSchemaVersion = 4
+    static let currentSchemaVersion = 5
     var schemaVersion: Int = Self.currentSchemaVersion
     var moduleConfigurations: [String: ProjectModuleConfiguration] = [:]
     var activeGeometryID: UUID?
@@ -20,6 +20,7 @@ struct EngineeringProject: Codable, Equatable, Identifiable, Sendable {
     var geometryReferences: [GeometryReference]
     /// User-defined materials (catalog entries live in `MaterialCatalog`).
     var customMaterials: [EngineeringMaterial]
+    var runs: [SimulationRun] = []
     var analyses: [AnalysisRecord]
     var assemblies: [EngineeringAssembly]
 
@@ -53,7 +54,7 @@ struct EngineeringProject: Codable, Equatable, Identifiable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, createdAt, modifiedAt, geometryReferences, customMaterials, materials, analyses
+        case id, name, createdAt, modifiedAt, geometryReferences, customMaterials, materials, analyses, runs
         case schemaVersion, moduleConfigurations, activeGeometryID, cfdGeometryID, femGeometryID, assemblies
     }
 
@@ -73,6 +74,7 @@ struct EngineeringProject: Codable, Equatable, Identifiable, Sendable {
         createdAt = try container.decode(Date.self, forKey: .createdAt)
         modifiedAt = try container.decode(Date.self, forKey: .modifiedAt)
         geometryReferences = try container.decodeIfPresent([GeometryReference].self, forKey: .geometryReferences) ?? []
+        runs = try container.decodeIfPresent([SimulationRun].self, forKey: .runs) ?? []
         analyses = try container.decodeIfPresent([AnalysisRecord].self, forKey: .analyses) ?? []
         assemblies = try container.decodeIfPresent([EngineeringAssembly].self, forKey: .assemblies) ?? []
 
@@ -105,6 +107,7 @@ struct EngineeringProject: Codable, Equatable, Identifiable, Sendable {
         try container.encode(modifiedAt, forKey: .modifiedAt)
         try container.encode(geometryReferences, forKey: .geometryReferences)
         try container.encode(customMaterials, forKey: .customMaterials)
+        try container.encode(runs, forKey: .runs)
         try container.encode(analyses, forKey: .analyses)
         try container.encode(assemblies, forKey: .assemblies)
     }

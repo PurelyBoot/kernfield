@@ -1524,6 +1524,8 @@ struct FEMModuleView: View {
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
 
+                    Text(model.estimateText(fem: true))
+                        .font(.caption).foregroundStyle(.secondary)
                     HStack {
                         Button("Start solver", systemImage: "play.fill") {
                             Task { await model.runCalculiXSolver() }

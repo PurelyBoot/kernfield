@@ -52,6 +52,10 @@ done
 
 [ -f "$PRIVATE_KEY" ] || die "Privater Update-Schlüssel fehlt: $PRIVATE_KEY"
 
+if [ "$DO_PUBLISH" = 1 ]; then
+  "$SCRIPT_DIR/regression.sh"
+fi
+
 # 1) Archiv bestimmen oder bauen ------------------------------------------------
 if [ "$DO_BUILD" = 1 ]; then
   ARCHIVE="$REPO_ROOT/Build/Archives/Kernfield-$(date +%Y%m%d-%H%M%S).xcarchive"
@@ -115,6 +119,9 @@ for r in feed.get("releases", []):
 PY
   echo "    Vorheriger Feed gefunden; neue Version ist höher."
 else
+  if [ "$DO_PUBLISH" = 1 ]; then
+    die "Update-Feed nicht abrufbar. GitHub-Verbindung und letztes Release prüfen."
+  fi
   echo "    Kein veröffentlichter Feed gefunden (erstes Release)."
   rm -f "$PREV_FEED"
 fi
@@ -142,7 +149,7 @@ fi
 command -v gh >/dev/null 2>&1 || die "GitHub CLI (gh) fehlt: brew install gh"
 echo "==> gh release create $TAG ($RELEASE_REPO)"
 gh release create "$TAG" "$DMG" "$OUT/app-update.json" \
-  --repo "$RELEASE_REPO" --title "Kernfield $VERSION (Build $BUILD)" \
+  --repo "$RELEASE_REPO" --verify-tag --title "Kernfield $VERSION (Build $BUILD)" \
   --notes "${NOTES:-Kernfield $VERSION (Build $BUILD)}" --latest
 
 echo "==> Prüfe anonymen Abruf: $FEED_URL"

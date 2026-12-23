@@ -568,14 +568,16 @@ struct CFDInternalFlowResult: Equatable, Sendable {
     /// Power the flow loses in the duct [W].
     var lostPower: Double { totalPressureLoss * volumeFlow }
 
-    static func read(casePath: String) -> CFDInternalFlowResult? {
+    static func read(casePath: String, since: Date? = nil) -> CFDInternalFlowResult? {
         let caseURL = URL(fileURLWithPath: casePath)
         guard let record = CFDInternalFlowCaseRecord.load(caseURL: caseURL) else { return nil }
         func latest(_ function: String) -> Double? {
             let root = caseURL.appendingPathComponent("postProcessing/\(function)")
             let folders = ((try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [])
                 .sorted { (Double($0.lastPathComponent) ?? 0) < (Double($1.lastPathComponent) ?? 0) }
-            return folders.last.flatMap { try? String(contentsOf: $0.appendingPathComponent("surfaceFieldValue.dat"), encoding: .utf8) }.flatMap(lastValue)
+            guard let file = folders.last?.appendingPathComponent("surfaceFieldValue.dat") else { return nil }
+            if let since, (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast < since { return nil }
+            return (try? String(contentsOf: file, encoding: .utf8)).flatMap(lastValue)
         }
         var values: [String: (pressure: Double, flux: Double)] = [:]
         for opening in record.openings {

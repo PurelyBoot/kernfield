@@ -17,6 +17,7 @@ struct ProjectOverviewView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 32) {
                 header
+                RunHistoryCard(model: model).id(model.project.id)
                 flowStrip
                 casesSection
                 ProjectReportCard(model: model)

@@ -31,6 +31,7 @@ struct ForceCoefficientsResult: Equatable, Sendable {
     /// Set for transient cases: `cd`/`cl` are means from this time onward.
     var averagingStartTime: Double? = nil
     /// Cm·lRef: M/(q·A) about the origin and the positive span axis [m].
+    var modifiedAt: Date? = nil
     var momentLength: Double? = nil
 
     var isTimeAveraged: Bool { averagingStartTime != nil }
@@ -252,6 +253,7 @@ final class ForceCoeffsReader {
                     history: history,
                     referenceArea: referenceArea,
                     averagingStartTime: averagingStart,
+                    modifiedAt: try? dataFileURL.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
                     momentLength: Self.headerScalar(named: "lRef", in: content).flatMap { length in
                         Self.meanMoment(window.isEmpty ? Array(history.suffix(1)) : window).map { $0 * length }
                     }

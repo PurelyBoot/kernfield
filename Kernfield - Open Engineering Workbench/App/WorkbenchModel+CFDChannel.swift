@@ -326,6 +326,10 @@ extension WorkbenchModel {
                 self?.cfdChannelStatus = message
                 self?.computeProgress = progress
             }
+            var inputs = cfdSettings
+            inputs.boxChannel = box
+            inputs.solver = box.solver
+            recordChannelRun(inputs, path: path, profileError: nil)
             cfdChannelStatus = L("Box channel solve finished.")
         } catch {
             cfdChannelStatus = error.localizedDescription
@@ -503,6 +507,10 @@ extension WorkbenchModel {
                 self?.computeProgress = progress
             }
             loadChannelProfile(silently: false)
+            var inputs = cfdSettings
+            inputs.channel = settings
+            inputs.solver = .icoFoam
+            recordChannelRun(inputs, path: path, profileError: cfdChannelProfile?.maximumRelativeError)
             persistChannelCaseBinding(status: cfdChannelProfile == nil ? .failed : .completed)
         } catch {
             cfdChannelStatus = error.localizedDescription

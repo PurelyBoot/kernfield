@@ -71,6 +71,12 @@ struct ProjectStore {
             try fileManager.createDirectory(at: bundleURL, withIntermediateDirectories: true)
             let data = try encoder.encode(project)
             let manifestURL = bundleURL.appendingPathComponent(Self.manifestFileName)
+            if fileManager.fileExists(atPath: manifestURL.path) {
+                let previous = try Data(contentsOf: manifestURL)
+                // Never rotate a corrupt or unsupported manifest over a valid backup.
+                _ = try decoder.decode(EngineeringProject.self, from: previous)
+                try previous.write(to: bundleURL.appendingPathComponent("previous.json"), options: .atomic)
+            }
             try data.write(to: manifestURL, options: .atomic)
         } catch let error as ProjectStoreError {
             throw error
@@ -108,5 +114,36 @@ struct ProjectStore {
         let filtered = trimmed.unicodeScalars.map { allowed.contains($0) ? Character($0) : "_" }
         let joined = String(filtered).replacingOccurrences(of: " ", with: "_")
         return joined.isEmpty ? L("Untitled") : joined
+    }
+}
+
+extension ProjectStore {
+    func needsMigration(in bundle: URL) -> Bool {
+        guard let data = try? Data(contentsOf: bundle.appendingPathComponent(Self.manifestFileName)),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
+        return (json["schemaVersion"] as? Int ?? 1) < EngineeringProject.currentSchemaVersion
+    }
+
+    func checkpoint(_ project: EngineeringProject, in bundle: URL) throws {
+        let saved = try load(from: bundle)
+        guard saved.id == project.id else { throw ProjectStoreError.invalidManifest(L("Project identity changed.")) }
+        var copy = project
+        copy.modifiedAt = saved.modifiedAt
+        if try encoder.encode(copy) == encoder.encode(saved) {
+            discardRecovery(in: bundle)
+            return
+        }
+        copy.modifiedAt = Date()
+        try encoder.encode(copy).write(to: bundle.appendingPathComponent("recovery.json"), options: .atomic)
+    }
+
+    func recovery(in bundle: URL, for id: UUID) -> EngineeringProject? {
+        guard let data = try? Data(contentsOf: bundle.appendingPathComponent("recovery.json")),
+              let copy = try? decoder.decode(EngineeringProject.self, from: data), copy.id == id else { return nil }
+        return copy
+    }
+
+    func discardRecovery(in bundle: URL) {
+        try? fileManager.removeItem(at: bundle.appendingPathComponent("recovery.json"))
     }
 }
