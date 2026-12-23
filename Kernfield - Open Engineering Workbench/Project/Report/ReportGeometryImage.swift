@@ -90,15 +90,17 @@ enum ValidationMarkdown {
         var rows: [[String]]
     }
 
-    /// The document next to the sources (Kernfield is built and run locally);
-    /// nil when the app runs elsewhere.
-    static func defaultURL(filePath: String = #filePath) -> URL? {
-        var url = URL(fileURLWithPath: filePath)
+    /// Debug builds read the document next to the sources, so edits show up at
+    /// once. Released apps use the bundled copy and carry no source path.
+    static func defaultURL() -> URL? {
+        #if DEBUG
+        var url = URL(fileURLWithPath: #filePath)
         for _ in 0..<6 {
             url.deleteLastPathComponent()
             let candidate = url.appendingPathComponent("docs/VALIDATION.md")
             if FileManager.default.fileExists(atPath: candidate.path) { return candidate }
         }
+        #endif
         return Bundle.main.url(forResource: "VALIDATION", withExtension: "md")
     }
 

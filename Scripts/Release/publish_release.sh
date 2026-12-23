@@ -61,7 +61,8 @@ if [ "$DO_BUILD" = 1 ]; then
   ARCHIVE="$REPO_ROOT/Build/Archives/Kernfield-$(date +%Y%m%d-%H%M%S).xcarchive"
   echo "==> xcodebuild archive → $ARCHIVE"
   xcodebuild archive -project "$PROJECT" -scheme "$SCHEME" -configuration Release \
-    -destination 'generic/platform=macOS' -archivePath "$ARCHIVE" -quiet
+    -destination 'generic/platform=macOS' -archivePath "$ARCHIVE" -quiet \
+    OTHER_CPLUSPLUSFLAGS='$(inherited) "-ffile-prefix-map=$(SRCROOT)=."'
 elif [ -z "$ARCHIVE" ]; then
   # Neuestes Xcode-Archiv, das die Kernfield-App enthält (Organizer → Archive).
   ARCHIVE="$(ls -td "$HOME/Library/Developer/Xcode/Archives"/*/*.xcarchive 2>/dev/null | while read -r a; do
@@ -79,6 +80,10 @@ BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")"
 BID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PLIST")"
 [ "$BID" = "$BUNDLE_ID" ] || die "Bundle-ID $BID ≠ $BUNDLE_ID"
 codesign --verify --deep --strict "$APP" || die "codesign --verify schlägt fehl"
+# assert() & Co. betten Quellpfade ein; der Benutzername darf nicht im Release stehen.
+if LC_ALL=C grep -raqF "$HOME/" "$APP"; then
+  die "Die App enthält lokale Pfade aus $HOME. Mit --build neu archivieren."
+fi
 
 if [ -z "$TEAM_ID" ]; then
   TEAM_ID="$(codesign -dv "$APP" 2>&1 | sed -n 's/^TeamIdentifier=//p')"

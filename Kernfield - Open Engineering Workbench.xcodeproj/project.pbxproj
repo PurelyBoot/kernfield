@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		687CD8F2302A1B4300084455 /* VALIDATION.md in Resources */ = {isa = PBXBuildFile; fileRef = 687CD8F1302A1B4300084455 /* VALIDATION.md */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		687CD80E302A1B4300084455 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -27,6 +31,7 @@
 		687CD7FB302A1B4200084455 /* Kernfield - Open Engineering Workbench.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Kernfield - Open Engineering Workbench.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		687CD80D302A1B4300084455 /* Kernfield - Open Engineering WorkbenchTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Kernfield - Open Engineering WorkbenchTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		687CD817302A1B4300084455 /* Kernfield - Open Engineering WorkbenchUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Kernfield - Open Engineering WorkbenchUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
+		687CD8F1302A1B4300084455 /* VALIDATION.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; name = VALIDATION.md; path = docs/VALIDATION.md; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -78,6 +83,7 @@
 				687CD7FD302A1B4200084455 /* Kernfield - Open Engineering Workbench */,
 				687CD810302A1B4300084455 /* Kernfield - Open Engineering WorkbenchTests */,
 				687CD81A302A1B4300084455 /* Kernfield - Open Engineering WorkbenchUITests */,
+				687CD8F1302A1B4300084455 /* VALIDATION.md */,
 				687CD7FC302A1B4200084455 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -213,6 +219,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				687CD8F2302A1B4300084455 /* VALIDATION.md in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
