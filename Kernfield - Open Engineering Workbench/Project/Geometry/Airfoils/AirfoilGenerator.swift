@@ -611,7 +611,11 @@ struct AirfoilInterpolant: Sendable {
         self.ys = ys
         let n = xs.count
         guard n > 1 else { slopes = Array(repeating: 0, count: n); return }
-        let secants = (0..<(n - 1)).map { (ys[$0 + 1] - ys[$0]) / max(1e-300, xs[$0 + 1] - xs[$0]) }
+        let secants: [Double] = (0..<(n - 1)).map { i in
+            let dx: Double = xs[i + 1] - xs[i]
+            let dy: Double = ys[i + 1] - ys[i]
+            return dy / max(1e-300, dx)
+        }
         var m = [Double](repeating: 0, count: n)
         m[0] = secants[0]
         m[n - 1] = secants[n - 2]
