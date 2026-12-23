@@ -69,14 +69,16 @@ struct CalculiXMeshPipeline {
         )
 
         let heartbeat = Task {
-            var tick = 0
+            let startedAt = Date()
+            var shown = 0.1
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: heartbeatNanoseconds)
                 guard !Task.isCancelled else { return }
-                tick += 1
-                let hint = Self.progressHint(statusURL: localStatusURL, logURL: localLogURL, tick: tick)
-                let pulse = min(0.9, 0.1 + Double(tick) * 0.01)
-                await onProgress(L("Running gmsh… \(hint)"), pulse)
+                let step = OpenFOAMMeshPipeline.lastNonEmptyLine(at: localStatusURL).flatMap(Self.gmshProgress)
+                // Gmsh restarts its percentages in every phase; the bar only moves forward.
+                shown = max(shown, step?.fraction ?? 0)
+                let seconds = Int(Date().timeIntervalSince(startedAt))
+                await onProgress(L("\(step?.text ?? L("Gmsh is meshing the part")) · \(seconds) s"), shown)
             }
         }
 
@@ -93,6 +95,7 @@ struct CalculiXMeshPipeline {
         let combined = [result.standardOutput, logTail]
             .filter { !$0.isEmpty }
             .joined(separator: "\n")
+            .split(separator: "\n").filter { !$0.hasPrefix("Info ") }.joined(separator: "\n")
 
         guard result.succeeded else {
             throw ComputeBackendError.executionFailed(
@@ -224,13 +227,29 @@ struct CalculiXMeshPipeline {
         return try decoder.decode(CalculiXCaseManifest.self, from: data)
     }
 
-    /// Prefer the small status file (line-buffered on the mount); fall back to full log.
-    static func progressHint(statusURL: URL, logURL: URL, tick: Int) -> String {
-        if let line = OpenFOAMMeshPipeline.lastNonEmptyLine(at: statusURL), !line.isEmpty {
-            let trimmed = line.count > 90 ? String(line.prefix(87)) + "…" : line
-            return "· \(trimmed)"
+    /// Plain step and overall progress for one line of the Gmsh log.
+    static func gmshProgress(_ line: String) -> (text: String, fraction: Double)? {
+        var percent = 0.0
+        if let open = line.firstIndex(of: "["), let close = line[open...].firstIndex(of: "%") {
+            percent = (Double(line[line.index(after: open)..<close].trimmingCharacters(in: .whitespaces)) ?? 0) / 100
         }
-        return OpenFOAMMeshPipeline.logHeartbeatHint(at: logURL, tick: tick)
+        let secondOrder = line.contains(" order 2")
+        if secondOrder { return (L("Making second-order elements"), 0.75 + 0.1 * percent) }
+        if line.contains("Meshing curve") || line.contains("Meshing 1D") { return (L("Meshing edges"), 0.1 + 0.05 * percent) }
+        if line.contains("Meshing surface") || line.contains("Meshing 2D") { return (L("Meshing surfaces"), 0.15 + 0.2 * percent) }
+        if line.contains("nodes created") {
+            let words = line.split(separator: " ")
+            if let index = words.firstIndex(of: "nodes"), index > 0, let nodes = Int(words[index - 1]) {
+                // The final node count is unknown: approach the end of the phase.
+                let share = Double(nodes) / (Double(nodes) + 100_000)
+                return (L("Filling the volume · \(nodes.formatted()) nodes"), 0.4 + 0.3 * share)
+            }
+        }
+        if line.contains("Meshing 3D") || line.contains("3D Meshing") || line.contains("etrahedriz") { return (L("Filling the volume"), 0.4) }
+        if line.contains("high-order") || line.contains("patch") { return (L("Improving mesh quality"), 0.87) }
+        if line.contains("ptimiz") { return (L("Improving mesh quality"), 0.7) }
+        if line.contains("Writing") { return (L("Writing mesh"), 0.92) }
+        return nil
     }
 
     /// Shell used inside the VM. Full gmsh log stays on local /tmp (sshfs is too slow);
@@ -252,7 +271,7 @@ struct CalculiXMeshPipeline {
         _kf_log="/tmp/kernfield-gmsh-$$.log"; \
         _kf_ec="/tmp/kernfield-gmsh-$$.ec"; \
         rm -f "$_kf_log" "$_kf_ec"; \
-        ( \(limit)stdbuf -oL -eL gmsh -nt 0 -v 2 -3 \(ShellQuoting.quote(geoFileName)) -o \(ShellQuoting.quote(meshFileName)) -format msh2 >"$_kf_log" 2>&1; echo $? >"$_kf_ec" ) & \
+        ( \(limit)stdbuf -oL -eL gmsh -nt 0 -v 4 -3 \(ShellQuoting.quote(geoFileName)) -o \(ShellQuoting.quote(meshFileName)) -format msh2 >"$_kf_log" 2>&1; echo $? >"$_kf_ec" ) & \
         _kf_pid=$!; \
         echo "gmsh started (pid $_kf_pid)" >\(ShellQuoting.quote(statusFileName)); \
         while kill -0 $_kf_pid 2>/dev/null; do \

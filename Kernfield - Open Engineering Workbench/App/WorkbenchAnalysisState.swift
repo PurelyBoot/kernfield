@@ -41,7 +41,17 @@ extension WorkbenchModel {
         )
     }
     var femReadinessChecks: [FEMValidationCheck] {
-        FEMValidation.readiness(hasGeometry: !importedGeometryPath.isEmpty, material: selectedFEMMaterial, settings: femSettings, hasCase: !calculiXCasePath.isEmpty)
+        FEMValidation.readiness(hasGeometry: !importedGeometryPath.isEmpty, material: selectedFEMMaterial, settings: femSettings, hasCase: femCaseIsMeshed,
+                                caseProblem: femCaseProblem)
+    }
+    /// The solver needs job.inp; a case folder or mesh.msh alone is not enough.
+    var femCaseIsMeshed: Bool {
+        !calculiXCasePath.isEmpty
+            && FileManager.default.fileExists(atPath: URL(fileURLWithPath: calculiXCasePath).appendingPathComponent("job.inp").path)
+    }
+    private var femCaseProblem: String? {
+        if let femMeshFailure { return L("Meshing failed: \(femMeshFailure)") }
+        return calculiXCasePath.isEmpty ? nil : L("The case exists, but the solver input is missing. Generate the mesh.")
     }
     var activeGeometryReference: GeometryReference? {
         project.geometryReferences.first(where: isActiveGeometryReference)

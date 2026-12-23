@@ -53,7 +53,7 @@ final class CalculiXPipelineTests: XCTestCase {
         XCTAssertFalse(command.contains("| tee"))
         XCTAssertTrue(command.contains("command -v gmsh"))
         XCTAssertTrue(command.contains("gmsh -nt 0"))
-        XCTAssertTrue(command.contains("-v 2"))
+        XCTAssertTrue(command.contains("-v 4"), "level 2 logs nothing for a good mesh, so no progress")
         XCTAssertTrue(command.contains("/tmp/kernfield-gmsh-"))
         XCTAssertTrue(command.contains("status.gmsh"))
         XCTAssertTrue(command.contains("__KERNFIELD_EXIT__"))

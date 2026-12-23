@@ -78,6 +78,7 @@ struct FEMCaseWorkflowContext: Equatable {
     var hasResults: Bool
     var isSolving: Bool
     var solveFailed: Bool
+    var meshFailed = false
 
     private func readinessCheck(_ id: String) -> CaseStepCheck? {
         readiness.first(where: { $0.id == id }).map { check in
@@ -146,7 +147,7 @@ struct FEMCaseWorkflowContext: Equatable {
         case .mesh:
             // Missing case is the expected state before meshing, not a hard error of the step.
             let checks = checks(for: step)
-            if !hasCase, !checks.contains(where: { $0.state == .fail && $0.id != "case" }) { return .pending }
+            if !hasCase, !meshFailed, !checks.contains(where: { $0.state == .fail && $0.id != "case" }) { return .pending }
             return CaseStepCheck.status(of: checks)
         default:
             return CaseStepCheck.status(of: checks(for: step))
@@ -185,10 +186,11 @@ extension WorkbenchModel {
             analysisKind: femSettings.analysisKind,
             elementSizeMillimetres: femSettings.elementSizeMillimetres,
             meshQuality: femMeshQualityReport?.level,
-            hasCase: !calculiXCasePath.isEmpty,
+            hasCase: femCaseIsMeshed || femResultsSummary?.frdPresent == true || femModalResults != nil,
             hasResults: femResultsSummary?.frdPresent == true || femModalResults != nil,
             isSolving: isFEMSimulationRunning,
-            solveFailed: femResultsSummary.map { $0.logPresent && !$0.frdPresent } ?? false
+            solveFailed: femResultsSummary.map { $0.logPresent && !$0.frdPresent } ?? false,
+            meshFailed: femMeshFailure != nil
         )
     }
 }

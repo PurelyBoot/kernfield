@@ -428,6 +428,12 @@ the SPOOLES factorisation gets one thread (`safeEquationSolverFragment`): its
 multithreaded version silently returns wrong results there. Tests:
 `SolverStabilityAndSpeedTests` (incl. a real C3D8I cantilever `.frd` fixture).
 
+While the iterative solver runs, `CCXLogMonitor` reads the new part of `log.ccx`
+and `CCXConvergence` fits a line through the logarithm of the best error so far.
+`CCXConvergenceView` plots error, trend, and target; the remaining time is the
+forecast iteration count times the pace of the last minute. Direct solvers report
+no iterations, so Kernfield shows only activity and elapsed time for them.
+
 **FEM on tetrahedra** (1.13). `GmshTetMesh` writes the Gmsh script (STEP master
 from `WorkbenchModel.femTetGeometrySource`, scale from the face catalog; STL as
 fallback). Touching parts go through `BooleanFragments` so both sides of a joint

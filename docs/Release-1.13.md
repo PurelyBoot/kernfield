@@ -1,5 +1,12 @@
 # Kernfield 1.13 · Build 1
 
+**1.13.3:** a bearing on a flat face is reported when it is
+picked, with a fixed support as the alternative. A failed mesh shows its reason in Mesh
+and Solve; a case counts as prepared only once `job.inp` exists. Meshing shows its
+real step and node count. The iterative equation solver shows its error live with the
+target, a trend, and the remaining time from the measured time per iteration; the old
+remaining time was only derived from elapsed time.
+
 **1.13.2:** STEP files can be edited in the CAD studio before they are tessellated.
 **Edit in CAD first** in the STEP import opens every solid as its own exact body;
 **Use as project geometry** then asks for the mesh quality. STEP parts already in

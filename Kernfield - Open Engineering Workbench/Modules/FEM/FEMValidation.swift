@@ -161,6 +161,7 @@ extension FEMAnalysisSettings {
         if !usesConformingMesh, !bolts.isEmpty || !bearings.isEmpty || contact.isEnabled {
             return ("supports", L("Bolts, bearings and contact need the conforming tetrahedral mesh. Choose it on the Mesh page."))
         }
+        if let bearing = bearings.first(where: \.hasFlatSeat) { return ("supports", FEMBearing.seatProblem(name: bearing.name)) }
         if let bolt = bolts.first(where: { !($0.preloadNewtons > 0) }) { return ("loads", L("Bolt “\(bolt.name)” needs a preload above 0 N.")) }
         if !bolts.isEmpty, analysisKind != .staticLinear { return ("loads", L("Preloaded bolts work in a static analysis only.")) }
         if let rotation, rotation.resolved(in: coordinateSystems) == nil {
@@ -172,7 +173,13 @@ extension FEMAnalysisSettings {
 
 extension FEMValidation {
     /// What still blocks a meaningful solve, shown before the user starts ccx.
-    static func readiness(hasGeometry: Bool, material: EngineeringMaterial?, settings: FEMAnalysisSettings, hasCase: Bool) -> [FEMValidationCheck] {
+    static func readiness(hasGeometry: Bool, material: EngineeringMaterial?, settings: FEMAnalysisSettings, hasCase: Bool,
+                          caseProblem: String? = nil) -> [FEMValidationCheck] {
+        if !hasCase, let caseProblem {
+            return readiness(hasGeometry: hasGeometry, material: material, settings: settings, hasCase: false).map { check in
+                check.id == "case" ? .init(id: check.id, title: check.title, detail: caseProblem, state: .fail) : check
+            }
+        }
         let hasSupport = settings.hasSupport
         let hasLoad = settings.hasLoad
         if let problem = settings.assemblyProblem(material: material) {

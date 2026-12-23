@@ -25,6 +25,7 @@ struct CalculiXSolverPipeline {
 
     func run(
         casePath: String,
+        onConvergence: (@MainActor (CCXConvergence) -> Void)? = nil,
         onProgress: @escaping @MainActor (String, Double) -> Void
     ) async throws {
         let mapping = try resolvedMapping()
@@ -45,31 +46,34 @@ struct CalculiXSolverPipeline {
 
         let heartbeat = Task.detached(priority: .utility) {
             var tick = 0
-            var lastBytes = 0
             let startedAt = Date()
-            var lastFraction = 0.1
-            // Immediate first pulse so the UI does not sit on "Starting…" until the first sleep.
-            await onProgress(L("\(Self.solverBinary) · starting… · \(ComputeProgressETA.statusLine(fraction: 0.1, startedAt: startedAt))"), 0.1)
+            var monitor = CCXLogMonitor(url: localLogURL)
+            var published = CCXConvergence()
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 400_000_000)
                 guard !Task.isCancelled else { return }
                 tick += 1
-                let attrs = try? FileManager.default.attributesOfItem(atPath: localLogURL.path)
-                let bytes = (attrs?[.size] as? NSNumber)?.intValue ?? 0
-                let hint = Self.ccxProgressHint(logURL: localLogURL, tick: tick)
-                let timePulse = min(0.9, 0.1 + Double(tick) * 0.028)
-                let sizePulse = bytes > 0
-                    ? min(0.9, 0.15 + log10(Double(max(bytes, 10))) / 6.5)
-                    : 0.1
-                var pulse = max(timePulse, sizePulse)
-                if bytes > lastBytes {
-                    pulse = min(0.93, pulse + 0.05)
-                    lastBytes = bytes
+                monitor.poll()
+                let convergence = monitor.convergence
+                let elapsed = L("elapsed \(ComputeProgressETA.formatDuration(Date().timeIntervalSince(startedAt)))")
+                guard let last = convergence.samples.last else {
+                    // A direct solver reports no progress, so no percentage or remaining time is made up.
+                    let hint = Self.ccxProgressHint(logURL: localLogURL, tick: tick)
+                    await onProgress("\(Self.solverBinary) · \(hint) · \(elapsed)", 0.1)
+                    continue
                 }
-                lastFraction = max(lastFraction, pulse)
-                let eta = ComputeProgressETA.statusLine(fraction: lastFraction, startedAt: startedAt)
-                let pct = ComputeProgressETA.percentLabel(lastFraction)
-                await onProgress("\(Self.solverBinary) · \(pct) · \(hint) · \(eta)", lastFraction)
+                if convergence != published {
+                    published = convergence
+                    await onConvergence?(convergence)
+                }
+                if convergence.isFinished {
+                    await onProgress(L("\(Self.solverBinary) · equations solved, calculating results · \(elapsed)"), 0.92)
+                } else {
+                    await onProgress(
+                        L("\(Self.solverBinary) · iteration \(last.iteration) · \(convergence.remainingText) · \(elapsed)"),
+                        0.1 + 0.8 * convergence.share
+                    )
+                }
             }
         }
 

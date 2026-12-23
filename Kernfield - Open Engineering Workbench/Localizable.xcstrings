@@ -66,7 +66,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lager hinzufügen…"
+            "value" : "Wälzlager hinzufügen…"
           }
         }
       }
@@ -236,7 +236,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lager"
+            "value" : "Wälzlager"
           }
         }
       }
@@ -246,7 +246,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lager %lld"
+            "value" : "Wälzlager %lld"
           }
         }
       }
@@ -256,7 +256,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lager „%@“ braucht einen zylindrischen Sitz."
+            "value" : "Wälzlager „%@“ braucht einen zylindrischen Sitz."
           }
         }
       }
@@ -266,7 +266,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lager und Schrauben brauchen das geometrietreue Tetraedernetz."
+            "value" : "Wälzlager und Schrauben brauchen das geometrietreue Tetraedernetz."
           }
         }
       }
@@ -276,7 +276,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lager, Schrauben und Drehung"
+            "value" : "Wälzlager, Schrauben und Drehung"
           }
         }
       }
@@ -386,7 +386,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Schrauben und Lager brauchen das geometrietreue Tetraedernetz. Auf der Seite „Netz“ wählen und neu vernetzen."
+            "value" : "Schrauben und Wälzlager brauchen das geometrietreue Tetraedernetz. Auf der Seite „Netz“ wählen und neu vernetzen."
           }
         }
       }
@@ -396,7 +396,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Schrauben, Lager und Kontakt"
+            "value" : "Schrauben, Wälzlager und Kontakt"
           }
         }
       }
@@ -406,7 +406,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Schrauben, Lager und Kontakt brauchen das geometrietreue Tetraedernetz. Auf der Seite „Netz“ wählen."
+            "value" : "Schrauben, Wälzlager und Kontakt brauchen das geometrietreue Tetraedernetz. Auf der Seite „Netz“ wählen."
           }
         }
       }
@@ -13763,7 +13763,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lager hinzufügen"
+            "value" : "Einspannung/Lagerung hinzufügen"
           }
         }
       }
@@ -13773,7 +13773,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lager hinzufügen …"
+            "value" : "Einspannung/Lagerung hinzufügen …"
           }
         }
       }
@@ -48557,16 +48557,6 @@
         }
       }
     },
-    "Running gmsh… %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "gmsh läuft … %@"
-          }
-        }
-      }
-    },
     "Running in the compute container…" : {
       "localizations" : {
         "de" : {
@@ -64897,6 +64887,366 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Öffnet die STEP mit diesem Maßstab und dieser Teileauswahl als exakte CAD-Körper: schneiden, extrudieren, verrunden, verbinden. Danach die Netzqualität wählen."
+          }
+        }
+      }
+    },
+    "Bearing “%@” sits on a flat face, but a bearing needs a cylindrical seat. To hold a flat face, use a fixed support." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wälzlager „%@“ sitzt auf einer ebenen Fläche, braucht aber einen zylindrischen Sitz. Eine ebene Fläche mit einer festen Einspannung halten."
+          }
+        }
+      }
+    },
+    "Meshing failed: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vernetzung fehlgeschlagen: %@"
+          }
+        }
+      }
+    },
+    "The case exists, but the solver input is missing. Generate the mesh." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Fall ist angelegt, aber die Eingabedatei für den Solver fehlt noch. Netz erzeugen."
+          }
+        }
+      }
+    },
+    "Change to fixed support" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In feste Einspannung ändern"
+          }
+        }
+      }
+    },
+    "This face is flat" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Fläche ist eben"
+          }
+        }
+      }
+    },
+    "A bearing needs a cylindrical seat, such as a shaft or a bore. A fixed support holds a flat face, such as a bolted flange." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Wälzlager braucht einen zylindrischen Sitz, etwa eine Welle oder Bohrung. Eine ebene Fläche wie einen verschraubten Flansch hält eine feste Einspannung."
+          }
+        }
+      }
+    },
+    "Add fixed support" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feste Einspannung hinzufügen"
+          }
+        }
+      }
+    },
+    "Pick another face" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andere Fläche wählen"
+          }
+        }
+      }
+    },
+    "Gmsh is meshing the part" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gmsh vernetzt das Teil"
+          }
+        }
+      }
+    },
+    "Making second-order elements" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elemente 2. Ordnung werden erzeugt"
+          }
+        }
+      }
+    },
+    "Filling the volume" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volumen wird vernetzt"
+          }
+        }
+      }
+    },
+    "Filling the volume · %@ nodes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volumen wird vernetzt · %@ Knoten"
+          }
+        }
+      }
+    },
+    "Improving mesh quality" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Netzqualität wird verbessert"
+          }
+        }
+      }
+    },
+    "%@ · %lld s" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$lld s"
+          }
+        }
+      }
+    },
+    "remaining time not predictable yet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restzeit noch nicht absehbar"
+          }
+        }
+      }
+    },
+    "about %@ left (%@ to %@)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "noch etwa %1$@ (%2$@ bis %3$@)"
+          }
+        }
+      }
+    },
+    "Error of the equation solver" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fehler des Gleichungslösers"
+          }
+        }
+      }
+    },
+    "Error of the equation solver · system %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fehler des Gleichungslösers · System %lld"
+          }
+        }
+      }
+    },
+    "No better value for %lld iterations. That is unusually long; a coarser mesh or more supports may be needed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seit %lld Iterationen kein besserer Wert. Das ist ungewöhnlich lange; eventuell hilft ein gröberes Netz oder eine festere Lagerung."
+          }
+        }
+      }
+    },
+    "Error" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fehler"
+          }
+        }
+      }
+    },
+    "Trend" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trend"
+          }
+        }
+      }
+    },
+    "Target" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ziel"
+          }
+        }
+      }
+    },
+    "Target %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ziel %@"
+          }
+        }
+      }
+    },
+    "Iteration %lld · error %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iteration %1$lld · Fehler %2$@"
+          }
+        }
+      }
+    },
+    "Remaining" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restzeit"
+          }
+        }
+      }
+    },
+    "Expected end" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erwartetes Ende"
+          }
+        }
+      }
+    },
+    "iteration %lld (%lld to %lld)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iteration %1$lld (%2$lld bis %3$lld)"
+          }
+        }
+      }
+    },
+    "Best error" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bester Fehler"
+          }
+        }
+      }
+    },
+    "%@ at iteration %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ bei Iteration %2$lld"
+          }
+        }
+      }
+    },
+    "Time per iteration" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeit pro Iteration"
+          }
+        }
+      }
+    },
+    "%@ s now · %@ s on average" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ s aktuell · %2$@ s im Durchschnitt"
+          }
+        }
+      }
+    },
+    "The error jumps and often stays level for a while before it falls. The trend follows the best values so far and gets more reliable towards the end." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Fehler springt und bleibt oft eine Weile auf einer Höhe, bevor er fällt. Der Trend folgt den bisher besten Werten und wird gegen Ende verlässlicher."
+          }
+        }
+      }
+    },
+    "elapsed %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "verstrichen %@"
+          }
+        }
+      }
+    },
+    "%@ · equations solved, calculating results · %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · Gleichungen gelöst, Ergebnisse werden berechnet · %2$@"
+          }
+        }
+      }
+    },
+    "%@ · iteration %lld · %@ · %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · Iteration %2$lld · %3$@ · %4$@"
+          }
+        }
+      }
+    },
+    "Solving" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird gelöst"
           }
         }
       }

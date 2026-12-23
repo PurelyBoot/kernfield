@@ -176,6 +176,16 @@ struct FEMBearing: Codable, Equatable, Identifiable, Sendable {
     var resistsTilting = false
     /// Stops rotation about the axis, e.g. at the driven end.
     var locksRotation = false
+
+    /// A bearing sits on a cylinder; a flat flange needs a fixed support.
+    var hasFlatSeat: Bool {
+        let isSingleFace = (region.cadFaceReferences?.count ?? 1) <= 1
+        return isSingleFace && region.cadFaceReference?.isPlanar == true || (region.normalCoherence ?? 0) > 0.9999
+    }
+
+    static func seatProblem(name: String) -> String {
+        L("Bearing “\(name)” sits on a flat face, but a bearing needs a cylindrical seat. To hold a flat face, use a fixed support.")
+    }
 }
 
 // MARK: Rotation

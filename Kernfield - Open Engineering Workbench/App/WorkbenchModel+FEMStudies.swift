@@ -86,6 +86,14 @@ extension WorkbenchModel {
         return FEMTetGeometrySource(stepPath: step, unitScale: scale)
     }
 
+    /// A flat flange is held by a fixed support, not by a bearing.
+    func replaceBearingWithFixedSupport(_ id: UUID) {
+        guard let bearing = femSettings.bearings.first(where: { $0.id == id }) else { return }
+        femSettings.bearings.removeAll { $0.id == id }
+        femSettings.surfaceSupports.append(FEMSurfaceSupport(region: bearing.region))
+        persistFEMSettingsToManifest()
+    }
+
     // MARK: After a solve
 
     /// Bolt, bearing and contact forces plus the mesh error, off the main actor.

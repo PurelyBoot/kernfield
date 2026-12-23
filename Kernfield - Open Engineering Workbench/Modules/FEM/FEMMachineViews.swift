@@ -95,6 +95,14 @@ struct FEMMachineElementsBox: View {
                     model.persistFEMSettingsToManifest()
                 }
             }
+            if bearing.wrappedValue.hasFlatSeat {
+                HStack {
+                    Label(FEMBearing.seatProblem(name: bearing.wrappedValue.name), systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                    Button("Change to fixed support") { model.replaceBearingWithFixedSupport(bearing.wrappedValue.id) }
+                }
+            }
             HStack(spacing: 16) {
                 FEMNumberField(title: L("Radial stiffness [N/µm]"), info: L("From the bearing data sheet. 0 = rigid."), value: bearing.radialStiffness, width: 70)
                 if bearing.wrappedValue.kind == .fixed {

@@ -70,9 +70,11 @@ final class CalculiXSolverAdapter: SolverAdapter {
         let mappingSTL = sourceSTLPath
             ?? URL(fileURLWithPath: casePath).appendingPathComponent(CalculiXCaseBuilder.geometryFileName).path
         try await Task.detached {
-            let needsPicks = settings.usesConformingMesh && !settings.tetMesh.refinements.isEmpty
+            let needsPicks = settings.usesConformingMesh && (!settings.tetMesh.refinements.isEmpty || !settings.bearings.isEmpty)
+            let picked = needsPicks ? try STLAnalyzer().parseSTL(at: mappingSTL) : nil
+            if let picked { try Self.checkBearingSeats(settings.bearings, mesh: picked) }
             try CalculiXMeshPipeline.prepareMeshMethod(
-                casePath: casePath, settings: settings, stlMesh: needsPicks ? try STLAnalyzer().parseSTL(at: mappingSTL) : nil,
+                casePath: casePath, settings: settings, stlMesh: picked,
                 source: tetSource, usesSizeField: usesSizeField)
         }.value
         do {
@@ -121,6 +123,15 @@ final class CalculiXSolverAdapter: SolverAdapter {
         await onProgress(L("Mesh + job.inp ready."), 1)
     }
 
+    /// Finds an unusable seat before the mesh is generated.
+    static func checkBearingSeats(_ bearings: [FEMBearing], mesh: STLMesh) throws {
+        for bearing in bearings {
+            guard let fit = FEMCylinderFit.fit(mesh: mesh, triangleIndices: bearing.region.triangleIndices), fit.isCylinder else {
+                throw CalculiXInpWriterError.writeFailed(L("Bearing “\(bearing.name)” needs a cylindrical seat."))
+            }
+        }
+    }
+
     /// Part list and touching surfaces for the contact settings.
     static func recordParts(casePath: String, settings: FEMAnalysisSettings) throws {
         let url = URL(fileURLWithPath: casePath).appendingPathComponent(CalculiXVoxelMesher.meshFileName)
@@ -142,10 +153,11 @@ final class CalculiXSolverAdapter: SolverAdapter {
     func runSolver(
         casePath: String,
         solverThreads: Int = 0,
+        onConvergence: (@MainActor (CCXConvergence) -> Void)? = nil,
         onProgress: @escaping @MainActor (String, Double) -> Void
     ) async throws {
         let pipeline = CalculiXSolverPipeline(compute: compute, settings: computeSettings, solverThreads: solverThreads)
-        try await pipeline.run(casePath: casePath, onProgress: onProgress)
+        try await pipeline.run(casePath: casePath, onConvergence: onConvergence, onProgress: onProgress)
     }
 
     func cancelSolver(casePath: String) async throws {

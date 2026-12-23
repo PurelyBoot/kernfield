@@ -21,6 +21,8 @@ struct FEMModuleView: View {
     @State private var facePickMode: FacePickMode = .none
     @State private var highlightedTriangles: [Int] = []
     @State private var draftRegion: FEMFaceRegion?
+    /// Flat face picked for a bearing: offers a fixed support instead.
+    @State private var flatBearingRegion: FEMFaceRegion?
     /// Seat under the bolt head while the thread is picked.
     @State private var boltHeadRegion: FEMFaceRegion?
     /// After ✓ in `.faces` mode: which load the collected faces get.
@@ -108,6 +110,16 @@ struct FEMModuleView: View {
             if mode != .none, !previewExpanded {
                 withAnimation(CaseWorkflowMotion.panel) { previewExpanded = true }
             }
+        }
+        .alert("This face is flat", isPresented: Binding(get: { flatBearingRegion != nil }, set: { if !$0 { flatBearingRegion = nil } }),
+               presenting: flatBearingRegion) { region in
+            Button("Add fixed support") {
+                upsertSupport(FEMSurfaceSupport(region: region))
+                cancelPick()
+            }
+            Button("Pick another face", role: .cancel) { startPick(.bearing) }
+        } message: { _ in
+            Text("A bearing needs a cylindrical seat, such as a shaft or a bore. A fixed support holds a flat face, such as a bolted flange.")
         }
         .sheet(item: $loadEditor) { state in
             SurfaceLoadEditorSheet(state: state, coordinateSystems: model.femSettings.coordinateSystems,
@@ -263,6 +275,10 @@ struct FEMModuleView: View {
     }
 
     private func addBearing(_ region: FEMFaceRegion) {
+        if FEMBearing(name: "", region: region).hasFlatSeat {
+            flatBearingRegion = region
+            return
+        }
         let count = model.femSettings.bearings.count + 1
         // Fixed-floating arrangement: only one bearing holds the axial force.
         let kind: FEMBearing.Kind = model.femSettings.bearings.contains { $0.kind == .fixed } ? .floating : .fixed
@@ -438,7 +454,7 @@ struct FEMModuleView: View {
             .transition(.opacity)
         } else if step == .solve, model.isFEMSimulationRunning {
             CaseWorkflowPreviewBadge(
-                text: L("Solving · \(ComputeProgressETA.percentLabel(model.computeProgress))"),
+                text: model.femSolverConvergence == nil ? L("Solving") : L("Solving · \(ComputeProgressETA.percentLabel(model.computeProgress))"),
                 systemImage: "gearshape.2",
                 tint: .accentColor
             )
@@ -1536,7 +1552,7 @@ struct FEMModuleView: View {
 
                     Text(model.femMeshStatusText)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(model.femMeshFailure == nil ? Color.secondary : Color.red)
                         .textSelection(.enabled)
 
                     if let quality = model.femMeshQualityReport {
@@ -1621,19 +1637,29 @@ struct FEMModuleView: View {
 
                     if model.isFEMSimulationRunning || (model.isComputeBusy && model.femStep == .solve) {
                         VStack(alignment: .leading, spacing: 6) {
-                            ProgressView(value: min(max(model.computeProgress, 0.01), 1.0)) {
+                            // Without iterations there is nothing to measure, so the bar only shows activity.
+                            ProgressView(value: model.femSolverConvergence == nil ? nil : min(max(model.computeProgress, 0.01), 1.0)) {
                                 Text(model.computeDetail.isEmpty ? L("Running…") : model.computeDetail)
                             }
-                            Text(ComputeProgressETA.percentLabel(model.computeProgress))
-                                .font(.caption.monospaced())
-                                .foregroundStyle(.secondary)
+                            .progressViewStyle(.linear)
                         }
                     }
 
-                    Text(model.femSolveStatusText)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
+                    if let convergence = model.femSolverConvergence {
+                        CCXConvergenceView(convergence: convergence)
+                    }
+
+                    if let failure = model.femMeshFailure {
+                        Text("Meshing failed: \(failure)")
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                            .textSelection(.enabled)
+                    } else if !model.isFEMSimulationRunning {
+                        Text(model.femSolveStatusText)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                    }
 
                     Text(model.estimateText(fem: true))
                         .font(.caption).foregroundStyle(.secondary)

@@ -106,9 +106,10 @@ extension CompanionController {
                                          title: model.openFOAMCaseName, detail: model.meshStatusText, outcome: .success,
                                          figures: figures, casePath: model.openFOAMCasePath), model: model)
         }
-        if let key = femMesh, key != timelineWatch.femMeshKey {
+        if let key = femMesh, key != timelineWatch.femMeshKey, !model.isComputeBusy {
             appendTimeline(TimelineEntry(id: "fem-mesh-\(key.hashValue)-\(Int(Date().timeIntervalSince1970))", date: Date(), kind: .mesh, module: "fem",
-                                         title: model.calculiXCaseName, detail: model.femMeshStatusText, outcome: .success,
+                                         title: model.calculiXCaseName, detail: model.femMeshStatusText,
+                                         outcome: model.femMeshFailure == nil ? .success : .failed,
                                          casePath: model.calculiXCasePath), model: model)
         }
         if model.topoRunHistory.count > timelineWatch.topoRunCount, let run = model.topoRunHistory.last {

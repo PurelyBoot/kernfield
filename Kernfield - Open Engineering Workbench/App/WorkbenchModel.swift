@@ -277,7 +277,17 @@ final class WorkbenchModel {
     private var cfdSolverProgressGeneration: UInt64 = 0
 
     var calculiXCaseName: String = ""
-    var calculiXCasePath: String = ""
+    var calculiXCasePath: String = "" {
+        didSet {
+            guard calculiXCasePath != oldValue else { return }
+            femMeshFailure = nil
+            femSolverConvergence = nil
+        }
+    }
+    /// Why the last meshing did not produce a solvable case.
+    var femMeshFailure: String?
+    /// Error history of the running (or last) iterative FEM solve.
+    var femSolverConvergence: CCXConvergence?
     var femMeshStatusText: String = L("No FEM mesh yet.")
     var femMeshQualityReport: FEMMeshQualityReport?
     var femSolveStatusText: String = L("No FEM solve yet.")
@@ -2591,6 +2601,15 @@ final class WorkbenchModel {
             statusMessage = L("Select a material before meshing.")
             return
         }
+        // An old deck must not be solved with inputs it was not written for.
+        try? FileManager.default.removeItem(at: URL(fileURLWithPath: calculiXCasePath).appendingPathComponent("job.inp"))
+        // Known problems stop here, not after minutes of meshing.
+        femMeshFailure = femSettings.assemblyProblem(material: material)?.text
+        if let femMeshFailure {
+            femMeshStatusText = L("Meshing failed: \(femMeshFailure)")
+            statusMessage = femMeshStatusText
+            return
+        }
 
         isComputeBusy = true
         computeProgress = 0.05
@@ -2679,6 +2698,7 @@ final class WorkbenchModel {
         } catch {
             presentToolchainFailure(error) { [weak self] text in
                 self?.femMeshStatusText = text
+                self?.femMeshFailure = text
             }
             computeProgress = 0
         }
@@ -2797,7 +2817,7 @@ final class WorkbenchModel {
         let runConfiguration = prepared
         let jobURL = URL(fileURLWithPath: calculiXCasePath).appendingPathComponent("job.inp")
         guard FileManager.default.fileExists(atPath: jobURL.path) else {
-            statusMessage = L("job.inp missing — generate the mesh first.")
+            statusMessage = femMeshFailure.map { L("Meshing failed: \($0)") } ?? L("job.inp missing — generate the mesh first.")
             femSolveStatusText = statusMessage
             return
         }
@@ -2855,6 +2875,7 @@ final class WorkbenchModel {
         computeProgress = 0.08
         computeDetail = L("Starting ccx…")
         femSolveStatusText = computeDetail
+        femSolverConvergence = nil
 
         ComputeTimingStore.remove(casePath: casePath, stages: ["CalculiX solver", "Result loading"])
         recordSolverOutcome(moduleID: "fem.calculix", status: .running, configuration: runConfiguration)
@@ -2863,7 +2884,10 @@ final class WorkbenchModel {
         femSolverRunTask = Task { [weak self] in
             guard let self else { return }
             do {
-                try await adapter.runSolver(casePath: casePath, solverThreads: self.femSettings.solverThreads) { [weak self] message, progress in
+                try await adapter.runSolver(casePath: casePath, solverThreads: self.femSettings.solverThreads, onConvergence: { [weak self] convergence in
+                    guard let self, self.solverProgressGeneration == progressGeneration else { return }
+                    self.femSolverConvergence = convergence
+                }) { [weak self] message, progress in
                     guard let self else { return }
                     guard self.solverProgressGeneration == progressGeneration else { return }
                     self.computeDetail = message
