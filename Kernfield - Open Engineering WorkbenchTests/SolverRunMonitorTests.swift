@@ -191,7 +191,10 @@ final class SolverRunMonitorTests: XCTestCase {
     }
 
     func testFlatSteadyHistoryIsSettled() {
-        let rows = (1...60).map { (Double($0), 0.3 + 1e-5 * Double($0 % 2), 0.1) }
+        let rows = (1...60).map { (i: Int) -> (Double, Double, Double) in
+            let ripple: Double = 1e-5 * Double(i % 2)
+            return (Double(i), 0.3 + ripple, 0.1)
+        }
         let assessment = SolverRunAnalysis.evaluate(forces: ForceCoefficientSeriesParser.parse(forceFile(rows)), log: SolverLogSummary(), isTransient: false)
         XCTAssertEqual(assessment.trend, .settled)
     }

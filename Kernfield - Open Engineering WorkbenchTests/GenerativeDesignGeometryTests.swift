@@ -26,7 +26,9 @@ final class GenerativeDesignGeometryTests: XCTestCase {
         XCTAssertEqual(arcs.count, 4)
         for r in arcs { XCTAssertEqual(r, 1.5, accuracy: 1e-9) }
         // Filleted pocket area: 8·6 − 4·(1 − π/4)·R².
-        XCTAssertEqual(abs(hole.signedArea), 48 - 4 * (1 - .pi / 4) * 2.25, accuracy: 1e-9)
+        let cornerLoss: Double = 1.0 - Double.pi / 4.0
+        let expectedArea: Double = 48.0 - 4.0 * cornerLoss * 2.25
+        XCTAssertEqual(abs(hole.signedArea), expectedArea, accuracy: 1e-9)
         // Every segment ends where the next one starts.
         for loop in [outer, hole] {
             for (a, b) in zip(loop.segments, loop.segments.dropFirst() + [loop.segments[0]]) {

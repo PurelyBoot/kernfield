@@ -285,9 +285,15 @@ final class ProjectReportTests: XCTestCase {
         var study = OptimizationStudy(name: "Spannweite", variables: [OptimizationVariable(parameterName: "span", lower: 800, upper: 1200)],
                                       objectives: [OptimizationObjective(metric: .cd, maximize: false), OptimizationObjective(metric: .mass, maximize: false)],
                                       constraints: [OptimizationConstraint(metric: .maxStress, isUpperBound: true, limit: 200)])
-        study.designs = (1...9).map { k in
-            OptimizationDesign(index: k, values: ["span": 800 + Double(k) * 45], status: .done,
-                               metrics: [.cd: 0.36 - Double(k) * 0.008 + (k % 3 == 0 ? 0.02 : 0), .mass: 1.2 + Double(k) * 0.15, .maxStress: k == 7 ? 230 : 140])
+        study.designs = (1...9).map { (k: Int) -> OptimizationDesign in
+            let step = Double(k)
+            let penalty: Double = k % 3 == 0 ? 0.02 : 0
+            let cd: Double = 0.36 - step * 0.008 + penalty
+            let mass: Double = 1.2 + step * 0.15
+            let stress: Double = k == 7 ? 230 : 140
+            let span: Double = 800 + step * 45
+            return OptimizationDesign(index: k, values: ["span": span], status: .done,
+                                      metrics: [.cd: cd, .mass: mass, .maxStress: stress])
         }
         model.optimizationStudy = study
         model.rocketPerformance = RocketIdealPerformance.evaluate(settings: model.rocketSettings)
