@@ -64750,6 +64750,16 @@
           }
         }
       }
+    },
+    "“%@” is incomplete: the file stops after %@ and its end is missing. The export, copy or download was probably interrupted. Export or download the file again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%1$@“ ist unvollständig: Die Datei bricht nach %2$@ ab, das Ende fehlt. Vermutlich wurde der Export, das Kopieren oder der Download unterbrochen. Datei neu exportieren oder herunterladen."
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

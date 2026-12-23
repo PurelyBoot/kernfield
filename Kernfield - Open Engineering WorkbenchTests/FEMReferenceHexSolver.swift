@@ -378,8 +378,14 @@ enum FEMReferenceHexSolver {
             let gaussStress: [[Double]] = gaussPoints.map { gp in
                 let b = strainMatrix(gp, x).b
                 let eps = thermalStrain(element, gp)
-                let strain = (0..<6).map { i in (0..<24).reduce(0.0) { $0 + b[i][$1] * u[$1] } - (i < 3 ? eps : 0) }
-                return (0..<6).map { i in (0..<6).reduce(0.0) { $0 + d[i][$1] * strain[$1] } }
+                var strain = [Double](repeating: 0, count: 6)
+                for i in 0..<6 {
+                    for j in 0..<24 { strain[i] += b[i][j] * u[j] }
+                    if i < 3 { strain[i] -= eps }
+                }
+                var stress = [Double](repeating: 0, count: 6)
+                for i in 0..<6 { for j in 0..<6 { stress[i] += d[i][j] * strain[j] } }
+                return stress
             }
             for a in 0..<8 {
                 var s = [Double](repeating: 0, count: 6)
@@ -391,8 +397,10 @@ enum FEMReferenceHexSolver {
         }
         let nodes = nodeIDs.map { id -> FEMNodalResults.Node in
             let s = (stressSum[id] ?? [0, 0, 0, 0, 0, 0]).map { $0 / Double(max(stressCount[id] ?? 1, 1)) }
-            let mises = (0.5 * ((s[0] - s[1]) * (s[0] - s[1]) + (s[1] - s[2]) * (s[1] - s[2]) + (s[2] - s[0]) * (s[2] - s[0]))
-                         + 3 * (s[3] * s[3] + s[4] * s[4] + s[5] * s[5])).squareRoot()
+            let xy: Double = s[0] - s[1], yz: Double = s[1] - s[2], zx: Double = s[2] - s[0]
+            let normal: Double = xy * xy + yz * yz + zx * zx
+            let shear: Double = s[3] * s[3] + s[4] * s[4] + s[5] * s[5]
+            let mises: Double = (0.5 * normal + 3 * shear).squareRoot()
             return FEMNodalResults.Node(id: id, position: deck.nodes[id]!, displacement: displacement(id), vonMises: mises)
         }
         let maxU = nodes.map { simd_length($0.displacement) }.max() ?? 0

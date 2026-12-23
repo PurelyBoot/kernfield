@@ -249,6 +249,28 @@ final class STEPLargeAssemblyImportTests: XCTestCase {
         XCTAssertFalse(GeometryImportError.meshTooLarge(triangles: 50_000_000, limit: 40_000_000).localizedDescription.isEmpty)
     }
 
+    func testCutOffStepIsRefusedBeforeItIsCopied() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let bundle = folder.appendingPathComponent("p.kernfield")
+        try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let whole = fixtures.appendingPathComponent("shaft.step")
+        XCTAssertNoThrow(try STEPImportLimits.requireCompleteSTEP(at: whole))
+        let cut = folder.appendingPathComponent("cut.step")
+        let data = try Data(contentsOf: whole)
+        try data.prefix(data.count * 2 / 3).write(to: cut)
+        XCTAssertThrowsError(try GeometryImportService().beginSTEPImport(from: cut, intoProjectBundle: bundle)) { error in
+            guard case GeometryImportError.incompleteSTEP = error else { return XCTFail("\(error)") }
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: bundle.appendingPathComponent("geometry/cut.step").path))
+        // Real files outside the repository, e.g. a large assembly.
+        for path in (ProcessInfo.processInfo.environment["KERNFIELD_STEP_CHECK"] ?? "").split(separator: ":") {
+            let start = Date()
+            do { try STEPImportLimits.requireCompleteSTEP(at: URL(fileURLWithPath: String(path))); print("[step] complete \(Date().timeIntervalSince(start)) s") }
+            catch { print("[step] \(error.localizedDescription) \(Date().timeIntervalSince(start)) s") }
+        }
+    }
+
     func testCancelledImportLeavesNoMasterCopyInTheProject() throws {
         let bundle = try temporaryFolder().appendingPathComponent("Car.kernfield")
         try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)

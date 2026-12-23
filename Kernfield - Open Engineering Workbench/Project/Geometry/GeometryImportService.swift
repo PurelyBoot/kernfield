@@ -15,6 +15,7 @@ enum GeometryImportError: LocalizedError {
     case stepTessellationUnavailable(String)
     case meshTooLarge(triangles: Int, limit: Int)
     case emptySTEPSelection
+    case incompleteSTEP(name: String, bytes: Int64)
 
     var errorDescription: String? {
         switch self {
@@ -35,6 +36,9 @@ enum GeometryImportError: LocalizedError {
             )
         case .emptySTEPSelection:
             return L("No part of the STEP assembly is selected for the work mesh.")
+        case .incompleteSTEP(let name, let bytes):
+            let size = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+            return L("“\(name)” is incomplete: the file stops after \(size) and its end is missing. The export, copy or download was probably interrupted. Export or download the file again.")
         }
     }
 }
@@ -217,6 +221,7 @@ struct GeometryImportService {
     ) throws -> ImportedGeometry {
         let ext = sourceURL.pathExtension.lowercased()
         guard ext == "step" || ext == "stp" else { throw GeometryImportError.unsupportedFormat(ext) }
+        try STEPImportLimits.requireCompleteSTEP(at: sourceURL)
         let masterURL = try store(fileAt: sourceURL, intoProjectBundle: bundleURL)
         return try tessellateSTEPMaster(
             masterURL: masterURL,
@@ -244,6 +249,7 @@ struct GeometryImportService {
         guard ext == "step" || ext == "stp" else { throw GeometryImportError.unsupportedFormat(ext) }
         progress?(STEPImportProgress(phase: .copying))
         try cancellation?.throwIfCancelled()
+        try STEPImportLimits.requireCompleteSTEP(at: sourceURL)
         let masterURL = try store(fileAt: sourceURL, intoProjectBundle: bundleURL)
         let directory = try geometryDirectory(bundleURL: bundleURL)
         let stem = ProjectExportNaming.sanitizeStem(sourceURL.deletingPathExtension().lastPathComponent)

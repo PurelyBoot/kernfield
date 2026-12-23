@@ -131,6 +131,23 @@ enum STEPImportLimits {
         return 84 + littleEndian * 50 == size.intValue ? littleEndian : nil
     }
 
+    /// A STEP file ends with ENDSEC and END-ISO-10303-21. Without either, an
+    /// export or download stopped early; the readers would only report a syntax
+    /// error after minutes. Reads the first and last few KB.
+    static func requireCompleteSTEP(at url: URL) throws {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return }
+        defer { try? handle.close() }
+        let window: UInt64 = 65_536
+        guard let head = try? handle.read(upToCount: 1024), head.range(of: Data("ISO-10303-21".utf8)) != nil,
+              let size = try? handle.seekToEnd(),
+              (try? handle.seek(toOffset: size > window ? size - window : 0)) != nil,
+              let tail = try? handle.readToEnd() else { return }
+        // The header section has its own ENDSEC, so small files need the end of DATA.
+        let body = tail.range(of: Data("DATA".utf8), options: .backwards).map { tail[$0.upperBound...] } ?? tail
+        guard body.range(of: Data("ENDSEC".utf8)) == nil, body.range(of: Data("END-ISO-10303-21".utf8)) == nil else { return }
+        throw GeometryImportError.incompleteSTEP(name: url.lastPathComponent, bytes: Int64(size))
+    }
+
     static func fileSize(_ url: URL) -> Int64 {
         ((try? FileManager.default.attributesOfItem(atPath: url.path)[.size]) as? NSNumber)?.int64Value ?? 0
     }

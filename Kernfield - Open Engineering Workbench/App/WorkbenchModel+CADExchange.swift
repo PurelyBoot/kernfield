@@ -18,6 +18,7 @@ extension WorkbenchModel {
         panel.allowedContentTypes = [UTType(filenameExtension: "step"), UTType(filenameExtension: "stp")].compactMap { $0 }
         guard panel.runModal() == .OK, let source = panel.url else { return }
         do {
+            try STEPImportLimits.requireCompleteSTEP(at: source)
             let relative = try copyIntoCADImports(source, bundle: bundle)
             var feature = CADFeature.primitive(.importedBody)
             feature.name = source.deletingPathExtension().lastPathComponent

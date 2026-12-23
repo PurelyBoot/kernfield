@@ -1,5 +1,9 @@
 # Kernfield 1.13 · Build 1
 
+**1.13.1:** STEP files that stop early (interrupted export, copy or download) are
+refused before the import with a clear message. Before, OpenCASCADE's syntax
+error appeared after a long wait. This also covers the STEP import into CAD.
+
 FEM for machine elements: exact meshes, contact, bolts, press fits, bearings,
 rotation, temperature and load histories. Existing projects keep the voxel mesh
 and their results.
