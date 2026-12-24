@@ -110,8 +110,17 @@ final class GenerativeDesignGeometryTests: XCTestCase {
         document.name = "GenerativeTest"
         let output = try OpenCASCADEBRepService.evaluate(document: document, projectBundleURL: bundle)
         let mesh = try STLAnalyzer().parseSTL(at: output.stlURL.path)
-        let positions = stride(from: 0, to: mesh.vertices.count, by: 3).map { SIMD3<Double>(Double(mesh.vertices[$0]), Double(mesh.vertices[$0 + 1]), Double(mesh.vertices[$0 + 2])) }
-        let triangles = stride(from: 0, to: mesh.indices.count, by: 3).map { SIMD3<Int32>(Int32(mesh.indices[$0]), Int32(mesh.indices[$0 + 1]), Int32(mesh.indices[$0 + 2])) }
+        // Written out: the one-line version times out in the Xcode 26 compiler.
+        var positions: [SIMD3<Double>] = []
+        for i in stride(from: 0, to: mesh.vertices.count, by: 3) {
+            let x = Double(mesh.vertices[i]), y = Double(mesh.vertices[i + 1]), z = Double(mesh.vertices[i + 2])
+            positions.append(SIMD3<Double>(x, y, z))
+        }
+        var triangles: [SIMD3<Int32>] = []
+        for i in stride(from: 0, to: mesh.indices.count, by: 3) {
+            let a = Int32(mesh.indices[i]), b = Int32(mesh.indices[i + 1]), c = Int32(mesh.indices[i + 2])
+            triangles.append(SIMD3<Int32>(a, b, c))
+        }
         let volume = abs(TopologySmoothSurface.signedVolume(positions, triangles))
         XCTAssertEqual(volume, voxelVolume, accuracy: 0.12 * voxelVolume, "B-rep \(volume) mm³, voxels \(voxelVolume) mm³")
     }
