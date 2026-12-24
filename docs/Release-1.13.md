@@ -1,5 +1,15 @@
 # Kernfield 1.13 · Build 1
 
+**1.13.5:** the Topo-Opt STEP export writes a real solid. Before, the file held an
+invalid triangle mesh that Fusion and other CAD programs could not open; export such
+files again. Generative design and **Open in CAD** use the same writer: separate
+pieces become separate bodies, cavities are kept, and a surface with gaps is refused
+with a message.
+Proposals now have the size of the original part; coarser grids and smoothing could
+make them up to half a cell larger per side, so export affected parts again. **Export
+3MF** writes the surface with its unit. STL stores no unit: choose millimetres when
+importing it.
+
 **1.13.4:** result pages stay responsive on large models. The project file is
 written compactly, the 30-second recovery copy is made in the background and only
 after a change, and the 3D views hold only the surface and redraw only what changed.

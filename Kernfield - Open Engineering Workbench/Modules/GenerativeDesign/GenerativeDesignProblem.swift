@@ -130,6 +130,7 @@ struct GenerativeDesignDomain: Sendable {
     /// factor until the design space has at most `maxElements` elements.
     static func build(input: GenerativeDesignInput, settings: GenerativeDesignSettings) throws -> GenerativeDesignDomain {
         guard input.youngsModulusPa > 0, input.poissonsRatio > -1, input.poissonsRatio < 0.5 else { throw GenerativeDesignError.missingMaterial }
+        let input = withFittingGrid(input, maxElements: settings.maxElements)
         let fine = input.designSpace
         guard fine.solidCellCount > 0 else { throw GenerativeDesignError.emptyDesignSpace }
         guard !(input.loads.isEmpty && input.moments.isEmpty) else { throw GenerativeDesignError.noLoads }
@@ -281,6 +282,28 @@ struct GenerativeDesignDomain: Sendable {
     }
 
     /// Merges `factor³` blocks; a block is solid when at least half of its cells are.
+    /// Merging whole blocks of cells makes the part grow by up to a cell on every
+    /// side and overshoots the limit. With the part at hand the grid is built anew
+    /// just below the limit; its outer cells end exactly on the part.
+    static func withFittingGrid(_ input: GenerativeDesignInput, maxElements: Int) -> GenerativeDesignInput {
+        let limit = Double(max(500, maxElements))
+        func excess(_ solid: VoxelSolid) -> Double { max(Double(solid.solidCellCount) / limit, Double(solid.solid.count) / (6 * limit)) }
+        let start = excess(input.designSpace)
+        guard start > 1, let mesh = input.stlMesh else { return input }
+        var cell = input.designSpace.effectiveCellMillimetres * cbrt(start) * 1.01
+        for _ in 0..<8 {
+            guard let solid = try? STLMeshPrep.voxelize(mesh: mesh, cellSizeMillimetres: cell), solid.solidCellCount > 0 else { return input }
+            let rest = excess(solid)
+            if rest <= 1 {
+                var fitted = input
+                fitted.designSpace = solid
+                return fitted
+            }
+            cell *= max(1.03, cbrt(rest))
+        }
+        return input
+    }
+
     static func coarsen(_ solid: VoxelSolid, factor f: Int) -> VoxelSolid {
         let nx = (solid.nx + f - 1) / f, ny = (solid.ny + f - 1) / f, nz = (solid.nz + f - 1) / f
         var out = [Bool](repeating: false, count: nx * ny * nz)

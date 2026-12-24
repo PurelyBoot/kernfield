@@ -116,16 +116,19 @@ enum TopologySmoothSurface {
 
         // 3. Flat faces of the original domain: snap and keep vertices in them.
         var locks = [SIMD3<Double>](repeating: SIMD3(1, 1, 1), count: positions.count)
-        if let original {
+        var domainLow = SIMD3<Double>(repeating: -.infinity), domainHigh = SIMD3<Double>(repeating: .infinity)
+        if let original, let used = occupiedRange(original) {
             let low = SIMD3(original.minX, original.minY, original.minZ)
             let cell = SIMD3(original.dx, original.dy, original.dz)
             let counts = SIMD3(original.nx, original.ny, original.nz)
-            let high = low + cell * SIMD3(Double(counts.x), Double(counts.y), Double(counts.z))
+            // The grid has empty cells around the part: the faces are where the part ends.
+            domainLow = low + cell * SIMD3(Double(used.low.x), Double(used.low.y), Double(used.low.z))
+            domainHigh = low + cell * SIMD3(Double(used.high.x + 1), Double(used.high.y + 1), Double(used.high.z + 1))
             for i in positions.indices {
                 var p = positions[i]
                 func cellIndex(_ axis: Int) -> Int { min(counts[axis] - 1, max(0, Int(((p[axis] - low[axis]) / cell[axis]).rounded(.down)))) }
                 for axis in 0..<3 {
-                    for (plane, boundaryCell) in [(low[axis], 0), (high[axis], counts[axis] - 1)] where abs(p[axis] - plane) < 0.8 * cell[axis] {
+                    for (plane, boundaryCell) in [(domainLow[axis], used.low[axis]), (domainHigh[axis], used.high[axis])] where abs(p[axis] - plane) < 0.8 * cell[axis] {
                         var c = [cellIndex(0), cellIndex(1), cellIndex(2)]
                         c[axis] = boundaryCell
                         let boundary = original.index(c[0], c[1], c[2])
@@ -174,7 +177,7 @@ enum TopologySmoothSurface {
                 candidate += n * (bounded - along) * locks[i]
                 let shift = candidate - reference[i]
                 if simd_length(shift) > maxShift { candidate = reference[i] + simd_normalize(shift) * maxShift }
-                next[i] = locks[i] == .zero ? positions[i] : candidate
+                next[i] = locks[i] == .zero ? positions[i] : simd_clamp(candidate, domainLow, domainHigh)
             }
             positions = next
         }
@@ -183,20 +186,26 @@ enum TopologySmoothSurface {
         for _ in 0..<8 {
             let volume = signedVolume(positions, triangles)
             var normals = [SIMD3<Double>](repeating: .zero, count: positions.count)
-            var area = 0.0
             for t in triangles {
                 let a = positions[Int(t.x)], b = positions[Int(t.y)], c = positions[Int(t.z)]
                 let n = simd_cross(b - a, c - a)
-                area += simd_length(n) / 2
                 normals[Int(t.x)] += n; normals[Int(t.y)] += n; normals[Int(t.z)] += n
             }
+            // Volume gained per millimetre of offset; faces that are held do not count.
+            var area = 0.0
+            for i in positions.indices {
+                let length = simd_length(normals[i])
+                if length > 0 { area += simd_dot(normals[i] * normals[i], locks[i]) / length / 6 }
+            }
             guard area > 0 else { break }
-            let offset = (voxelVolume - volume) / area
+            let offset = min(0.25 * cell, max(-0.25 * cell, (voxelVolume - volume) / area))
             guard abs(voxelVolume - volume) > 1e-4 * voxelVolume else { break }
             for i in positions.indices {
                 let length = simd_length(normals[i])
                 guard length > 0 else { continue }
-                positions[i] += normals[i] / length * offset * locks[i]
+                guard locks[i] != .zero else { continue }
+                // The proposal never becomes larger than the part.
+                positions[i] = simd_clamp(positions[i] + normals[i] / length * offset * locks[i], domainLow, domainHigh)
             }
         }
 
@@ -216,6 +225,16 @@ enum TopologySmoothSurface {
             indices: triangles.flatMap { [UInt32($0.x), UInt32($0.y), UInt32($0.z)] }
         )
         return Result(mesh: mesh, voxelVolume: voxelVolume, surfaceVolume: surfaceVolume)
+    }
+
+    /// First and last cell with material along each axis.
+    private static func occupiedRange(_ solid: VoxelSolid) -> (low: SIMD3<Int>, high: SIMD3<Int>)? {
+        var low = SIMD3<Int>(repeating: .max), high = SIMD3<Int>(repeating: -1)
+        for z in 0..<solid.nz { for y in 0..<solid.ny { for x in 0..<solid.nx where solid.solid[solid.index(x, y, z)] {
+            low = SIMD3(min(low.x, x), min(low.y, y), min(low.z, z))
+            high = SIMD3(max(high.x, x), max(high.y, y), max(high.z, z))
+        } } }
+        return high.x < 0 ? nil : (low, high)
     }
 
     private enum Frozen { case free, face, outline }

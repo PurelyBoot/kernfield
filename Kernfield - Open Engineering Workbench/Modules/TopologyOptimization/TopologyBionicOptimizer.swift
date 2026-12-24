@@ -43,7 +43,7 @@ enum TopologyBionicOptimizer {
         onProgress(L("Building the voxel problem…"), 0.03)
         var gridSettings = GenerativeDesignSettings.standard
         gridSettings.maxElements = settings.bionicMaxElements
-        let domain = try GenerativeDesignDomain.build(input: withFittingGrid(input, maxElements: settings.bionicMaxElements), settings: gridSettings)
+        let domain = try GenerativeDesignDomain.build(input: input, settings: gridSettings)
         let inMesh = domain.inMesh
         let cell = domain.cellMillimetres.max()
         // The density filter radius sets the thinnest member the optimum can keep.
@@ -180,25 +180,6 @@ enum TopologyBionicOptimizer {
                 regions: input.loads.filter { $0.radiusMillimetres == nil }.map(\.region) + input.supports.map(\.region)
                     + input.moments.map(\.region) + input.preserveRegions)
         )
-    }
-
-    /// The common coarsening merges whole blocks of cells: 1 % above the limit
-    /// already leaves an eighth of them. With the part at hand the grid is built
-    /// anew just below the limit.
-    static func withFittingGrid(_ input: GenerativeDesignInput, maxElements: Int) -> GenerativeDesignInput {
-        let count = input.designSpace.solidCellCount, limit = max(500, maxElements)
-        guard count > limit, let mesh = input.stlMesh else { return input }
-        var cell = input.designSpace.effectiveCellMillimetres * pow(Double(count) / Double(limit), 1.0 / 3) * 1.01
-        for _ in 0..<4 {
-            guard let solid = try? STLMeshPrep.voxelize(mesh: mesh, cellSizeMillimetres: cell), solid.solidCellCount > 0 else { return input }
-            if solid.solidCellCount <= limit {
-                var fitted = input
-                fitted.designSpace = solid
-                return fitted
-            }
-            cell *= 1.03
-        }
-        return input
     }
 
     /// Removes clusters of nearly unstressed cells that are mostly surface.

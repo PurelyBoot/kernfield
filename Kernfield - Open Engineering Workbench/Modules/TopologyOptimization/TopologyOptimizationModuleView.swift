@@ -717,12 +717,17 @@ struct TopologyOptimizationModuleView: View {
                         Button("Export STL…", systemImage: "square.and.arrow.up") {
                             model.exportTopologySTL()
                         }
-                        .fieldInfo(L("Writes the same subdivided, smoothed shell used by Send to FEM into exports/. Original outer faces stay fixed. Run FEM again before manufacturing."))
+                        .fieldInfo(L("Writes the smoothed surface in millimetres into exports/. STL stores no unit: choose millimetres when importing it, or use 3MF. Run FEM again before manufacturing."))
+
+                        Button("Export 3MF…", systemImage: "square.and.arrow.up") {
+                            model.exportTopology3MF()
+                        }
+                        .fieldInfo(L("Same surface as the STL, but the file names its unit (millimetres). Slicers and CAD programs then open it in the right size."))
 
                         Button("Export STEP…", systemImage: "square.and.arrow.up") {
                             model.exportTopologySTEP()
                         }
-                        .fieldInfo(L("Writes a faceted AP242 STEP locally (tessellated triangles) — no FreeCAD install. Good for viewers/print pipelines; not a smooth NURBS solid."))
+                        .fieldInfo(L("Writes a STEP solid that CAD programs open as a regular body. Its surface consists of many small flat faces, so large parts can take a while to open."))
 
                         Button("Open in CAD", systemImage: "pencil.and.outline") {
                             Task { await model.sendTopologyResultToCAD() }

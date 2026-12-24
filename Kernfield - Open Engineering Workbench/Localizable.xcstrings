@@ -17472,16 +17472,6 @@
         }
       }
     },
-    "Cannot write STEP from an empty mesh." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aus einem leeren Netz kann kein STEP geschrieben werden."
-          }
-        }
-      }
-    },
     "Cantilever 200 × 20 × 20 mm under its own weight: deflection" : {
       "localizations" : {
         "de" : {
@@ -27609,16 +27599,6 @@
         }
       }
     },
-    "Exported faceted STEP (no FreeCAD): %@. Tessellated mesh in STEP — not NURBS CAD." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Facettiertes STEP exportiert (ohne FreeCAD): %@. Tesselliertes Netz im STEP – kein NURBS-CAD."
-          }
-        }
-      }
-    },
     "Exported FEM hotspots: %@" : {
       "localizations" : {
         "de" : {
@@ -27675,16 +27655,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "PDF exportiert: %@"
-          }
-        }
-      }
-    },
-    "Exported smoothed STL: %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Geglättete STL exportiert: %@"
           }
         }
       }
@@ -61433,16 +61403,6 @@
         }
       }
     },
-    "Writes a faceted AP242 STEP locally (tessellated triangles) — no FreeCAD install. Good for viewers/print pipelines; not a smooth NURBS solid." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Schreibt lokal ein facettiertes AP242-STEP (tessellierte Dreiecke) – ohne FreeCAD-Installation. Gut für Viewer und Druck-Workflows; kein glatter NURBS-Körper."
-          }
-        }
-      }
-    },
     "Writes all frames of the current view (visual, temperature, velocity, pressure or schlieren) with chamber and nozzle as an H.264 video into the project's exports folder. The frame rate follows the playback speed." : {
       "localizations" : {
         "de" : {
@@ -61459,16 +61419,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Schreibt den Fallordner und baut ein lokales Voxel-Hexanetz in der Elementgröße. Überspringt gmsh. Nach Änderung von Elementgröße oder Geometrie neu anlegen."
-          }
-        }
-      }
-    },
-    "Writes the same subdivided, smoothed shell used by Send to FEM into exports/. Original outer faces stay fixed. Run FEM again before manufacturing." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Schreibt dieselbe unterteilte, geglättete Hülle wie „An FEM senden“ nach exports/. Ursprüngliche Außenflächen bleiben fest. Vor der Fertigung erneut FEM rechnen."
           }
         }
       }
@@ -65357,6 +65307,86 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dein Lager hält jetzt das Teil; die automatische Einspannung der untersten Schicht wurde ausgeschaltet."
+          }
+        }
+      }
+    },
+    "Writes a STEP solid that CAD programs open as a regular body. Its surface consists of many small flat faces, so large parts can take a while to open." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schreibt einen STEP-Volumenkörper, den CAD-Programme als normalen Körper öffnen. Die Oberfläche besteht aus vielen kleinen ebenen Flächen, große Teile brauchen beim Öffnen daher etwas Zeit."
+          }
+        }
+      }
+    },
+    "Exported STEP solid: %@. Its surface consists of many small flat faces." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "STEP-Volumenkörper exportiert: %@. Die Oberfläche besteht aus vielen kleinen ebenen Flächen."
+          }
+        }
+      }
+    },
+    "The surface has gaps, so no STEP solid can be written. Choose another smoothing or export STL." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Oberfläche hat Lücken, deshalb lässt sich kein STEP-Volumenkörper schreiben. Wähle eine andere Glättung oder exportiere STL."
+          }
+        }
+      }
+    },
+    "Writes the smoothed surface in millimetres into exports/. STL stores no unit: choose millimetres when importing it, or use 3MF. Run FEM again before manufacturing." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schreibt die geglättete Oberfläche in Millimetern nach exports/. STL speichert keine Einheit: Wähle beim Import Millimeter oder nimm 3MF. Vor der Fertigung erneut im FEM rechnen."
+          }
+        }
+      }
+    },
+    "Exported STL in millimetres: %@. STL stores no unit, so choose millimetres when importing it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "STL in Millimetern exportiert: %@. STL speichert keine Einheit, wähle beim Import deshalb Millimeter."
+          }
+        }
+      }
+    },
+    "Exported 3MF in millimetres: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3MF in Millimetern exportiert: %@"
+          }
+        }
+      }
+    },
+    "Export 3MF…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3MF exportieren …"
+          }
+        }
+      }
+    },
+    "Same surface as the STL, but the file names its unit (millimetres). Slicers and CAD programs then open it in the right size." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieselbe Oberfläche wie die STL, aber die Datei nennt ihre Einheit (Millimeter). Slicer und CAD-Programme öffnen sie dann in der richtigen Größe."
           }
         }
       }

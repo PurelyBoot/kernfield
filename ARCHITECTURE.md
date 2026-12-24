@@ -303,6 +303,17 @@ transformed or cut part never appears as the old STEP.
   smoothing. A point whose move would fold the surface takes a weaker option, so
   holes finer than the voxel grid may stay approximate.
 
+### STEP solids from meshes
+
+`FacetedBRepSTEPWriter` is the only STEP writer for meshes (Topo-Opt export, generative
+design, Open in CAD). It writes one `ADVANCED_FACE` per triangle with shared
+`EDGE_CURVE`s, a `MANIFOLD_SOLID_BREP` per piece and `BREP_WITH_VOIDS` for cavities.
+Open surfaces are refused. `STEPSolidExportTests` reads the files back.
+
+Size: `GenerativeDesignDomain.withFittingGrid` builds a coarser grid from the part
+instead of merging cells, and `TopologySmoothSurface` never leaves the occupied box of
+the original domain. All exports are in millimetres; only 3MF and STEP name the unit.
+
 ### Mesh advice and outdated results
 
 `CFDBodyResolution` derives the coarsest sensible background cell from the body

@@ -224,7 +224,7 @@ enum TopologyResultExport {
         )
     }
 
-    /// Local faceted STEP (no FreeCAD). Prefer project `exports/` with versioned name when available.
+    /// STEP solid with one planar face per triangle. Prefer project `exports/` with versioned name when available.
     @MainActor
     static func exportSTEP(
         designSpace: VoxelSolid,
@@ -255,7 +255,7 @@ enum TopologyResultExport {
             }
             url = chosen
         }
-        try FacetedSTEPWriter.write(mesh: mesh, to: url, name: stem)
+        try FacetedBRepSTEPWriter.write(mesh: mesh, to: url, name: stem)
         return url
     }
 
@@ -291,6 +291,38 @@ enum TopologyResultExport {
             url = chosen
         }
         try STLMeshPrep.writeBinarySTL(mesh: mesh, to: url)
+        return url
+    }
+
+    /// 3MF names its unit (millimetres), so other programs cannot misread the size.
+    @MainActor
+    static func export3MF(
+        designSpace: VoxelSolid,
+        densities: [Float],
+        projectBundleURL: URL?,
+        projectName: String,
+        smoothing: TopologySurfaceSmoothing = .strong,
+        field: [Float]? = nil,
+        preserved: TopologyPreservedFaces? = nil
+    ) throws -> URL {
+        let solid = keptSolid(designSpace: designSpace, densities: densities)
+        let mesh = try smoothedShellMesh(from: solid, preserving: designSpace, smoothing: smoothing, field: field, preserved: preserved)
+        guard mesh.triangleCount > 0 else { throw TopologyResultExportError.emptyMesh }
+        let stem = ProjectExportNaming.sanitizeStem("\(projectName)-topo-opt")
+        let url: URL
+        if let bundle = projectBundleURL {
+            let exports = try ProjectExportNaming.exportsDirectory(projectBundleURL: bundle, category: .topologyOptimization)
+            url = ProjectExportNaming.nextVersionedURL(directory: exports, stem: stem, ext: "3mf")
+        } else {
+            let panel = NSSavePanel()
+            panel.title = L("Export 3MF")
+            panel.nameFieldStringValue = "\(stem)_v001.3mf"
+            panel.allowedContentTypes = [UTType(filenameExtension: "3mf")].compactMap { $0 }
+            panel.canCreateDirectories = true
+            guard panel.runModal() == .OK, let chosen = panel.url else { throw TopologyResultExportError.cancelled }
+            url = chosen
+        }
+        try GenerativeDesignExport.threeMFData(mesh: mesh, name: projectName).write(to: url, options: .atomic)
         return url
     }
 

@@ -3223,7 +3223,33 @@ final class WorkbenchModel {
                 field: topoOptimizationResult?.surfaceField,
                 preserved: topoOptimizationResult?.preservedFaces
             )
-            topoStatusText = L("Exported smoothed STL: \(url.lastPathComponent)")
+            topoStatusText = L("Exported STL in millimetres: \(url.lastPathComponent). STL stores no unit, so choose millimetres when importing it.")
+            statusMessage = topoStatusText
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        } catch {
+            topoStatusText = error.localizedDescription
+            statusMessage = topoStatusText
+        }
+    }
+
+    @MainActor
+    func exportTopology3MF() {
+        guard let solid = topoProposalDesignSpace, let densities = topoDensityField else {
+            topoStatusText = TopologyResultExportError.noResult.errorDescription ?? L("No result.")
+            statusMessage = topoStatusText
+            return
+        }
+        do {
+            let url = try TopologyResultExport.export3MF(
+                designSpace: solid,
+                densities: densities,
+                projectBundleURL: projectBundleURL,
+                projectName: project.name,
+                smoothing: topoSurfaceSmoothing,
+                field: topoOptimizationResult?.surfaceField,
+                preserved: topoOptimizationResult?.preservedFaces
+            )
+            topoStatusText = L("Exported 3MF in millimetres: \(url.lastPathComponent)")
             statusMessage = topoStatusText
             NSWorkspace.shared.activateFileViewerSelecting([url])
         } catch {
@@ -3249,7 +3275,7 @@ final class WorkbenchModel {
                 field: topoOptimizationResult?.surfaceField,
                 preserved: topoOptimizationResult?.preservedFaces
             )
-            topoStatusText = L("Exported faceted STEP (no FreeCAD): \(url.lastPathComponent). Tessellated mesh in STEP — not NURBS CAD.")
+            topoStatusText = L("Exported STEP solid: \(url.lastPathComponent). Its surface consists of many small flat faces.")
             statusMessage = topoStatusText
             NSWorkspace.shared.activateFileViewerSelecting([url])
         } catch {
