@@ -11,6 +11,8 @@ import simd
 struct PrintSetupTransfer {
     typealias V3 = SIMD3<Double>
     private let design: STLMesh
+    /// Size of the print relative to the design; `design` already has it.
+    private let scale: Double
     private let centers: [V3], normals: [V3], areas: [Double]
     /// Largest distance between a face and the stairs of the printed surface [mm].
     private let reach: Double
@@ -18,8 +20,9 @@ struct PrintSetupTransfer {
     /// Names of loads and supports whose face was not printed.
     private(set) var lost: [String] = []
 
-    init(design: STLMesh, printed: STLMesh, cell: Double) {
-        self.design = design
+    init(design: STLMesh, printed: STLMesh, cell: Double, scale: Double = 1) {
+        self.design = design.scaled(by: scale)
+        self.scale = scale
         reach = cell
         var centers: [V3] = [], normals: [V3] = [], areas: [Double] = []
         for i in 0..<printed.triangleCount {
@@ -64,7 +67,8 @@ struct PrintSetupTransfer {
         new.cadFaceReferences = nil
         new.triangleIndices = hits
         new.area = area
-        let result = hits.count >= 2 && area > 0.05 * old.area ? new : nil
+        new.centroidX *= scale; new.centroidY *= scale; new.centroidZ *= scale
+        let result = hits.count >= 2 && area > 0.05 * old.area * scale * scale ? new : nil
         known[old.id] = .some(result)
         return result
     }
@@ -79,12 +83,20 @@ struct PrintSetupTransfer {
         s.tetMesh.refinements = []
         s.meshMethod = .voxel
         s.elementOrder = .first
+        s.coordinateSystems = old.coordinateSystems.map { item in
+            var item = item
+            item.originX *= scale; item.originY *= scale; item.originZ *= scale
+            item.fittedRadiusMillimetres = item.fittedRadiusMillimetres.map { $0 * scale }
+            return item
+        }
+        s.rotation = scaled(old.rotation)
         s.elementSizeMillimetres = (cell * 100).rounded(.up) / 100
         s.surfaceLoads = loads(old.surfaceLoads)
         s.surfaceMoments = moments(old.surfaceMoments)
         s.surfaceSupports = supports(old.surfaceSupports)
         s.loadCases = old.loadCases.map { item in
             var item = item
+            item.rotation = scaled(item.rotation)
             item.surfaceLoads = loads(item.surfaceLoads); item.surfaceMoments = moments(item.surfaceMoments); item.surfaceSupports = supports(item.surfaceSupports)
             return item
         }
@@ -93,11 +105,18 @@ struct PrintSetupTransfer {
         return s
     }
 
+    private func scaled(_ rotation: FEMRotationLoad?) -> FEMRotationLoad? {
+        guard var item = rotation else { return nil }
+        item.originX *= scale; item.originY *= scale; item.originZ *= scale
+        return item
+    }
+
     private mutating func loads(_ items: [FEMSurfaceLoad]) -> [FEMSurfaceLoad] {
         items.compactMap { item in
             var item = item
             guard let region = region(item.region) else { lost.append(item.name); return nil }
             item.region = region
+            item.applicationRadiusMillimetres = item.applicationRadiusMillimetres.map { $0 * scale }
             return item
         }
     }
@@ -107,6 +126,9 @@ struct PrintSetupTransfer {
             var item = item
             guard let region = region(item.region) else { lost.append(item.name); return nil }
             item.region = region
+            item.axisOriginX = item.axisOriginX.map { $0 * scale }
+            item.axisOriginY = item.axisOriginY.map { $0 * scale }
+            item.axisOriginZ = item.axisOriginZ.map { $0 * scale }
             return item
         }
     }

@@ -94,9 +94,12 @@ struct CalculiXInpWriter {
         return Int((memoryGiB / calibrationMemoryGiB * Double(defaultDirectSolverEquationLimit)).rounded())
     }
 
-    static func staticStepKeyword(nodeCount: Int, equations: Int? = nil, memoryGiB: Double? = nil) -> String {
-        (equations ?? 3 * nodeCount) >= directSolverEquationLimit(memoryGiB: memoryGiB)
-            ? "*STATIC, SOLVER=ITERATIVE SCALING" : "*STATIC"
+    /// Meshes of single print lines are thin and full of gaps. Diagonal scaling hardly
+    /// converges there (2.3 million equations: far from done after 8,200 iterations),
+    /// Cholesky needed 2,492 iterations and 4.2 GB.
+    static func staticStepKeyword(nodeCount: Int, equations: Int? = nil, memoryGiB: Double? = nil, resolvesPrintLines: Bool = false) -> String {
+        guard (equations ?? 3 * nodeCount) >= directSolverEquationLimit(memoryGiB: memoryGiB) else { return "*STATIC" }
+        return resolvesPrintLines ? "*STATIC, SOLVER=ITERATIVE CHOLESKY" : "*STATIC, SOLVER=ITERATIVE SCALING"
     }
 
     /// Fully integrated 8-node bricks lock in bending: a cantilever two voxels
@@ -471,6 +474,7 @@ struct CalculiXInpWriter {
             nonlinear: settings.nonlinear,
             memoryGiB: solverMemoryGiB,
             incompatibleModes: usesIncompatibleModes,
+            resolvesPrintLines: settings.resolvesPrintLines,
             assembly: assembly,
             onProgress: { fraction in
                 onProgress(L("Writing CalculiX nodes and elements…"), 0.76 + fraction * 0.17)
@@ -515,7 +519,11 @@ struct CalculiXInpWriter {
         // just under one cell catches the face without reaching along the side
         // walls (a wide band clamps or loads a thick slice of the part).
         let loose = max(base * 2.5, 0.004)
-        return RegionTolerances(base: base, tight: voxelCellMetres(mesh).map { $0 * 0.95 } ?? loose, loose: loose)
+        guard let cell = voxelCellMetres(mesh) else { return RegionTolerances(base: base, tight: loose, loose: loose) }
+        // Cells as small as a print line: faces were picked on the averaged part,
+        // whose surface lies up to half of its own cell beside the lines.
+        let picked = min(elementSizeMillimetres, 1.5) / 1000 * 0.6
+        return RegionTolerances(base: base, tight: cell < 0.7 * elementSizeMillimetres / 1000 ? max(cell * 0.95, picked) : cell * 0.95, loose: loose)
     }
 
     /// Mesh nodes of a picked face: tight band first, loose band when it finds fewer than four.
@@ -671,6 +679,7 @@ struct CalculiXInpWriter {
         nonlinear: FEMNonlinearSettings = .init(),
         memoryGiB: Double? = nil,
         incompatibleModes: Bool = true,
+        resolvesPrintLines: Bool = false,
         assembly: FEMDeckAssembly = .init(),
         onProgress: (Double) -> Void = { _ in }
     ) -> String {
@@ -769,7 +778,8 @@ struct CalculiXInpWriter {
         let staticKeyword = Self.staticStepKeyword(
             nodeCount: mesh.nodes.count,
             equations: Self.equationCount(elementType: solveElementType, mesh: mesh),
-            memoryGiB: memoryGiB
+            memoryGiB: memoryGiB,
+            resolvesPrintLines: resolvesPrintLines
         )
         let isStatic = step == .staticLinear || step == .staticNonlinear
         let isIncremental = isStatic && (step == .staticNonlinear || assembly.isIncremental)

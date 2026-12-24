@@ -821,6 +821,9 @@ final class WorkbenchModel {
         if femSettings.usesConformingMesh {
             return FEMElementEstimate.tetrahedra(volumeCubicMillimetres: femSolidVolume, boundingBox: box, elementSizeMillimetres: femSettings.elementSizeMillimetres)
         }
+        if femResolvesPrintLines, let layers = femSettings.printDetail.layersPerCell, let fill = cachedImportedVoxelSolid?.validPrintData {
+            return FEMElementEstimate.printLines(fill, layersPerCell: layers)
+        }
         return FEMElementEstimate.estimate(
             boundingBox: box,
             elementSizeMillimetres: femSettings.elementSizeMillimetres
@@ -2555,16 +2558,17 @@ final class WorkbenchModel {
             let preparationStartedAt = Date()
             let adapter = CalculiXSolverAdapter(compute: computeBackend, computeSettings: computeSettings)
             try refreshGeometryFingerprint()
+            // Only the source geometry's own voxel sidecar is a reusable input.
+            // A cached solid from an earlier FEM case has the old cell size and
+            // must not silently override a newly requested refinement.
+            let lines = try await printLineSolid()
             let url = try adapter.prepareCase(
                 caseName: calculiXCaseName,
                 stlPath: stl,
                 settings: femSettings,
                 material: material,
                 boundingBox: geometryBoundingBox,
-                // Only the source geometry's own voxel sidecar is a reusable input.
-                // A cached solid from an earlier FEM case has the old cell size and
-                // must not silently override a newly requested refinement.
-                prebuiltSolid: VoxelSolidStore.loadIfPresent(nextToSTL: URL(fileURLWithPath: stl)),
+                prebuiltSolid: lines ?? VoxelSolidStore.loadIfPresent(nextToSTL: URL(fileURLWithPath: stl)),
                 deferVoxelMesh: true
             )
             calculiXCasePath = url.path
@@ -2576,7 +2580,11 @@ final class WorkbenchModel {
             }
             // Case create may have just voxelized a CAD STL — feed Topo-Opt / re-mesh from that solid.
             let caseGeometry = url.appendingPathComponent(CalculiXCaseBuilder.geometryFileName)
-            if let solid = VoxelSolidStore.loadIfPresent(nextToSTL: caseGeometry) {
+            if let lines {
+                // The part itself keeps its averaged cells for Topo-Opt and the previews.
+                femMeshStatusText = String(format: L("Case ready: %@ elements of %.2f × %.2f × %.2f mm, one per print line. %@"),
+                                           lines.solidCellCount.formatted(), lines.dx, lines.dy, lines.dz, url.path)
+            } else if let solid = VoxelSolidStore.loadIfPresent(nextToSTL: caseGeometry) {
                 cachedImportedVoxelSolid = solid
                 let components = solid.connectedComponentCount()
                 if components > 1 {
@@ -2625,6 +2633,10 @@ final class WorkbenchModel {
         try? FileManager.default.removeItem(at: URL(fileURLWithPath: calculiXCasePath).appendingPathComponent("job.inp"))
         // Known problems stop here, not after minutes of meshing.
         femMeshFailure = femSettings.assemblyProblem(material: material)?.text
+        if femMeshFailure == nil, !femSettings.usesConformingMesh, let manifest = Self.loadFEMManifest(casePath: calculiXCasePath),
+           (manifest.printDetail ?? .averaged) != (activePrintPathSource == nil ? .averaged : femSettings.printDetail) {
+            femMeshFailure = L("The detail of the print was changed. Create the case again to apply it.")
+        }
         if let femMeshFailure {
             femMeshStatusText = L("Meshing failed: \(femMeshFailure)")
             statusMessage = femMeshStatusText

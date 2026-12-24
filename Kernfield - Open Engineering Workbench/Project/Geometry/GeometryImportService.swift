@@ -64,6 +64,8 @@ struct ImportedGeometry: Sendable {
     var stepAssemblySelection: STEPAssemblySelection? = nil
     /// Where a print lies on the part it was made from.
     var printAlignment: PrintAlignment? = nil
+    /// Size of the print relative to the part it was laid onto.
+    var printScale = 1.0
 }
 
 /// In-flight STEP import: master stored, draft preview tessellated, awaiting scale/quality.
@@ -537,23 +539,17 @@ struct GeometryImportService {
         contact: [SIMD3<Double>] = []
     ) throws -> ImportedGeometry {
         let ext = sourceURL.pathExtension.lowercased()
-        let gcodeText: String
-        var metadata: BgcodeMetadata?
-        if ext == "bgcode" {
-            let decoded = try BgcodeDecoder.decode(fileAt: sourceURL)
-            gcodeText = decoded.gcodeASCII
-            metadata = decoded.metadata
-        } else {
-            gcodeText = try String(contentsOf: sourceURL, encoding: .utf8)
-        }
+        let path = try PrintPathSource.read(sourceURL)
 
         let reconstructed: GCodeReconstructionResult
+        var scale = 1.0
         do {
-            reconstructed = try GCodeToolpathReconstructor.reconstruct(
-                path: PrintToolpathParser.parse(gcode: gcodeText, metadata: metadata),
-                design: design,
-                contact: contact
-            )
+            var found: GCodeReconstructionResult?
+            if let design, let guess = PrintScale.guess(try GCodeToolpathReconstructor.partSegments(path).segments, design: design.boundingBox) {
+                let result = try GCodeToolpathReconstructor.reconstruct(path: path, design: design.scaled(by: guess), contact: contact.map { $0 * guess })
+                if result.alignment != nil { found = result; scale = guess }
+            }
+            reconstructed = try found ?? GCodeToolpathReconstructor.reconstruct(path: path, design: design, contact: contact)
         } catch {
             throw GeometryImportError.reconstructionFailed(error.localizedDescription)
         }
@@ -569,6 +565,7 @@ struct GeometryImportService {
         try STLMeshPrep.writeBinarySTL(mesh: reconstructed.mesh, to: destination)
 
         let voxelURL = try VoxelSolidStore.write(reconstructed.solid, nextToSTL: destination)
+        try PrintPathSource.write(reconstructed.alignment?.placement ?? PrintPlacement(), nextToSTL: destination)
 
         // Keep original toolpath beside the STL for provenance (versioned if needed).
         let sidecarStem = ProjectExportNaming.sanitizeStem(sourceURL.deletingPathExtension().lastPathComponent)
@@ -616,7 +613,8 @@ struct GeometryImportService {
             voxelSolid: reconstructed.solid,
             voxelRelativePath: voxelRelative,
             toolpathRelativePath: keepsToolpath ? relativePath(of: sidecar, bundleURL: bundleURL) : nil,
-            printAlignment: reconstructed.alignment
+            printAlignment: reconstructed.alignment,
+            printScale: scale
         )
     }
 

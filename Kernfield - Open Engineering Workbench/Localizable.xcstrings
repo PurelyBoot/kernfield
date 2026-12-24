@@ -1,6 +1,226 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "A mesh of every print line would need a grid of %@ cells. Use two layers per element or averaged cells." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Netz aus allen Drucklinien bräuchte ein Gitter mit %@ Zellen. Zwei Schichten je Element oder gemittelte Zellen verwenden."
+          }
+        }
+      }
+    },
+    "Averaged cells" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gemittelte Zellen"
+          }
+        }
+      }
+    },
+    "Averaged cells are quick and good for the stiffness of the whole part. Print lines give every line of the walls and the infill its own elements, so the gaps between them stay open. Create the case again after a change." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gemittelte Zellen rechnen schnell und genügen für die Steifigkeit des ganzen Teils. Bei Drucklinien bekommt jede Linie der Wände und des Infills eigene Elemente, die Lücken dazwischen bleiben offen. Nach einer Änderung den Fall neu erstellen."
+          }
+        }
+      }
+    },
+    "Case ready: %@ elements of %.2f × %.2f × %.2f mm, one per print line. %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fall bereit: %@ Elemente mit %.2f × %.2f × %.2f mm, eines je Drucklinie. %@"
+          }
+        }
+      }
+    },
+    "Cutting every print line into elements…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jede Drucklinie wird in Elemente zerlegt…"
+          }
+        }
+      }
+    },
+    "Detail of the print" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detail des Drucks"
+          }
+        }
+      }
+    },
+    "Each line is one element thick, so thin walls and infill bend slightly too stiffly. Lines and layers count as fully welded. The calculation can take much longer." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jede Linie ist ein Element dick, dünne Wände und Infill biegen sich dadurch etwas zu steif. Linien und Schichten gelten als vollständig verschweißt. Die Rechnung kann deutlich länger dauern."
+          }
+        }
+      }
+    },
+    "Elements as wide as a print line (%@ mm)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elemente so breit wie eine Drucklinie (%@ mm)"
+          }
+        }
+      }
+    },
+    "Infill" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Infill"
+          }
+        }
+      }
+    },
+    "Inner wall, solid layer" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Innenwand, volle Schicht"
+          }
+        }
+      }
+    },
+    "Outer wall" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Außenwand"
+          }
+        }
+      }
+    },
+    "Layer %lld of %lld · %@ mm" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schicht %lld von %lld · %@ mm"
+          }
+        }
+      }
+    },
+    "Print lines" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drucklinien"
+          }
+        }
+      }
+    },
+    "Print lines, every layer" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drucklinien, jede Schicht"
+          }
+        }
+      }
+    },
+    "Print lines, two layers per element" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drucklinien, zwei Schichten je Element"
+          }
+        }
+      }
+    },
+    "Printed part: every print line has its own elements, so walls, infill and the gaps between them carry load as printed. Lines and layers count as fully welded." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gedrucktes Teil: Jede Drucklinie hat eigene Elemente. Wände, Infill und die Lücken dazwischen tragen also wie gedruckt. Linien und Schichten gelten als vollständig verschweißt."
+          }
+        }
+      }
+    },
+    "Reading print lines…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drucklinien werden gelesen…"
+          }
+        }
+      }
+    },
+    "Shown up to layer" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gezeigt bis Schicht"
+          }
+        }
+      }
+    },
+    "The detail of the print was changed. Create the case again to apply it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Detail des Drucks wurde geändert. Den Fall neu erstellen, damit es gilt."
+          }
+        }
+      }
+    },
+    "The position of the print paths on this part is not known. Import the print file again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Lage der Drucklinien auf diesem Teil ist nicht bekannt. Die Druckdatei neu importieren."
+          }
+        }
+      }
+    },
+    "The print lines can only be meshed when the layers lie across a main axis of the part. Use averaged cells instead." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drucklinien lassen sich nur vernetzen, wenn die Schichten quer zu einer Hauptachse des Teils liegen. Stattdessen gemittelte Zellen verwenden."
+          }
+        }
+      }
+    },
+    "⚠️ Printed at %.0f %% of the designed size. The part is calculated at its printed size; forces and moments keep their values." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⚠️ Mit %.0f %% der Konstruktionsgröße gedruckt. Gerechnet wird das Teil in Druckgröße, Kräfte und Momente behalten ihre Werte."
+          }
+        }
+      }
+    },
     "%@: %.0f cycles from %d values, signal %.4g to %.4g, solved at %.4g" : {
       "localizations" : {
         "de" : {

@@ -90,3 +90,30 @@ struct FEMTetGeometrySource: Equatable, Sendable {
     /// Factor from the units of the STEP file to millimetres.
     var unitScale: Double
 }
+
+/// How the voxel mesh shows the inside of a printed part.
+enum FEMPrintDetail: String, CaseIterable, Identifiable, Codable, Sendable {
+    /// Cells wider than a print line; walls and infill become an average stiffness.
+    case averaged
+    /// Cells as wide as a print line, two layers high.
+    case linesTwoLayers
+    /// Cells as wide as a print line, one layer high.
+    case linesEveryLayer
+
+    var id: String { rawValue }
+    /// Layers per cell; nil for averaged cells.
+    var layersPerCell: Int? {
+        switch self {
+        case .averaged: return nil
+        case .linesTwoLayers: return 2
+        case .linesEveryLayer: return 1
+        }
+    }
+    var title: String {
+        switch self {
+        case .averaged: return L("Averaged cells")
+        case .linesTwoLayers: return L("Print lines, two layers per element")
+        case .linesEveryLayer: return L("Print lines, every layer")
+        }
+    }
+}

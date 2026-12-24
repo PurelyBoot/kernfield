@@ -1,5 +1,18 @@
 # Kernfield 1.13 · Build 1
 
+**1.13.8:** the preview of a printed part shows its real print lines, with the width and
+layer height from the print file. Colours tell outer walls, inner walls and infill apart, and a
+slider opens the part layer by layer. Faces are still picked on the averaged cells.
+**FEM on single lines:** in the Mesh step, **Detail of the print** can give every print line
+its own elements, one or two layers high, so the gaps of the infill stay open. A part of
+120 × 95 × 40 mm has about 500,000 elements with two layers each and took 7 minutes and
+4.2 GB in the VM. Its deflection was 4 % below the averaged cells (4.52 mm against 4.70 mm).
+**Prints at another scale** are recognised, for example a model at half size: loads and
+supports come along, forces keep their values, and the import says so.
+Limits: a line is one element thick and bends slightly too stiffly, lines and layers count as
+fully welded, single peaks at the edges of cells are not reliable stresses, and the layers
+must lie across a main axis of the part.
+
 **1.13.7:** the Topo-Opt STEP export writes smooth faces.
 Curved areas become even spline surfaces without ripples, flat faces stay flat, and
 round holes and rounded plate corners become exact cylinders. A typical part has about

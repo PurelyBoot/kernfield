@@ -132,6 +132,22 @@ struct GeometryPreviewView: View {
     /// Minimum size of the 3D viewport (compact panels pass a smaller one).
     var minimumViewportSize = CGSize(width: 420, height: 280)
 
+    @Environment(\.printPathSource) private var printPathSource
+    @State private var printPaths: PrintPathMesh?
+    @State private var printPathsOf: PrintPathSource?
+    @State private var printPathError: String?
+    @State private var showsPrintPaths = true
+    @State private var printLayer = Double.greatestFiniteMagnitude
+
+    /// The print file, if this view shows the printed part itself.
+    private var ownPrintSource: PrintPathSource? {
+        domain == nil ? printPathSource.flatMap { $0.stlPath == stlPath ? $0 : nil } : nil
+    }
+    /// Faces are picked on the calculation model.
+    private var visiblePrintPaths: PrintPathMesh? {
+        showsPrintPaths && !facePickEnabled && ownPrintSource != nil && printPathsOf == ownPrintSource ? printPaths : nil
+    }
+
     private var previewDescription: String {
         var parts = [L("3D geometry preview: \(URL(fileURLWithPath: stlPath).lastPathComponent)")]
         if domain != nil {
@@ -157,7 +173,9 @@ struct GeometryPreviewView: View {
             highlightedTriangleIndices: highlightedTriangleIndices,
             vectorMarkers: vectorMarkers,
             onTrianglePicked: onTrianglePicked,
-            onTriangleHit: onTriangleHit
+            onTriangleHit: onTriangleHit,
+            printPaths: visiblePrintPaths,
+            printLayer: Int(min(printLayer, 1e6))
         )
         .frame(minWidth: minimumViewportSize.width, minHeight: minimumViewportSize.height)
         .accessibilityElement()
@@ -169,6 +187,29 @@ struct GeometryPreviewView: View {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .strokeBorder(Color.secondary.opacity(0.25), lineWidth: 1)
         )
+        .overlay(alignment: .topLeading) {
+            if ownPrintSource != nil, !facePickEnabled {
+                PrintPathControls(mesh: printPathsOf == ownPrintSource ? printPaths : nil, error: printPathError,
+                                  showsPaths: $showsPrintPaths, layer: $printLayer)
+                    .padding(10)
+            }
+        }
+        .task(id: ownPrintSource) { await loadPrintPaths() }
+    }
+
+    private func loadPrintPaths() async {
+        guard let source = ownPrintSource, source != printPathsOf else { return }
+        printPathError = nil
+        do {
+            let mesh = try await PrintPathCache.shared.mesh(for: source)
+            guard !Task.isCancelled else { return }
+            printPaths = mesh
+            printPathsOf = source
+            printLayer = Double(max(mesh.layerTops.count - 1, 0))
+        } catch {
+            guard !Task.isCancelled else { return }
+            printPathError = error.localizedDescription
+        }
     }
 }
 
@@ -185,6 +226,8 @@ private struct GeometryPreviewRepresentable: NSViewRepresentable {
     let vectorMarkers: [GeometryVectorMarker]
     let onTrianglePicked: ((Int) -> Void)?
     let onTriangleHit: ((Int, SIMD3<Float>) -> Void)?
+    let printPaths: PrintPathMesh?
+    let printLayer: Int
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -229,6 +272,7 @@ private struct GeometryPreviewRepresentable: NSViewRepresentable {
             onTrianglePicked: onTrianglePicked,
             onTriangleHit: onTriangleHit
         )
+        context.coordinator.showPrintPaths(printPaths, upTo: printLayer, in: scn)
         return host
     }
 
@@ -252,6 +296,7 @@ private struct GeometryPreviewRepresentable: NSViewRepresentable {
             onTrianglePicked: onTrianglePicked,
             onTriangleHit: onTriangleHit
         )
+        context.coordinator.showPrintPaths(printPaths, upTo: printLayer, in: host.scnView)
     }
 
     final class Coordinator {
@@ -286,6 +331,9 @@ private struct GeometryPreviewRepresentable: NSViewRepresentable {
         private var isDisplayDecimated = false
         private var stepDisplayObserver: (any NSObjectProtocol)?
         private var highlightOverlayNode: SCNNode?
+        private var printPathNode: PrintPathNode?
+        private var printPathPath = ""
+        private var showsPrintPaths = false
 
         deinit {
             if let stepDisplayObserver { NotificationCenter.default.removeObserver(stepDisplayObserver) }
@@ -334,6 +382,33 @@ private struct GeometryPreviewRepresentable: NSViewRepresentable {
             fill.light?.castsShadow = false
             fill.eulerAngles = SCNVector3(0.72, -2.2, 0.3)
             view.scene?.rootNode.addChildNode(fill)
+        }
+
+        /// Draws the beads of a print instead of its averaged cells. Camera and
+        /// load arrows keep using the cells, which have the same outer size.
+        @MainActor
+        func showPrintPaths(_ mesh: PrintPathMesh?, upTo layer: Int, in view: SCNView) {
+            showsPrintPaths = mesh != nil
+            if let mesh {
+                if printPathNode?.beadCount != mesh.beadCount || printPathPath != pendingPath {
+                    printPathNode?.node.removeFromParentNode()
+                    let drawn = PrintPathNode(mesh)
+                    view.scene?.rootNode.addChildNode(drawn.node)
+                    printPathNode = drawn
+                    printPathPath = pendingPath
+                }
+                printPathNode?.show(upTo: layer)
+            } else if printPathPath != pendingPath {
+                printPathNode?.node.removeFromParentNode()
+                printPathNode = nil
+            }
+            printPathNode?.node.isHidden = !showsPrintPaths
+            applyPrintPathVisibility()
+        }
+
+        private func applyPrintPathVisibility() {
+            modelNode?.isHidden = showsPrintPaths
+            highlightOverlayNode?.isHidden = showsPrintPaths
         }
 
         func viewDidLayout(in view: SCNView) {
@@ -472,6 +547,7 @@ private struct GeometryPreviewRepresentable: NSViewRepresentable {
             }
 
             updateHighlight()
+            applyPrintPathVisibility()
             updateVectorMarkers(in: scene)
 
             let fitKey = "\(pendingPath)|\(String(describing: pendingDomain))|\(pendingFlow.rawValue)|\(pendingUp?.rawValue ?? "auto")|\(Int(view.bounds.width))x\(Int(view.bounds.height))"

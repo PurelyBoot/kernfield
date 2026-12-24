@@ -331,6 +331,20 @@ the original domain. All exports are in millimetres; only 3MF and STEP name the 
 `GCodeToolpathReconstructor` fills a voxel grid snapped to the faces of the design, and
 `PrintedFill` stores stiffness and density levels per cell in `VoxelSolid.printed`.
 `PrintSetupTransfer` moves loads, supports and preserved faces to the new surface.
+`PrintScale` compares the three edges of print and design and reduces or enlarges the
+design before the search, so a model at half size keeps its loads and supports.
+
+`PrintPathSource` names the print file of a work mesh; the position is stored beside it
+(`<stl>.printpaths.json`) and searched again for older imports. `PrintPathMesh` builds one
+closed bead per run of moves in printing order, so `PrintPathNode` shows any layer by
+drawing fewer triangles. Previews get the source from the environment
+(`printPathSource`) and share the beads through `PrintPathCache`.
+
+`FEMPrintDetail` selects averaged cells or single lines. `lineResolved` then deposits the
+same beads on a grid of line width × one or two layers; cells keep their plastic share as
+stiffness, infill is not smeared and `PrintedFill.resolvesLines` stops any coarsening. The
+part itself keeps its averaged cells for previews and optimizers. Large decks of this kind
+use `ITERATIVE CHOLESKY`, because diagonal scaling hardly converges on them.
 
 In FEM each level is an element body with a scaled material
 (`CalculiXVoxelMesher`, `kernfield-print.json` in the case); the elements stay

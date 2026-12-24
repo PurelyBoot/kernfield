@@ -159,6 +159,7 @@ struct WorkbenchRootView: View {
             }
         }
         .environment(model)
+        .environment(\.printPathSource, model.activePrintPathSource)
         .environment(\.locale, Locale(identifier: language.localeIdentifier))
     }
 

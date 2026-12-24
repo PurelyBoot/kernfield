@@ -11,6 +11,31 @@ import SwiftUI
 import UniformTypeIdentifiers
 import simd
 
+/// Averaged cells or one element per print line, for parts read from a print file.
+struct FEMPrintDetailEditor: View {
+    @Environment(WorkbenchModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        if model.activePrintPathSource != nil, !model.femSettings.usesConformingMesh {
+            VStack(alignment: .leading, spacing: 6) {
+                Picker(selection: $model.femSettings.printDetail) {
+                    ForEach(FEMPrintDetail.allCases) { Text($0.title).tag($0) }
+                } label: {
+                    FieldInfoLabel(title: L("Detail of the print"), info: L("Averaged cells are quick and good for the stiffness of the whole part. Print lines give every line of the walls and the infill its own elements, so the gaps between them stay open. Create the case again after a change."))
+                }
+                .frame(maxWidth: 460)
+                if model.femSettings.resolvesPrintLines {
+                    Label("Each line is one element thick, so thin walls and infill bend slightly too stiffly. Lines and layers count as fully welded. The calculation can take much longer.", systemImage: "info.circle")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .disabled(model.isComputeBusy || model.isFEMSimulationRunning || model.isFEMStudyRunning)
+        }
+    }
+}
+
 struct FEMMeshMethodEditor: View {
     @Environment(WorkbenchModel.self) private var model
     let isPicking: Bool

@@ -66,17 +66,8 @@ enum GCodeToolpathReconstructor {
     ) throws -> GCodeReconstructionResult {
         typealias V3 = SIMD3<Double>
         let excluded = excludeSupportMaterial ? path.count(.support) : 0
-        var segments = path.segments.filter { $0.role != .helper && !(excludeSupportMaterial && $0.role == .support) }
-        guard !segments.isEmpty else {
-            throw excluded > 0 ? GCodeReconstructorError.onlySupportMaterial : GCodeReconstructorError.noExtrusionMoves
-        }
-        useBeadVolumeIfNeeded(&segments)
-
-        // The part among everything on the bed, on a coarse grid.
-        var bed = try bedGrid(segments)
-        segments = segments.filter { bed.contains(($0.start + $0.end) / 2 - SIMD3(0, 0, $0.height / 2)) }
-        guard !segments.isEmpty else { throw GCodeReconstructorError.emptySolid }
-        bed.solid.solid = filled(bed.solid)
+        var (segments, bed) = try partSegments(path, excludeSupportMaterial: excludeSupportMaterial)
+        bed.solid = filled(bed)
 
         var alignment: PrintAlignment?
         if let design {
@@ -90,24 +81,14 @@ enum GCodeToolpathReconstructor {
                     return PrintAlignment.Wall(point: (a + b) / 2 - V3(0, 0, Double(s.height) / 2), direction: simd_normalize(b - a),
                                                length: simd_distance(a, b), width: Double(s.width), height: Double(s.height))
                 },
-                body: bed.solid.cellCenters, field: PrintAlignment.DistanceField(bed.solid))
+                body: bed.cellCenters, field: PrintAlignment.DistanceField(bed))
             alignment = PrintAlignment.find(printed: printed, design: design, contact: contact)
             if let found = alignment, found.inside < 0.97 || found.coverage < 0.6 { alignment = nil }
         }
         let place = alignment?.placement ?? PrintPlacement()
         let up = place.buildDirection
 
-        // Outer size including the width of the beads.
-        var low = V3(repeating: .infinity), high = -low
-        for s in segments {
-            let round = V3((0..<3).map { a in
-                Double(s.width) / 2 * max(0, 1 - up[a] * up[a]).squareRoot() + Double(s.height) / 2 * abs(up[a])
-            })
-            for p in [s.start, s.end] {
-                let q = place(V3(p) - V3(0, 0, Double(s.height) / 2))
-                low = simd_min(low, q - round); high = simd_max(high, q + round)
-            }
-        }
+        var (low, high) = bounds(segments, place)
         if alignment != nil, let box = design?.boundingBox {
             // Faces shared with the design lie exactly on cell boundaries.
             let designLow = V3(box.minX, box.minY, box.minZ), designHigh = V3(box.maxX, box.maxY, box.maxZ)
@@ -117,7 +98,7 @@ enum GCodeToolpathReconstructor {
             }
         }
         let size = high - low
-        let envelope = Double(bed.solid.solidCellCount) * bed.solid.dx * bed.solid.dy * bed.solid.dz
+        let envelope = Double(bed.solidCellCount) * bed.dx * bed.dy * bed.dz
         let pitch = max(simd_reduce_max(size) / Double(max(8, maxCellsPerAxis)), 1.6 * path.nozzleDiameter, cbrt(envelope / targetCells))
         let n = SIMD3((0..<3).map { max(1, Int((size[$0] / pitch).rounded())) })
         let cell = V3(size.x / Double(n.x), size.y / Double(n.y), size.z / Double(n.z))
@@ -175,6 +156,8 @@ enum GCodeToolpathReconstructor {
         density = density.map { $0 * correction }
         voxel.printed = PrintedFill(stiffness: stiffness, density: density, solid: voxel.solid, buildDirection: up, filamentType: path.filamentType,
                                     infillPercent: path.infillPercent, depositedVolume: deposited)
+        voxel.printed?.lineWidth = lineWidth(segments)
+        voxel.printed?.layerHeight = path.layerHeight
 
         return GCodeReconstructionResult(
             solid: voxel,
@@ -186,6 +169,100 @@ enum GCodeToolpathReconstructor {
             layerHeightMm: path.layerHeight,
             alignment: alignment
         )
+    }
+
+    /// Beads of the part itself: without support, helper lines and anything else on the bed.
+    /// Also returns the coarse grid they fill.
+    static func partSegments(_ path: PrintToolpath, excludeSupportMaterial: Bool = true) throws -> (segments: [PrintToolpath.Segment], bed: VoxelSolid) {
+        var segments = path.segments.filter { $0.role != .helper && !(excludeSupportMaterial && $0.role == .support) }
+        guard !segments.isEmpty else {
+            throw excludeSupportMaterial && path.count(.support) > 0 ? GCodeReconstructorError.onlySupportMaterial : GCodeReconstructorError.noExtrusionMoves
+        }
+        useBeadVolumeIfNeeded(&segments)
+        let bed = try bedGrid(segments)
+        segments = segments.filter { bed.contains(($0.start + $0.end) / 2 - SIMD3(0, 0, $0.height / 2)) }
+        guard !segments.isEmpty else { throw GCodeReconstructorError.emptySolid }
+        return (segments, bed.solid)
+    }
+
+    /// Outer size including the width of the beads.
+    static func bounds(_ segments: [PrintToolpath.Segment], _ place: PrintPlacement) -> (low: SIMD3<Double>, high: SIMD3<Double>) {
+        typealias V3 = SIMD3<Double>
+        let up = place.buildDirection
+        let across = V3((0..<3).map { max(0, 1 - up[$0] * up[$0]).squareRoot() / 2 }), along = simd_abs(up) / 2
+        var low = V3(repeating: .infinity), high = -low
+        for s in segments {
+            let round = Double(s.width) * across + Double(s.height) * along
+            for p in [s.start, s.end] {
+                let q = place(V3(p) - V3(0, 0, Double(s.height) / 2))
+                low = simd_min(low, q - round); high = simd_max(high, q + round)
+            }
+        }
+        return (low, high)
+    }
+
+    /// Mesh cells as wide as a print line and one or more layers high: walls, infill lines
+    /// and the air between them stay separate instead of being averaged.
+    /// - Parameters:
+    ///   - path: beads of the part only (`partSegments`).
+    ///   - box: outer size of the averaged part, so picked faces keep their place.
+    static func lineResolved(path: PrintToolpath, placement place: PrintPlacement, box: STLBoundingBox, layersPerCell: Int,
+                             maxGridCells: Int = 60_000_000) throws -> VoxelSolid {
+        typealias V3 = SIMD3<Double>
+        let segments = path.segments, up = place.buildDirection
+        guard !segments.isEmpty else { throw GCodeReconstructorError.noExtrusionMoves }
+        let axis = (0..<3).max { abs(up[$0]) < abs(up[$1]) }!
+        guard abs(up[axis]) > cos(2 * Double.pi / 180) else { throw PrintPathError.tilted }
+        var (low, high) = bounds(segments, place)
+        for (a, edge) in [(box.minX, box.maxX), (box.minY, box.maxY), (box.minZ, box.maxZ)].enumerated() {
+            if abs(low[a] - edge.0) < 0.7 { low[a] = edge.0 }
+            if abs(high[a] - edge.1) < 0.7 { high[a] = edge.1 }
+        }
+        let size = high - low
+        var pitch = V3(repeating: lineWidth(segments))
+        pitch[axis] = path.layerHeight * Double(max(1, layersPerCell))
+        let n = SIMD3((0..<3).map { max(1, Int((size[$0] / pitch[$0]).rounded())) })
+        let total = n.x * n.y * n.z
+        guard total <= maxGridCells else { throw PrintPathError.tooLarge(total) }
+        let cell = V3(size.x / Double(n.x), size.y / Double(n.y), size.z / Double(n.z)), cellVolume = Float(cell.x * cell.y * cell.z)
+        var share = [Float](repeating: 0, count: total)
+        let side = simd_reduce_min(pitch) == pitch[axis] ? pitch[(axis + 1) % 3] / 3 : simd_reduce_min(pitch) / 3
+        for s in segments {
+            let a = V3(s.start), b = V3(s.end), length = simd_distance(a, b)
+            let steps = max(1, Int((length / side).rounded(.up)))
+            let direction = length > 1e-9 ? (b - a) / length : V3(1, 0, 0), across = V3(-direction.y, direction.x, 0) * Double(s.width)
+            let part = s.volume / Float(steps * 10) / cellVolume
+            for k in 0..<steps {
+                let center = a + (b - a) * ((Double(k) + 0.5) / Double(steps))
+                for u in 0..<5 { for h in [0.25, 0.75] {
+                    let q = (place(center + (Double(u) - 2) / 5 * across - V3(0, 0, h * Double(s.height))) - low) / cell
+                    let x = min(n.x - 1, max(0, Int(q.x))), y = min(n.y - 1, max(0, Int(q.y))), z = min(n.z - 1, max(0, Int(q.z)))
+                    share[(z * n.y + y) * n.x + x] += part
+                } }
+            }
+        }
+        var voxel = VoxelSolid(nx: n.x, ny: n.y, nz: n.z, minX: low.x, minY: low.y, minZ: low.z, dx: cell.x, dy: cell.y, dz: cell.z,
+                               solid: share.map { $0 >= 0.25 })
+        voxel = voxel.keepingLargestConnectedComponent()
+        guard voxel.solidCellCount > 0 else { throw GCodeReconstructorError.emptySolid }
+        // A line between two cells fills both in part; together they carry like the line.
+        let deposited = segments.reduce(0) { $0 + Double($1.volume) }
+        let captured = voxel.solid.indices.reduce(0.0) { $0 + (voxel.solid[$1] ? Double(min(1, share[$1])) : 0) } * Double(cellVolume)
+        let correction = Float(min(max(deposited / max(captured, 1e-9), 1), 1.15))
+        let density = share.map { min(1, $0) * correction }
+        voxel.printed = PrintedFill(stiffness: density.map { min(1, $0) }, density: density, solid: voxel.solid, buildDirection: up,
+                                    filamentType: path.filamentType, infillPercent: path.infillPercent, depositedVolume: deposited)
+        voxel.printed?.resolvesLines = true
+        voxel.printed?.lineWidth = lineWidth(segments)
+        voxel.printed?.layerHeight = path.layerHeight
+        return voxel
+    }
+
+    /// Usual bead width, weighted by length [mm].
+    static func lineWidth(_ segments: [PrintToolpath.Segment]) -> Double {
+        var sum = 0.0, length = 0.0
+        for s in segments { let l = Double(simd_distance(s.start, s.end)); sum += l * Double(s.width); length += l }
+        return length > 0 ? sum / length : 0.45
     }
 
     /// Files with volumetric or missing extruder values: the bead size counts instead.

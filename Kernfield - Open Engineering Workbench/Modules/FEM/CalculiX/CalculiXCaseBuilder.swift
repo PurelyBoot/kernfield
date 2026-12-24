@@ -28,6 +28,8 @@ struct CalculiXCaseManifest: Codable, Equatable, Sendable {
     var autoFixMinZ: Bool?
     var surfaceLoads: [FEMSurfaceLoad]?
     var surfaceSupports: [FEMSurfaceSupport]?
+    /// Set when the elements resolve single print lines.
+    var printDetail: FEMPrintDetail? = nil
     var createdAt: Date
 }
 
@@ -158,6 +160,7 @@ struct CalculiXCaseBuilder {
             autoFixMinZ: settings.autoFixMinZ,
             surfaceLoads: settings.surfaceLoads,
             surfaceSupports: settings.surfaceSupports,
+            printDetail: prebuiltSolid?.printed?.resolvesLines == true ? settings.printDetail : nil,
             createdAt: Date()
         )
         let encoder = JSONEncoder()

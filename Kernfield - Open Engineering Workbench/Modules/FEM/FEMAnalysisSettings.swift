@@ -203,6 +203,7 @@ struct FEMAnalysisSettings: Equatable, Codable, Sendable {
     var coordinateSystems: [FEMCoordinateSystem] = []
     var meshMethod: FEMMeshMethod = .voxel
     var tetMesh = FEMTetMeshSettings()
+    var printDetail: FEMPrintDetail = .averaged
     var contact = FEMContactSettings()
     var bodies: [FEMBodySetting] = []
     var bolts: [FEMBolt] = []
@@ -213,6 +214,8 @@ struct FEMAnalysisSettings: Equatable, Codable, Sendable {
 
     /// Bolts, bearings, contact and exact face loads need surface-true nodes.
     var usesConformingMesh: Bool { meshMethod == .tetrahedral }
+    /// The voxel mesh resolves single print lines.
+    var resolvesPrintLines: Bool { !usesConformingMesh && printDetail != .averaged }
     var hasSupport: Bool { autoFixMinZ || !surfaceSupports.isEmpty || !bearings.isEmpty }
     /// Anything that loads the part in a static analysis.
     var hasLoad: Bool {
@@ -277,7 +280,7 @@ struct FEMAnalysisSettings: Equatable, Codable, Sendable {
         case analysisKind, modalModeCount, dynamicDurationSeconds
         case gravityMagnitude, autoFixMinZ, surfaceLoads, surfaceMoments, surfaceSupports, loadCases, activeLoadCaseID, loadCombinations, parameterStudies, cfdPressureLoad
         case modalExcludeRigidBodyModes, fatigue, coordinateSystems, nonlinear
-        case meshMethod, tetMesh, contact, bodies, bolts, bearings, rotation, temperature
+        case meshMethod, tetMesh, printDetail, contact, bodies, bolts, bearings, rotation, temperature
         // legacy keys from before material picker / BC work
         case youngsModulusPa, poissonsRatio, densityKgM3
     }
@@ -346,6 +349,7 @@ struct FEMAnalysisSettings: Equatable, Codable, Sendable {
         nonlinear = try container.decodeIfPresent(FEMNonlinearSettings.self, forKey: .nonlinear) ?? .init()
         meshMethod = try container.decodeIfPresent(FEMMeshMethod.self, forKey: .meshMethod) ?? .voxel
         tetMesh = try container.decodeIfPresent(FEMTetMeshSettings.self, forKey: .tetMesh) ?? .init()
+        printDetail = try container.decodeIfPresent(FEMPrintDetail.self, forKey: .printDetail) ?? .averaged
         contact = try container.decodeIfPresent(FEMContactSettings.self, forKey: .contact) ?? .init()
         bodies = try container.decodeIfPresent([FEMBodySetting].self, forKey: .bodies) ?? []
         bolts = try container.decodeIfPresent([FEMBolt].self, forKey: .bolts) ?? []
@@ -382,6 +386,7 @@ struct FEMAnalysisSettings: Equatable, Codable, Sendable {
         // before 1.13 stay valid.
         if meshMethod != .voxel { try container.encode(meshMethod, forKey: .meshMethod) }
         if tetMesh != .init() { try container.encode(tetMesh, forKey: .tetMesh) }
+        if printDetail != .averaged { try container.encode(printDetail, forKey: .printDetail) }
         if contact != .init() { try container.encode(contact, forKey: .contact) }
         if !bodies.isEmpty { try container.encode(bodies, forKey: .bodies) }
         if !bolts.isEmpty { try container.encode(bolts, forKey: .bolts) }

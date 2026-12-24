@@ -26,6 +26,18 @@ struct PrintedFill: Codable, Equatable, Sendable {
     var infillPercent: Double?
     /// Plastic in the part [mm³] according to the extruder.
     var depositedVolume: Double
+    /// Cells as small as a print line instead of averaged ones.
+    var resolvesLines: Bool? = nil
+    /// Usual bead of the print [mm]; nil in parts imported before 1.13.8.
+    var lineWidth: Double? = nil
+    var layerHeight: Double? = nil
+
+    /// Expected elements of a mesh that resolves the lines. A line that lies
+    /// between two cells fills both, which adds about a quarter.
+    func lineElementEstimate(layersPerCell: Int) -> Int {
+        let width = lineWidth ?? 0.45, height = (layerHeight ?? 0.2) * Double(layersPerCell)
+        return Int(1.25 * depositedVolume / (width * width * height))
+    }
 
     static let limits = [0.015, 0.03, 0.05, 0.08, 0.12, 0.18, 0.26, 0.36, 0.48, 0.6, 0.72, 0.84, 0.94]
 
@@ -122,7 +134,7 @@ extension VoxelSolid {
 
     /// Merges cells of a printed part into larger ones of about the wanted size.
     func coarsenedPrint(cellMillimetres: Double) -> VoxelSolid {
-        guard let fill = validPrintData else { return self }
+        guard let fill = validPrintData, fill.resolvesLines != true else { return self }
         let f = SIMD3(max(1, Int((cellMillimetres / dx).rounded())), max(1, Int((cellMillimetres / dy).rounded())), max(1, Int((cellMillimetres / dz).rounded())))
         guard f != SIMD3(1, 1, 1) else { return self }
         // Whole numbers of cells, so the outer faces stay in place.

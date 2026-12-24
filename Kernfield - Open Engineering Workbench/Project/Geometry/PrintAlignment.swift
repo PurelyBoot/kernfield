@@ -20,6 +20,30 @@ struct PrintPlacement: Equatable, Sendable {
     var angleDegrees: Double { acos(max(-1, min(1, (rotation.columns.0.x + rotation.columns.1.y + rotation.columns.2.z - 1) / 2))) * 180 / .pi }
 }
 
+/// Parts are often printed smaller or larger than designed, for example as a model at half size.
+enum PrintScale {
+    /// Size of the print relative to the design, if it differs and all three edges agree.
+    static func guess(_ segments: [PrintToolpath.Segment], design: STLBoundingBox) -> Double? {
+        let own = GCodeToolpathReconstructor.bounds(segments, PrintPlacement()), size = own.high - own.low
+        let printed = [size.x, size.y, size.z].sorted()
+        let designed = [design.maxX - design.minX, design.maxY - design.minY, design.maxZ - design.minZ].sorted()
+        guard designed[0] > 0, printed[0] > 0 else { return nil }
+        let ratios = zip(printed, designed).map { $0 / $1 }
+        let mean = ratios.reduce(0, +) / 3
+        guard ratios.allSatisfy({ abs($0 - mean) < 0.02 * mean }), abs(mean - 1) > 0.03 else { return nil }
+        return (mean * 100).rounded() / 100
+    }
+}
+
+extension STLMesh {
+    func scaled(by s: Double) -> STLMesh {
+        guard s != 1 else { return self }
+        let b = boundingBox
+        return STLMesh(boundingBox: STLBoundingBox(minX: b.minX * s, maxX: b.maxX * s, minY: b.minY * s, maxY: b.maxY * s, minZ: b.minZ * s, maxZ: b.maxZ * s),
+                       vertices: vertices.map { $0 * Float(s) }, indices: indices)
+    }
+}
+
 struct PrintAlignment: Sendable {
     typealias V3 = SIMD3<Double>
     /// Share of the printed part that lies inside the design part.

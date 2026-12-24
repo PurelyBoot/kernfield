@@ -1434,6 +1434,10 @@ struct FEMModuleView: View {
                 Text("Element \(estimate.requestedCellMillimetres.formatted(.number.precision(.fractionLength(2)))) mm · tetrahedra without curvature and local refinement")
                     .font(.caption.monospaced())
                     .foregroundStyle(.secondary)
+            } else if model.femResolvesPrintLines {
+                Text("Elements as wide as a print line (\(estimate.effectiveCellMillimetres.formatted(.number.precision(.fractionLength(2)))) mm)")
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
             } else {
             Text(
                 estimate.isCapped
@@ -1486,6 +1490,8 @@ struct FEMModuleView: View {
 
                     if isSimple {
                         simpleModeNote
+                        FEMPrintDetailEditor()
+                        if !model.femResolvesPrintLines {
                         CaseChoiceGrid(
                             title: L("How fine should the mesh be?"),
                             options: FEMMeshFineness.allCases.map {
@@ -1502,6 +1508,7 @@ struct FEMModuleView: View {
                         Text("Element size: \(model.femSettings.elementSizeMillimetres.formatted(.number.precision(.fractionLength(2)))) mm")
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                        }
                     } else {
                     LabeledContent {
                         TextField("Case name", text: $model.calculiXCaseName)
@@ -1516,8 +1523,9 @@ struct FEMModuleView: View {
 
                     FEMMeshMethodEditor(isPicking: facePickMode != .none, onPickRefinement: { startPick(.refinement) },
                                         onShow: { highlightedTriangles = $0 })
-                    meshSizeFields(model: model)
-                    if !model.femSettings.usesConformingMesh {
+                    FEMPrintDetailEditor()
+                    if !model.femResolvesPrintLines { meshSizeFields(model: model) }
+                    if !model.femSettings.usesConformingMesh, !model.femResolvesPrintLines {
                     Button("Refine voxel mesh 2×", systemImage: "square.grid.4x3.fill") {
                         model.femSettings.elementSizeMillimetres = max(
                             STLMeshPrep.minCellMillimetres,
@@ -1532,7 +1540,7 @@ struct FEMModuleView: View {
                     if let estimate = model.femElementEstimate {
                         femAmpel(estimate)
                     }
-                    if !isSimple, !model.femSettings.usesConformingMesh {
+                    if !isSimple, !model.femSettings.usesConformingMesh, !model.femResolvesPrintLines {
                     Text("The voxel grid is refined as a whole. For local refinement use tetrahedra.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -1594,7 +1602,8 @@ struct FEMModuleView: View {
             if !isSimple {
                 FEMContactBox()
                 FEMAdaptiveMeshBox()
-                FEMConvergenceBox(isPicking: facePickMode != .none) { startPick(.probePoint) }
+                // The print lines fix the element size.
+                if !model.femResolvesPrintLines { FEMConvergenceBox(isPicking: facePickMode != .none) { startPick(.probePoint) } }
             }
         }
     }

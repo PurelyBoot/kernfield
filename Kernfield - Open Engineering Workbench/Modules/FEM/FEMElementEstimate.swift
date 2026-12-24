@@ -38,6 +38,13 @@ struct FEMElementEstimate: Equatable, Sendable {
                                   requestedCellMillimetres: h, effectiveCellMillimetres: h)
     }
 
+    /// One element per print line and one or two layers.
+    static func printLines(_ fill: PrintedFill, layersPerCell: Int, hardware: HostHardwareProfile = .current) -> FEMElementEstimate {
+        let count = fill.lineElementEstimate(layersPerCell: layersPerCell), budget = MeshCellBudget.forFEMHardware(hardware), width = fill.lineWidth ?? 0.45
+        return FEMElementEstimate(elements: count, level: budget.level(for: count), budget: budget, hardware: hardware,
+                                  requestedCellMillimetres: width, effectiveCellMillimetres: width)
+    }
+
     static func estimate(
         boundingBox: STLBoundingBox,
         elementSizeMillimetres: Double,

@@ -36,6 +36,8 @@ final class CalculiXPipelineTests: XCTestCase {
     func testLargeVoxelMeshesUseMemorySavingStaticSolver() {
         XCTAssertEqual(CalculiXInpWriter.staticStepKeyword(nodeCount: 249_999), "*STATIC")
         XCTAssertEqual(CalculiXInpWriter.staticStepKeyword(nodeCount: 250_000), "*STATIC, SOLVER=ITERATIVE SCALING")
+        XCTAssertEqual(CalculiXInpWriter.staticStepKeyword(nodeCount: 250_000, resolvesPrintLines: true), "*STATIC, SOLVER=ITERATIVE CHOLESKY")
+        XCTAssertEqual(CalculiXInpWriter.staticStepKeyword(nodeCount: 10_000, resolvesPrintLines: true), "*STATIC")
     }
 
     func testKilledSolverReportsMemoryRemedy() {
