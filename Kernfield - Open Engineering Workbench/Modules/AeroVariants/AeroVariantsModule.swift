@@ -33,7 +33,7 @@ extension WorkbenchModel {
     }
 
     func aeroBaseSolid() throws -> VoxelSolid {
-        if let solid = cachedImportedVoxelSolid { return solid }
+        if let solid = cachedImportedVoxelSolid { return solid.withoutPrintData }
         let mesh: STLMesh
         if let cachedImportedSTLMesh {
             mesh = cachedImportedSTLMesh

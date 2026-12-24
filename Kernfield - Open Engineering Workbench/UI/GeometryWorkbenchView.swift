@@ -107,16 +107,16 @@ struct GeometryWorkbenchView: View {
                 isImportDisabled: model.projectBundleURL == nil
             )
 
-            GroupBox("3D-print toolpath reconstruction") {
+            GroupBox("Printed part from .bgcode / .gcode") {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Import Prusa .bgcode or text .gcode. Kernfield reconstructs deposited part material as a voxel solid and STL work mesh (support / support-interface paths are skipped). The reconstructed part can then be selected for CFD or FEM.")
+                    Text("Activate the part you sliced, then open its .bgcode or .gcode. Kernfield reads walls, infill and material from the print file, lays the print onto the active part and takes over loads, supports and preserved faces. Support, skirt and purge lines are left out.")
                         .foregroundStyle(.secondary)
-                    Button("Reconstruct .bgcode / .gcode…", systemImage: "printer") {
+                    Button("Open .bgcode / .gcode…", systemImage: "printer") {
                         model.importGeometry(allowedExtensions: ["bgcode", "gcode"])
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(model.projectBundleURL == nil)
-                    Text("The result approximates the printed material from extrusion paths and nozzle width. Check that the reconstructed STL is watertight before CFD meshing.")
+                    .disabled(model.projectBundleURL == nil || model.isComputeBusy)
+                    Text("FEM then calculates with the real plastic content of every cell. The stiffness of infill is an estimate (density to the power of 1.5); test a printed part before relying on it.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

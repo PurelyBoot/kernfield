@@ -32,201 +32,241 @@ struct GCodeReconstructionResult: Sendable {
     var layerCount: Int
     var nozzleDiameterMm: Double
     var layerHeightMm: Double
+    /// Position on the part the print was made from; nil without a match.
+    var alignment: PrintAlignment? = nil
 }
 
-/// Builds a coarse voxel solid + shell STL from FFF extrusion moves (mm).
-/// By default skips Prusa/Cura/Slic3r support (and support-interface) paths so FEM/CFD
-/// see the printed part only.
+/// Builds a voxel solid with the real plastic content of every cell and its shell STL
+/// from FFF extrusion moves (mm). Support, skirt, brim and purge lines are left out, so
+/// FEM/CFD see the printed part only.
 enum GCodeToolpathReconstructor {
     static func reconstruct(
         gcode: String,
         nozzleDiameterMm: Double? = nil,
         layerHeightMm: Double? = nil,
-        maxCellsPerAxis: Int = 160,
+        maxCellsPerAxis: Int = 260,
         excludeSupportMaterial: Bool = true
     ) throws -> GCodeReconstructionResult {
-        let nozzle = max(0.2, nozzleDiameterMm ?? 0.4)
-        let layerH = max(0.05, layerHeightMm ?? 0.2)
+        try reconstruct(path: PrintToolpathParser.parse(gcode: gcode, nozzleDiameter: nozzleDiameterMm, layerHeight: layerHeightMm),
+                        maxCellsPerAxis: maxCellsPerAxis, excludeSupportMaterial: excludeSupportMaterial)
+    }
 
-        var x = 0.0, y = 0.0, z = 0.0, e = 0.0
-        var absoluteE = true
-        var absoluteXYZ = true
-        var segments: [(SIMD3<Double>, SIMD3<Double>)] = []
-        var excludedSupportSegments = 0
-        var layerZs = Set<Double>()
-        /// Current slicer feature from `;TYPE:` / `;FEATURE:` comments (nil = unknown → keep).
-        var currentFeatureIsSupport = false
-
-        for rawLine in gcode.split(whereSeparator: \.isNewline) {
-            let original = String(rawLine).trimmingCharacters(in: .whitespaces)
-            if original.hasPrefix(";") {
-                if excludeSupportMaterial, let support = featureIsSupport(fromComment: original) {
-                    currentFeatureIsSupport = support
-                }
-                continue
-            }
-
-            var line = original
-            if let sc = line.firstIndex(of: ";") {
-                let comment = String(line[sc...])
-                if excludeSupportMaterial, let support = featureIsSupport(fromComment: comment) {
-                    currentFeatureIsSupport = support
-                }
-                line = String(line[..<sc])
-            }
-            line = line.trimmingCharacters(in: .whitespaces)
-            guard !line.isEmpty else { continue }
-            let upper = line.uppercased()
-            if upper.hasPrefix("G90") { absoluteXYZ = true; continue }
-            if upper.hasPrefix("G91") { absoluteXYZ = false; continue }
-            if upper.hasPrefix("M82") { absoluteE = true; continue }
-            if upper.hasPrefix("M83") { absoluteE = false; continue }
-            if upper.hasPrefix("G92") {
-                if let ev = axis(upper, "E") { e = ev }
-                continue
-            }
-            guard upper.hasPrefix("G0") || upper.hasPrefix("G00")
-                    || upper.hasPrefix("G1") || upper.hasPrefix("G01") else { continue }
-
-            let nx = axis(upper, "X").map { absoluteXYZ ? $0 : x + $0 } ?? x
-            let ny = axis(upper, "Y").map { absoluteXYZ ? $0 : y + $0 } ?? y
-            let nz = axis(upper, "Z").map { absoluteXYZ ? $0 : z + $0 } ?? z
-            let ne: Double?
-            if let ev = axis(upper, "E") {
-                ne = absoluteE ? ev : e + ev
-            } else {
-                ne = nil
-            }
-
-            if let ne, ne > e + 1e-6 {
-                let a = SIMD3(x, y, z)
-                let b = SIMD3(nx, ny, nz)
-                if simd_length(b - a) > 1e-6 {
-                    if excludeSupportMaterial && currentFeatureIsSupport {
-                        excludedSupportSegments += 1
-                    } else {
-                        segments.append((a, b))
-                        layerZs.insert((z * 200).rounded() / 200)
-                    }
-                }
-            }
-            x = nx; y = ny; z = nz
-            if let ne { e = ne }
-        }
-
+    /// - Parameters:
+    ///   - design: part the print was made from (or its design space). The result
+    ///     then lies in its coordinates instead of on the print bed.
+    ///   - contact: points on faces that carry loads or supports.
+    ///   - targetCells: wanted size of the FEM mesh.
+    static func reconstruct(
+        path: PrintToolpath,
+        design: STLMesh? = nil,
+        contact: [SIMD3<Double>] = [],
+        maxCellsPerAxis: Int = 260,
+        targetCells: Double = 110_000,
+        excludeSupportMaterial: Bool = true
+    ) throws -> GCodeReconstructionResult {
+        typealias V3 = SIMD3<Double>
+        let excluded = excludeSupportMaterial ? path.count(.support) : 0
+        var segments = path.segments.filter { $0.role != .helper && !(excludeSupportMaterial && $0.role == .support) }
         guard !segments.isEmpty else {
-            if excludedSupportSegments > 0 {
-                throw GCodeReconstructorError.onlySupportMaterial
+            throw excluded > 0 ? GCodeReconstructorError.onlySupportMaterial : GCodeReconstructorError.noExtrusionMoves
+        }
+        useBeadVolumeIfNeeded(&segments)
+
+        // The part among everything on the bed, on a coarse grid.
+        var bed = try bedGrid(segments)
+        segments = segments.filter { bed.contains(($0.start + $0.end) / 2 - SIMD3(0, 0, $0.height / 2)) }
+        guard !segments.isEmpty else { throw GCodeReconstructorError.emptySolid }
+        bed.solid.solid = filled(bed.solid)
+
+        var alignment: PrintAlignment?
+        if let design {
+            func straight(_ s: PrintToolpath.Segment) -> Bool { simd_distance(s.start, s.end) > 1.5 }
+            var wall = segments.filter { $0.role == .outerWall && straight($0) }
+            if wall.count < 100 { wall = segments.filter(straight) }
+            let step = max(1, wall.count / 12_000)
+            let printed = PrintAlignment.Printed(
+                wall: stride(from: 0, to: wall.count, by: step).map { i in
+                    let s = wall[i], a = V3(s.start), b = V3(s.end)
+                    return PrintAlignment.Wall(point: (a + b) / 2 - V3(0, 0, Double(s.height) / 2), direction: simd_normalize(b - a),
+                                               length: simd_distance(a, b), width: Double(s.width), height: Double(s.height))
+                },
+                body: bed.solid.cellCenters, field: PrintAlignment.DistanceField(bed.solid))
+            alignment = PrintAlignment.find(printed: printed, design: design, contact: contact)
+            if let found = alignment, found.inside < 0.97 || found.coverage < 0.6 { alignment = nil }
+        }
+        let place = alignment?.placement ?? PrintPlacement()
+        let up = place.buildDirection
+
+        // Outer size including the width of the beads.
+        var low = V3(repeating: .infinity), high = -low
+        for s in segments {
+            let round = V3((0..<3).map { a in
+                Double(s.width) / 2 * max(0, 1 - up[a] * up[a]).squareRoot() + Double(s.height) / 2 * abs(up[a])
+            })
+            for p in [s.start, s.end] {
+                let q = place(V3(p) - V3(0, 0, Double(s.height) / 2))
+                low = simd_min(low, q - round); high = simd_max(high, q + round)
             }
-            throw GCodeReconstructorError.noExtrusionMoves
         }
-
-        var minP = segments[0].0
-        var maxP = segments[0].0
-        for (a, b) in segments {
-            minP = simd_min(minP, simd_min(a, b))
-            maxP = simd_max(maxP, simd_max(a, b))
+        if alignment != nil, let box = design?.boundingBox {
+            // Faces shared with the design lie exactly on cell boundaries.
+            let designLow = V3(box.minX, box.minY, box.minZ), designHigh = V3(box.maxX, box.maxY, box.maxZ)
+            for a in 0..<3 {
+                if abs(low[a] - designLow[a]) < 0.7 { low[a] = designLow[a] }
+                if abs(high[a] - designHigh[a]) < 0.7 { high[a] = designHigh[a] }
+            }
         }
-        let pad = max(nozzle, layerH) * 1.5
-        minP -= SIMD3(repeating: pad)
-        maxP += SIMD3(repeating: pad)
-
-        let size = maxP - minP
-        let target = Double(max(8, maxCellsPerAxis))
-        let pitch = max(max(size.x, size.y, size.z) / target, nozzle * 0.45, layerH * 0.75)
-        let nx = max(4, Int(ceil(size.x / pitch)))
-        let ny = max(4, Int(ceil(size.y / pitch)))
-        let nz = max(4, Int(ceil(size.z / pitch)))
-        let dx = size.x / Double(nx)
-        let dy = size.y / Double(ny)
-        let dz = size.z / Double(nz)
-
-        var solid = [Bool](repeating: false, count: nx * ny * nz)
-        let radius = max(nozzle * 0.55, pitch * 0.6)
-        let r2 = radius * radius
-
-        func mark(_ p: SIMD3<Double>) {
-            let ix = Int(floor((p.x - minP.x) / dx))
-            let iy = Int(floor((p.y - minP.y) / dy))
-            let iz = Int(floor((p.z - minP.z) / dz))
-            let radCells = max(1, Int(ceil(radius / min(dx, dy, dz))))
-            for kz in (iz - radCells)...(iz + radCells) {
-                for ky in (iy - radCells)...(iy + radCells) {
-                    for kx in (ix - radCells)...(ix + radCells) {
-                        guard kx >= 0, ky >= 0, kz >= 0, kx < nx, ky < ny, kz < nz else { continue }
-                        let cx = minP.x + (Double(kx) + 0.5) * dx
-                        let cy = minP.y + (Double(ky) + 0.5) * dy
-                        let cz = minP.z + (Double(kz) + 0.5) * dz
-                        let d2 = (cx - p.x) * (cx - p.x) + (cy - p.y) * (cy - p.y) + (cz - p.z) * (cz - p.z)
-                        if d2 <= r2 {
-                            solid[(kz * ny + ky) * nx + kx] = true
-                        }
-                    }
+        let size = high - low
+        let envelope = Double(bed.solid.solidCellCount) * bed.solid.dx * bed.solid.dy * bed.solid.dz
+        let pitch = max(simd_reduce_max(size) / Double(max(8, maxCellsPerAxis)), 1.6 * path.nozzleDiameter, cbrt(envelope / targetCells))
+        let n = SIMD3((0..<3).map { max(1, Int((size[$0] / pitch).rounded())) })
+        let cell = V3(size.x / Double(n.x), size.y / Double(n.y), size.z / Double(n.z))
+        let cellVolume = Float(cell.x * cell.y * cell.z)
+        var solidShare = [Float](repeating: 0, count: n.x * n.y * n.z), infillShare = solidShare
+        let side = simd_reduce_min(cell) / 2.5
+        for s in segments {
+            let a = V3(s.start), b = V3(s.end), length = simd_distance(a, b)
+            let steps = max(1, Int((length / side).rounded(.up)))
+            let direction = length > 1e-9 ? (b - a) / length : V3(1, 0, 0)
+            let across = V3(-direction.y, direction.x, 0) * Double(s.width) / 4
+            let share = s.volume / Float(steps * 4) / cellVolume
+            for k in 0..<steps {
+                let center = a + (b - a) * ((Double(k) + 0.5) / Double(steps))
+                for (u, h) in [(-1.0, 0.25), (1.0, 0.25), (-1.0, 0.75), (1.0, 0.75)] {
+                    let q = (place(center + u * across - V3(0, 0, h * Double(s.height))) - low) / cell
+                    let x = min(n.x - 1, max(0, Int(q.x))), y = min(n.y - 1, max(0, Int(q.y))), z = min(n.z - 1, max(0, Int(q.z)))
+                    let i = (z * n.y + y) * n.x + x
+                    if s.role == .infill { infillShare[i] += share } else { solidShare[i] += share }
                 }
             }
         }
+        var voxel = VoxelSolid(nx: n.x, ny: n.y, nz: n.z, minX: low.x, minY: low.y, minZ: low.z, dx: cell.x, dy: cell.y, dz: cell.z,
+                               solid: zip(solidShare, infillShare).map { $0 + $1 >= 0.1 })
+        let outline = voxel.solid
+        let outside = exterior(voxel)
+        // Cells that only touch the surface with a corner are left out.
+        voxel.solid = voxel.solid.indices.map { !outside[$0] && (!outline[$0] || solidShare[$0] + infillShare[$0] >= 0.25 || !touches(outside, voxel, $0)) }
 
-        for (a, b) in segments {
-            let len = simd_length(b - a)
-            let steps = max(1, Int(ceil(len / (pitch * 0.5))))
-            for s in 0...steps {
-                let t = Double(s) / Double(steps)
-                mark(a + (b - a) * t)
+        // Infill lines are far apart: spread over the space between the walls.
+        let inner = voxel.solid.indices.map { voxel.solid[$0] && !touches(outside, voxel, $0) && solidShare[$0] < 0.7 }
+        let reach = SIMD3((0..<3).map { max(1, Int((3.2 / cell[$0]).rounded())) })
+        let plastic = boxSum(zip(infillShare, inner).map { $1 ? $0 : 0 }, voxel, reach)
+        let room = boxSum(zip(solidShare, inner).map { $1 ? max(0, 1 - $0) : 0 }, voxel, reach)
+        var stiffness = [Float](repeating: 0, count: outline.count), density = stiffness
+        for i in outline.indices where voxel.solid[i] {
+            let wall = min(1, Double(solidShare[i])), local = min(1 - wall, Double(infillShare[i]))
+            if inner[i] {
+                let infill = room[i] > 0 ? min(1, Double(plastic[i] / room[i])) : 0
+                // Printed hollow: no material, no cell.
+                if infill < 0.02, wall < 0.04 { voxel.solid[i] = false; continue }
+                stiffness[i] = Float(PrintedFill.stiffness(solid: wall, infill: infill))
+                density[i] = Float(wall + (1 - wall) * infill)
+            } else {
+                stiffness[i] = Float(min(1, max(0.005, wall + pow(local, 1.5))))
+                density[i] = Float(wall + local)
             }
         }
-
-        var voxel = VoxelSolid(
-            nx: nx, ny: ny, nz: nz,
-            minX: minP.x, minY: minP.y, minZ: minP.z,
-            dx: dx, dy: dy, dz: dz,
-            solid: solid
-        )
         voxel = voxel.keepingLargestConnectedComponent()
         guard voxel.solidCellCount > 0 else { throw GCodeReconstructorError.emptySolid }
+        // Plastic in the few cells left out at the surface still belongs to the part.
+        let deposited = segments.reduce(0) { $0 + Double($1.volume) }
+        let captured = voxel.solid.indices.reduce(0) { $0 + (voxel.solid[$1] ? Double(density[$1]) : 0) } * Double(cellVolume)
+        let correction = Float(captured > 0 ? min(max(deposited / captured, 0.9), 1.1) : 1)
+        density = density.map { $0 * correction }
+        voxel.printed = PrintedFill(stiffness: stiffness, density: density, solid: voxel.solid, buildDirection: up, filamentType: path.filamentType,
+                                    infillPercent: path.infillPercent, depositedVolume: deposited)
 
-        let mesh = try voxelShellSTL(voxel)
         return GCodeReconstructionResult(
             solid: voxel,
-            mesh: mesh,
+            mesh: try voxelShellSTL(voxel),
             extrusionSegmentCount: segments.count,
-            excludedSupportSegmentCount: excludedSupportSegments,
-            layerCount: max(1, layerZs.count),
-            nozzleDiameterMm: nozzle,
-            layerHeightMm: layerH
+            excludedSupportSegmentCount: excluded,
+            layerCount: path.layerCount,
+            nozzleDiameterMm: path.nozzleDiameter,
+            layerHeightMm: path.layerHeight,
+            alignment: alignment
         )
+    }
+
+    /// Files with volumetric or missing extruder values: the bead size counts instead.
+    private static func useBeadVolumeIfNeeded(_ segments: inout [PrintToolpath.Segment]) {
+        func bead(_ s: PrintToolpath.Segment) -> Float { simd_distance(s.start, s.end) * s.width * s.height }
+        var told = 0.0, drawn = 0.0
+        for s in segments { told += Double(s.volume); drawn += Double(bead(s)) }
+        guard told < 0.4 * drawn || told > 2.5 * drawn else { return }
+        for i in segments.indices { segments[i].volume = bead(segments[i]) }
+    }
+
+    private struct BedGrid {
+        var solid: VoxelSolid
+        func contains(_ p: SIMD3<Float>) -> Bool { solid.solid[solid.cell(at: SIMD3<Double>(p))] }
+    }
+
+    /// Largest connected body on the bed.
+    private static func bedGrid(_ segments: [PrintToolpath.Segment]) throws -> BedGrid {
+        var low = SIMD3<Float>(repeating: .infinity), high = -low
+        for s in segments { low = simd_min(low, simd_min(s.start, s.end)); high = simd_max(high, simd_max(s.start, s.end)) }
+        let width = segments.reduce(0) { max($0, $1.width) }, height = segments.reduce(0) { max($0, $1.height) }
+        low -= SIMD3(width, width, 2 * height); high += SIMD3(width, width, height)
+        let size = SIMD3<Double>(high - low)
+        let pitch = max(simd_reduce_max(size) / 110, 2 * Double(width), 1.2 * Double(height))
+        let n = SIMD3((0..<3).map { max(1, Int((size[$0] / pitch).rounded(.up))) })
+        var grid = VoxelSolid(nx: n.x, ny: n.y, nz: n.z, minX: Double(low.x), minY: Double(low.y), minZ: Double(low.z),
+                              dx: pitch, dy: pitch, dz: pitch, solid: [Bool](repeating: false, count: n.x * n.y * n.z))
+        for s in segments {
+            let a = SIMD3<Double>(s.start) - SIMD3(0, 0, Double(s.height) / 2), b = SIMD3<Double>(s.end) - SIMD3(0, 0, Double(s.height) / 2)
+            let steps = max(2, Int((simd_distance(a, b) / (0.4 * pitch)).rounded(.up)))
+            for k in 0...steps { grid.solid[grid.cell(at: a + (b - a) * (Double(k) / Double(steps)))] = true }
+        }
+        grid = grid.keepingLargestConnectedComponent()
+        guard grid.solidCellCount > 0 else { throw GCodeReconstructorError.emptySolid }
+        return BedGrid(solid: grid)
+    }
+
+    /// Empty cells connected with the surroundings.
+    private static func exterior(_ v: VoxelSolid) -> [Bool] {
+        var out = [Bool](repeating: false, count: v.solid.count)
+        var stack: [Int] = []
+        func visit(_ x: Int, _ y: Int, _ z: Int) {
+            guard x >= 0, y >= 0, z >= 0, x < v.nx, y < v.ny, z < v.nz else { return }
+            let i = v.index(x, y, z)
+            if !v.solid[i], !out[i] { out[i] = true; stack.append(i) }
+        }
+        for z in 0..<v.nz { for y in 0..<v.ny { visit(0, y, z); visit(v.nx - 1, y, z) } }
+        for z in 0..<v.nz { for x in 0..<v.nx { visit(x, 0, z); visit(x, v.ny - 1, z) } }
+        for y in 0..<v.ny { for x in 0..<v.nx { visit(x, y, 0); visit(x, y, v.nz - 1) } }
+        while let i = stack.popLast() {
+            let x = i % v.nx, y = (i / v.nx) % v.ny, z = i / (v.nx * v.ny)
+            visit(x - 1, y, z); visit(x + 1, y, z); visit(x, y - 1, z); visit(x, y + 1, z); visit(x, y, z - 1); visit(x, y, z + 1)
+        }
+        return out
+    }
+
+    private static func filled(_ v: VoxelSolid) -> [Bool] { exterior(v).map { !$0 } }
+
+    /// On the surface: beside an outside cell or at the edge of the grid.
+    private static func touches(_ outside: [Bool], _ v: VoxelSolid, _ i: Int) -> Bool {
+        let x = i % v.nx, y = (i / v.nx) % v.ny, z = i / (v.nx * v.ny)
+        if x == 0 || y == 0 || z == 0 || x == v.nx - 1 || y == v.ny - 1 || z == v.nz - 1 { return true }
+        return outside[i - 1] || outside[i + 1] || outside[i - v.nx] || outside[i + v.nx] || outside[i - v.nx * v.ny] || outside[i + v.nx * v.ny]
+    }
+
+    /// Sum over a box of ±reach cells around every cell.
+    private static func boxSum(_ values: [Float], _ v: VoxelSolid, _ reach: SIMD3<Int>) -> [Float] {
+        var out = values
+        for (n, stride, r) in [(v.nx, 1, reach.x), (v.ny, v.nx, reach.y), (v.nz, v.nx * v.ny, reach.z)] {
+            var sums = [Double](repeating: 0, count: n + 1)
+            for start in out.indices where (start / stride) % n == 0 {
+                for k in 0..<n { sums[k + 1] = sums[k] + Double(out[start + k * stride]) }
+                for k in 0..<n { out[start + k * stride] = Float(sums[min(n, k + r + 1)] - sums[max(0, k - r)]) }
+            }
+        }
+        return out
     }
 
     /// Returns `true`/`false` when a slicer comment declares a feature type; `nil` if unrelated.
     static func featureIsSupport(fromComment comment: String) -> Bool? {
-        let trimmed = comment.trimmingCharacters(in: .whitespaces)
-        guard trimmed.hasPrefix(";") else { return nil }
-        let body = String(trimmed.dropFirst()).trimmingCharacters(in: .whitespaces)
-        let upper = body.uppercased()
-        for prefix in ["TYPE:", "FEATURE:"] {
-            guard let range = upper.range(of: prefix) else { continue }
-            let valueStart = body.index(
-                body.startIndex,
-                offsetBy: upper.distance(from: upper.startIndex, to: range.upperBound)
-            )
-            let value = String(body[valueStart...])
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-                .uppercased()
-            return isSupportFeatureName(value)
-        }
-        return nil
-    }
-
-    private static func isSupportFeatureName(_ name: String) -> Bool {
-        let compact = name
-            .replacingOccurrences(of: "_", with: " ")
-            .replacingOccurrences(of: "-", with: " ")
-            .trimmingCharacters(in: .whitespaces)
-        // Match Prusa / SuperSlicer / Cura support tags; do not treat "Overhang perimeter" as support.
-        if compact.hasPrefix("SUPPORT") { return true }
-        if compact.contains("SUPPORT MATERIAL") { return true }
-        if compact.contains("SUPPORT INTERFACE") { return true }
-        if compact == "SUPP" { return true }
-        return false
+        PrintToolpathParser.role(fromComment: comment.trimmingCharacters(in: .whitespaces)).map { $0 == .support }
     }
 
     /// Exposed faces of the voxel solid as an STL mesh (mm).
@@ -294,22 +334,19 @@ enum GCodeToolpathReconstructor {
             indices: indices
         )
     }
+}
 
-    private static func axis(_ line: String, _ name: Character) -> Double? {
-        guard let idx = line.firstIndex(of: name) else { return nil }
-        var j = line.index(after: idx)
-        var buf = ""
-        while j < line.endIndex {
-            let c = line[j]
-            if c.isLetter { break }
-            if c == " " || c == "\t" {
-                if !buf.isEmpty { break }
-                j = line.index(after: j)
-                continue
-            }
-            buf.append(c)
-            j = line.index(after: j)
-        }
-        return Double(buf)
+extension VoxelSolid {
+    /// Nearest cell of a point.
+    func cell(at p: SIMD3<Double>) -> Int {
+        index(min(nx - 1, max(0, Int((p.x - minX) / dx))), min(ny - 1, max(0, Int((p.y - minY) / dy))), min(nz - 1, max(0, Int((p.z - minZ) / dz))))
+    }
+
+    var cellCenters: [SIMD3<Double>] {
+        var out: [SIMD3<Double>] = []
+        for z in 0..<nz { for y in 0..<ny { for x in 0..<nx where solid[index(x, y, z)] {
+            out.append(SIMD3(minX + (Double(x) + 0.5) * dx, minY + (Double(y) + 0.5) * dy, minZ + (Double(z) + 0.5) * dz))
+        } } }
+        return out
     }
 }

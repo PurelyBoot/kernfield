@@ -720,6 +720,7 @@ enum OpenCASCADEBRepService {
                 "Save \"\(escape(stlURL.path))\";"
             ]
         case .interference(let mshURL, _):
+            if hasImportedBody { statements += smallestImportedMeshSize }
             statements += ["Mesh.MeshSizeFromCurvature = 12;", "Mesh 2;", "Save \"\(escape(mshURL.path))\";"]
         case .preview(let mshURL, let bodyMapURL):
             // No Coherence: volume tags must stay those of the history so every
@@ -739,7 +740,7 @@ enum OpenCASCADEBRepService {
             // Imported parts have thousands of faces: a lighter display mesh
             // keeps every edit at seconds.
             statements += hasImportedBody
-                ? ["Mesh.MeshSizeFromCurvature = 12;", "Mesh.MinimumCirclePoints = 12;"]
+                ? smallestImportedMeshSize + ["Mesh.MeshSizeFromCurvature = 12;", "Mesh.MinimumCirclePoints = 12;"]
                 : ["Mesh.MeshSizeFromCurvature = 24;", "Mesh.MinimumCirclePoints = 24;"]
             statements += [
                 "Mesh 2;",
@@ -748,6 +749,21 @@ enum OpenCASCADEBRepService {
         }
         return statements
     }
+
+    /// Curved imported faces can have almost sharp spots. Without a smallest
+    /// size Gmsh would mesh those forever.
+    private static let smallestImportedMeshSize = [
+        "kfSizeOf[] = Volume{:}; kfLow[] = {1e30, 1e30, 1e30}; kfHigh[] = {-1e30, -1e30, -1e30};",
+        "For kfI In {0:#kfSizeOf[]-1}",
+        "  kfBox[] = BoundingBox Volume{kfSizeOf[kfI]};",
+        "  For kfJ In {0:2}",
+        "    kfLow[kfJ] = Min(kfLow[kfJ], kfBox[kfJ]); kfHigh[kfJ] = Max(kfHigh[kfJ], kfBox[kfJ + 3]);",
+        "  EndFor",
+        "EndFor",
+        "If (#kfSizeOf[] > 0 && kfHigh[0] < 1e29)",
+        "  Mesh.MeshSizeMin = Sqrt((kfHigh[0]-kfLow[0])^2 + (kfHigh[1]-kfLow[1])^2 + (kfHigh[2]-kfLow[2])^2) / 400;",
+        "EndIf"
+    ]
 
     /// Selects the curves of `all` that match the stored edge references. An
     /// exact bounding-box match wins; otherwise the nearest edge is accepted

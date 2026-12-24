@@ -65480,6 +65480,276 @@
           }
         }
       }
+    },
+    " · support left out" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " · Stützmaterial weggelassen"
+          }
+        }
+      }
+    },
+    "%d curved and flat faces, %d exact bores, average deviation %.2f mm" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d gekrümmte und ebene Flächen, %d exakte Bohrungen, mittlere Abweichung %.2f mm"
+          }
+        }
+      }
+    },
+    "Activate the part you sliced, then open its .bgcode or .gcode. Kernfield reads walls, infill and material from the print file, lays the print onto the active part and takes over loads, supports and preserved faces. Support, skirt and purge lines are left out." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiviere das Bauteil, zu dem der Druck gehört, und öffne dann seine .bgcode- oder .gcode-Datei. Kernfield liest Wände, Infill und Material aus der Druckdatei, legt den Druck auf das aktive Bauteil und übernimmt Lasten, Lager und erhaltene Flächen. Stützmaterial, Skirt und Spüllinien werden weggelassen."
+          }
+        }
+      }
+    },
+    "Building a STEP solid with curved faces…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "STEP-Volumenkörper mit gekrümmten Flächen wird erstellt…"
+          }
+        }
+      }
+    },
+    "Exported STEP solid: %@ – %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "STEP-Volumenkörper exportiert: %@ – %@."
+          }
+        }
+      }
+    },
+    "Exported STEP solid: %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "STEP-Volumenkörper exportiert: %@."
+          }
+        }
+      }
+    },
+    "FEM then calculates with the real plastic content of every cell. The stiffness of infill is an estimate (density to the power of 1.5); test a printed part before relying on it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die FEM rechnet dann mit dem tatsächlichen Kunststoffanteil jeder Zelle. Die Steifigkeit des Infills ist eine Schätzung (Dichte hoch 1,5). Prüfe ein gedrucktes Teil, bevor du dich darauf verlässt."
+          }
+        }
+      }
+    },
+    "From .%@ · %d layers of %.2f mm%@%@ · %.1f cm³ plastic in %.1f cm³ (%.0f %% filled) · FEM cells ≈ %.2f mm" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus .%@ · %d Schichten zu %.2f mm%@%@ · %.1f cm³ Kunststoff in %.1f cm³ (%.0f %% gefüllt) · FEM-Zellen ≈ %.2f mm"
+          }
+        }
+      }
+    },
+    "Material from the print file: %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Material aus der Druckdatei: %@."
+          }
+        }
+      }
+    },
+    "Open .bgcode / .gcode…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ".bgcode / .gcode öffnen…"
+          }
+        }
+      }
+    },
+    "Placed on %@: turned by %.0f°, %.0f %% of the print lies inside it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf %@ gelegt: um %.0f° gedreht, %.0f %% des Drucks liegen darin."
+          }
+        }
+      }
+    },
+    "Print imported: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Druck importiert: %@"
+          }
+        }
+      }
+    },
+    "Printed part from .bgcode / .gcode" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Druckteil aus .bgcode / .gcode"
+          }
+        }
+      }
+    },
+    "Printed part: %.0f %% of its volume is plastic (walls and infill from the print file). Infill carries less than walls; stresses refer to the plastic itself." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Druckteil: %.0f %% des Volumens sind Kunststoff (Wände und Infill aus der Druckdatei). Infill trägt weniger als Wände; die Spannungen gelten für den Kunststoff selbst."
+          }
+        }
+      }
+    },
+    "Reading the print and finding its place on the part…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Druck wird gelesen und auf das Bauteil gelegt…"
+          }
+        }
+      }
+    },
+    "Taken over: %lld loads, %lld supports, %lld load cases, %lld preserved faces." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übernommen: %lld Lasten, %lld Lager, %lld Lastfälle, %lld erhaltene Flächen."
+          }
+        }
+      }
+    },
+    "Takes the smoothed proposal into the CAD studio as an editable solid. Earlier bodies are suppressed; edit the result there and use Check in FEM." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übernimmt den geglätteten Vorschlag als bearbeitbaren Volumenkörper ins CAD-Studio. Frühere Körper werden unterdrückt. Bearbeite das Ergebnis dort und nutze „In FEM prüfen“."
+          }
+        }
+      }
+    },
+    "The project changed while the print was read. Import it again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Projekt hat sich geändert, während der Druck gelesen wurde. Importiere ihn noch einmal."
+          }
+        }
+      }
+    },
+    "Wait for the running calculation before importing a print." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Warte die laufende Berechnung ab, bevor du einen Druck importierst."
+          }
+        }
+      }
+    },
+    "Writes a STEP solid that CAD programs open as a regular body and can cut. Curved areas become smooth spline faces, flat faces stay flat and round holes become exact cylinders. This takes some seconds." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schreibt einen STEP-Volumenkörper, den CAD-Programme als normalen Körper öffnen und schneiden können. Gekrümmte Bereiche werden glatte Spline-Flächen, ebene Flächen bleiben eben, runde Löcher werden exakte Zylinder. Das dauert einige Sekunden."
+          }
+        }
+      }
+    },
+    "the design part" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "das Konstruktionsteil"
+          }
+        }
+      }
+    },
+    "written with flat facets because no clean smooth body was found" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "mit ebenen Facetten geschrieben, weil kein sauberer glatter Körper gefunden wurde"
+          }
+        }
+      }
+    },
+    "⚠️ Built at an angle to the main axes: the lower strength across the layers is not checked." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⚠️ Schräg zu den Hauptachsen gedruckt: Die geringere Festigkeit quer zu den Schichten wird nicht geprüft."
+          }
+        }
+      }
+    },
+    "⚠️ Not taken over, set again: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⚠️ Nicht übernommen, bitte neu setzen: %@"
+          }
+        }
+      }
+    },
+    "⚠️ The part fits almost as well in another position. Check it in the preview." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⚠️ Das Teil passt in einer anderen Lage fast genauso gut. Prüfe die Lage in der Vorschau."
+          }
+        }
+      }
+    },
+    "⚠️ The print does not fit the active part, so it stays in the coordinates of the print bed. Set loads and supports again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⚠️ Der Druck passt nicht zum aktiven Bauteil und bleibt deshalb in den Koordinaten des Druckbetts. Setze Lasten und Lager neu."
+          }
+        }
+      }
+    },
+    "Printed part: the optimizer treats the whole envelope as solid plastic. Slice the new shape and import it again to check it as printed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Druckteil: Die Optimierung rechnet die ganze Hülle als massiven Kunststoff. Slice die neue Form und importiere sie wieder, um sie wie gedruckt zu prüfen."
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

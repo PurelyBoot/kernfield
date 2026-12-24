@@ -104,6 +104,7 @@ final class MeatPackAndGCodeTests: XCTestCase {
         G1 X30 Y0 E4
         G1 X30 Y10 E5
         ;TYPE:Solid infill
+        G0 X10 Y10
         G1 X0 Y10 E6
         G1 X0 Y0 E7
         """

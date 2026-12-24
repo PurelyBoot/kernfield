@@ -93,6 +93,9 @@ final class CalculiXSolverAdapter: SolverAdapter {
         await onProgress(L("Writing CalculiX job.inp…"), 0.35)
         var writer = inpWriter
         writer.bodyMaterials = bodyMaterials
+        if !settings.usesConformingMesh, let levels = CalculiXVoxelMesher.printLevels(casePath: casePath) {
+            writer.bodyMaterials = PrintedFill.materials(levels: levels, base: material)
+        }
         writer.solverMemoryGiB = Double(computeSettings.effectiveResources().memoryGiB)
         let (progressStream, progressContinuation) = AsyncStream<(String, Double)>.makeStream()
         let progressTask = Task {

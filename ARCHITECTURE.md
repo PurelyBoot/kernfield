@@ -224,7 +224,7 @@ A project is a directory `Name.kernfield` containing `project.json`,
   history instead: `STEPForCAD` copies it (selected parts only), caches it as
   `.brep` (reads about 10× faster on every edit) and adds one `importedBody` per
   solid (`parameters["solid"]`, `["scale"]`; above 250 solids one body).
-  `meshCADPart` writes the edited part as STEP and reuses the import sheet. G-code imports add a voxel sidecar. A new
+  `meshCADPart` writes the edited part as STEP and reuses the import sheet. G-code imports add a voxel sidecar (see “Printed parts”). A new
   STEP work mesh also has a hash-bound `.faces.json` sidecar, generated from the
   same Gmsh surface mesh (the .geo meshes once and saves both files itself;
   a second `-2 -o` pass would re-triangulate the STL and break the map). A
@@ -305,14 +305,39 @@ transformed or cut part never appears as the old STEP.
 
 ### STEP solids from meshes
 
-`FacetedBRepSTEPWriter` is the only STEP writer for meshes (Topo-Opt export, generative
-design, Open in CAD). It writes one `ADVANCED_FACE` per triangle with shared
+`SmoothSolidExport` writes meshes as STEP (Topo-Opt export, generative design, Open in
+CAD). `CADReadySurface` finds the flat faces. `PlateRepair` replaces plate outlines by
+lines with tangent arcs and restores walls and bores as exact planes and cylinders.
+`SmoothPatchBody` rasters the surface by dual contouring, `PatchLayout` lays an even quad
+grid along the shape, `SmoothPatchAssembly` shapes it and removes folds and crossings.
+Neighbouring patches merge into one face only where the joint is smooth; otherwise the
+face would leave its edges and CAD programs refuse to cut.
+`SmoothSTEPWriter` writes the B-rep. Several patch sizes are tried; without a clean body
+it falls back to `FacetedBRepSTEPWriter`, which simplifies in steps until no faces
+cross. That writer creates one `ADVANCED_FACE` per triangle with shared
 `EDGE_CURVE`s, a `MANIFOLD_SOLID_BREP` per piece and `BREP_WITH_VOIDS` for cavities.
 Open surfaces are refused. `STEPSolidExportTests` reads the files back.
 
 Size: `GenerativeDesignDomain.withFittingGrid` builds a coarser grid from the part
 instead of merging cells, and `TopologySmoothSurface` never leaves the occupied box of
 the original domain. All exports are in millimetres; only 3MF and STEP name the unit.
+
+### Printed parts
+
+`WorkbenchModel+PrintImport` reads a `.bgcode` / `.gcode` in the background.
+`PrintToolpathParser` keeps role, width, height and deposited volume of every move.
+`PrintAlignment` finds the rotation and shift that lay the print onto the active part
+(the print may be smaller than the design space); a poor fit keeps bed coordinates.
+`GCodeToolpathReconstructor` fills a voxel grid snapped to the faces of the design, and
+`PrintedFill` stores stiffness and density levels per cell in `VoxelSolid.printed`.
+`PrintSetupTransfer` moves loads, supports and preserved faces to the new surface.
+
+In FEM each level is an element body with a scaled material
+(`CalculiXVoxelMesher`, `kernfield-print.json` in the case); the elements stay
+connected. `CalculiXResultsReader` divides the smeared stress by the level, so results
+and safety factors refer to the plastic. A larger element size merges cells
+(`coarsenedPrint`), it never voxelizes the shell again. Optimizers use
+`withoutPrintData`, i.e. a solid envelope.
 
 ### Mesh advice and outdated results
 

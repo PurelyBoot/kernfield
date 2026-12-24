@@ -20,6 +20,8 @@ enum CalculiXVoxelMesherError: LocalizedError {
 /// One hex per solid voxel — avoids tet-split Jacobian failures in CalculiX.
 enum CalculiXVoxelMesher {
     static let meshFileName = "mesh.msh"
+    /// Stiffness and density of the part numbers in the mesh of a printed part.
+    static let printLevelsFileName = "kernfield-print.json"
 
     /// Writes gmsh MSH 2.2 with hex8 elements. Coordinates are scaled to metres
     /// (`millimetresToMetres`, default 0.001) to match CalculiX / Kernfield units.
@@ -31,7 +33,18 @@ enum CalculiXVoxelMesher {
     ) throws -> CalculiXMeshData {
         let mesh = try meshData(solid: solid, millimetresToMetres: millimetresToMetres)
         try writeMSH2(mesh: mesh, to: url)
+        let levels = url.deletingLastPathComponent().appendingPathComponent(printLevelsFileName)
+        if let fill = solid.validPrintData {
+            try JSONEncoder().encode(fill.levels).write(to: levels, options: .atomic)
+        } else {
+            try? FileManager.default.removeItem(at: levels)
+        }
         return mesh
+    }
+
+    static func printLevels(casePath: String) -> [PrintedFill.Level]? {
+        let url = URL(fileURLWithPath: casePath).appendingPathComponent(printLevelsFileName)
+        return (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode([PrintedFill.Level].self, from: $0) }
     }
 
     static func meshData(
@@ -86,6 +99,7 @@ enum CalculiXVoxelMesher {
         var elements: [CalculiXMeshData.Element] = []
         elements.reserveCapacity(solid.solidCellCount)
         var elemID = 1
+        let levels = solid.validPrintData?.cells
 
         // CalculiX / gmsh hex8: bottom CCW then top CCW (right-handed → positive Jacobian).
         for z in 0..<nz {
@@ -101,12 +115,18 @@ enum CalculiXVoxelMesher {
                         nodeID(x + 1, y + 1, z + 1),
                         nodeID(x, y + 1, z + 1)
                     ]
-                    elements.append(.init(id: elemID, nodeIDs: hex))
+                    let level = levels.map { Int($0[$0.startIndex + solid.index(x, y, z)]) } ?? 1
+                    elements.append(.init(id: elemID, nodeIDs: hex, body: max(level, 1)))
                     elemID += 1
                 }
             }
         }
 
+        if levels != nil {
+            // Element sets of the deck are written part by part.
+            elements.sort { ($0.body, $0.id) < ($1.body, $1.id) }
+            for i in elements.indices { elements[i].id = i + 1 }
+        }
         return CalculiXMeshData(nodes: nodes, elements: elements, elementType: "C3D8")
     }
 
@@ -130,7 +150,7 @@ enum CalculiXVoxelMesher {
         let gmshType = mesh.elementType == "C3D8" ? 5 : 4
         for e in mesh.elements {
             let nodes = e.nodeIDs.map(String.init).joined(separator: " ")
-            lines.append("\(e.id) \(gmshType) 2 1 1 \(nodes)")
+            lines.append("\(e.id) \(gmshType) 2 \(e.body) \(e.body) \(nodes)")
         }
         lines.append("$EndElements")
         try lines.joined(separator: "\n").appending("\n").write(to: url, atomically: true, encoding: .utf8)

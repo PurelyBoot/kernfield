@@ -224,7 +224,7 @@ enum TopologyResultExport {
         )
     }
 
-    /// STEP solid with one planar face per triangle. Prefer project `exports/` with versioned name when available.
+    /// STEP solid with curved faces, or flat ones for the plain voxel surface. Prefer project `exports/` with versioned name when available.
     @MainActor
     static func exportSTEP(
         designSpace: VoxelSolid,
@@ -234,11 +234,7 @@ enum TopologyResultExport {
         smoothing: TopologySurfaceSmoothing = .strong,
         field: [Float]? = nil,
         preserved: TopologyPreservedFaces? = nil
-    ) throws -> URL {
-        let solid = keptSolid(designSpace: designSpace, densities: densities)
-        let mesh = try smoothedShellMesh(from: solid, preserving: designSpace, smoothing: smoothing, field: field, preserved: preserved)
-        guard mesh.triangleCount > 0 else { throw TopologyResultExportError.emptyMesh }
-
+    ) async throws -> (url: URL, summary: SmoothSolidExport.Summary) {
         let stem = ProjectExportNaming.sanitizeStem("\(projectName)-topo-opt")
         let url: URL
         if let bundle = projectBundleURL {
@@ -255,8 +251,20 @@ enum TopologyResultExport {
             }
             url = chosen
         }
-        try FacetedBRepSTEPWriter.write(mesh: mesh, to: url, name: stem)
-        return url
+        let summary = try await Task.detached(priority: .userInitiated) { () -> SmoothSolidExport.Summary in
+            let solid = keptSolid(designSpace: designSpace, densities: densities)
+            let mesh = try smoothedShellMesh(from: solid, preserving: designSpace, smoothing: smoothing, field: field, preserved: preserved)
+            guard mesh.triangleCount > 0 else { throw TopologyResultExportError.emptyMesh }
+            return try writeSTEP(mesh: mesh, smoothing: smoothing, to: url, name: stem)
+        }.value
+        return (url, summary)
+    }
+
+    /// Without smoothing the flat voxel faces are wanted as they are.
+    nonisolated static func writeSTEP(mesh: STLMesh, smoothing: TopologySurfaceSmoothing, to url: URL, name: String) throws -> SmoothSolidExport.Summary {
+        if smoothing != .off { return try SmoothSolidExport.write(mesh: mesh, to: url, name: name) }
+        try FacetedBRepSTEPWriter.write(mesh: mesh, to: url, name: name)
+        return SmoothSolidExport.Summary(faces: 0, isSmooth: false)
     }
 
     /// Binary STL — versioned under project `exports/` when a project is open.

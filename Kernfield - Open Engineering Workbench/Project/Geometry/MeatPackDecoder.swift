@@ -55,10 +55,12 @@ enum MeatPackDecoder {
                     cmdPending = 0
                     continue
                 }
-                // Single 0xFF while disabled: pass through; while enabled: treat as full-width start — rare.
                 cmdPending = 0
-                if !packingEnabled {
-                    out.append(b)
+                out.append(b)
+                // While packing, a single 0xFF announces two literal characters, e.g. “P5” or “J-”.
+                if packingEnabled, i < bytes.count {
+                    out.append(bytes[i])
+                    i += 1
                 }
                 continue
             }

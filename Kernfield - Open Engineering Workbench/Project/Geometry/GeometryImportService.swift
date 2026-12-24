@@ -62,6 +62,8 @@ struct ImportedGeometry: Sendable {
     var masterRelativePath: String? = nil
     /// Parts left out / mirrored when the work mesh was built from the STEP.
     var stepAssemblySelection: STEPAssemblySelection? = nil
+    /// Where a print lies on the part it was made from.
+    var printAlignment: PrintAlignment? = nil
 }
 
 /// In-flight STEP import: master stored, draft preview tessellated, awaiting scale/quality.
@@ -526,20 +528,21 @@ struct GeometryImportService {
         )
     }
 
-    /// Decodes G-code / Prusa bgcode → voxel solid → STL under geometry/.
+    /// Decodes G-code / Prusa bgcode → voxel solid → STL under geometry/. With `design` the
+    /// print is laid onto the part it was made from.
     func importToolpath(
         from sourceURL: URL,
-        intoProjectBundle bundleURL: URL?
+        intoProjectBundle bundleURL: URL?,
+        design: STLMesh? = nil,
+        contact: [SIMD3<Double>] = []
     ) throws -> ImportedGeometry {
         let ext = sourceURL.pathExtension.lowercased()
         let gcodeText: String
-        var nozzle: Double?
-        var layerH: Double?
+        var metadata: BgcodeMetadata?
         if ext == "bgcode" {
             let decoded = try BgcodeDecoder.decode(fileAt: sourceURL)
             gcodeText = decoded.gcodeASCII
-            nozzle = decoded.metadata.nozzleDiameterMm
-            layerH = decoded.metadata.layerHeightMm
+            metadata = decoded.metadata
         } else {
             gcodeText = try String(contentsOf: sourceURL, encoding: .utf8)
         }
@@ -547,9 +550,9 @@ struct GeometryImportService {
         let reconstructed: GCodeReconstructionResult
         do {
             reconstructed = try GCodeToolpathReconstructor.reconstruct(
-                gcode: gcodeText,
-                nozzleDiameterMm: nozzle,
-                layerHeightMm: layerH
+                path: PrintToolpathParser.parse(gcode: gcodeText, metadata: metadata),
+                design: design,
+                contact: contact
             )
         } catch {
             throw GeometryImportError.reconstructionFailed(error.localizedDescription)
@@ -586,18 +589,20 @@ struct GeometryImportService {
             voxelRelative = voxelURL.path
         }
 
-        let supportNote = reconstructed.excludedSupportSegmentCount > 0
-            ? String(format: L(" · excluded %d support segments"), reconstructed.excludedSupportSegmentCount)
-            : ""
+        let supportNote = reconstructed.excludedSupportSegmentCount > 0 ? L(" · support left out") : ""
+        let solid = reconstructed.solid, fill = solid.printed
+        let envelope = Double(solid.solidCellCount) * solid.dx * solid.dy * solid.dz
         let summary = String(
-            format: L("From .%@ · %d layers · %d part extrusion segments%@ · nozzle %.2f mm · %d voxels (direct solid, pitch ≈ %.2f mm)"),
+            format: L("From .%@ · %d layers of %.2f mm%@%@ · %.1f cm³ plastic in %.1f cm³ (%.0f %% filled) · FEM cells ≈ %.2f mm"),
             ext,
             reconstructed.layerCount,
-            reconstructed.extrusionSegmentCount,
+            reconstructed.layerHeightMm,
+            fill?.filamentType.map { " · " + $0 } ?? "",
             supportNote,
-            reconstructed.nozzleDiameterMm,
-            reconstructed.solid.solidCellCount,
-            reconstructed.solid.effectiveCellMillimetres
+            (fill?.depositedVolume ?? envelope) / 1000,
+            envelope / 1000,
+            min(100, (fill?.depositedVolume ?? envelope) / envelope * 100),
+            solid.effectiveCellMillimetres
         )
 
         return ImportedGeometry(
@@ -610,7 +615,8 @@ struct GeometryImportService {
             detailSummary: summary,
             voxelSolid: reconstructed.solid,
             voxelRelativePath: voxelRelative,
-            toolpathRelativePath: keepsToolpath ? relativePath(of: sidecar, bundleURL: bundleURL) : nil
+            toolpathRelativePath: keepsToolpath ? relativePath(of: sidecar, bundleURL: bundleURL) : nil,
+            printAlignment: reconstructed.alignment
         )
     }
 

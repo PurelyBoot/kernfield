@@ -23,7 +23,7 @@ extension WorkbenchModel {
         }
         let solid: VoxelSolid
         if let cached = cachedImportedVoxelSolid {
-            solid = cached
+            solid = cached.withoutPrintData
         } else if let mesh {
             solid = try STLMeshPrep.voxelize(mesh: mesh, cellSizeMillimetres: max(0.2, femSettings.elementSizeMillimetres))
         } else {
@@ -234,7 +234,7 @@ extension WorkbenchModel {
                     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                     let stem = ProjectExportNaming.sanitizeStem("\(projectName)-generative-\(result.process.shortTitle)")
                     let url = ProjectExportNaming.nextVersionedURL(directory: folder, stem: stem, ext: "step")
-                    try FacetedBRepSTEPWriter.write(mesh: mesh, to: url, name: stem)
+                    try SmoothSolidExport.write(mesh: mesh, to: url, name: stem)
                     return "\(importFolder)/\(url.lastPathComponent)"
                 }.value
                 var feature = CADFeature.primitive(.importedBody)

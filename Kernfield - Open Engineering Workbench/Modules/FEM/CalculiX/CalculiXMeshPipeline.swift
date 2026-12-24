@@ -174,7 +174,7 @@ struct CalculiXMeshPipeline {
             if let stlMesh { input.refinementPoints = settings.tetMesh.refinements.map { GmshTetMesh.samplePoints($0, stlMesh: stlMesh) } }
             try GmshTetMesh.script(input).write(to: folder.appendingPathComponent(CalculiXCaseBuilder.meshScriptFileName), atomically: true, encoding: .utf8)
             // Parts and results of the previous mesh no longer apply.
-            for name in [CalculiXVoxelMesher.meshFileName, FEMMeshAssembly.fileName] {
+            for name in [CalculiXVoxelMesher.meshFileName, CalculiXVoxelMesher.printLevelsFileName, FEMMeshAssembly.fileName] {
                 try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
             }
         }
@@ -224,7 +224,11 @@ struct CalculiXMeshPipeline {
             throw ComputeBackendError.executionFailed("FEM mesh size must be finite.")
         }
         let solid: VoxelSolid
-        if let stored = VoxelSolidStore.loadIfPresent(nextToSTL: stlURL),
+        let stored = VoxelSolidStore.loadIfPresent(nextToSTL: stlURL)
+        if let stored, stored.validPrintData != nil {
+            // The print file knows no finer detail than its own cells.
+            solid = stored.coarsenedPrint(cellMillimetres: target)
+        } else if let stored,
            stored.solidCellCount > 0, stored.effectiveCellMillimetres <= target * 1.05 {
             solid = stored
         } else {

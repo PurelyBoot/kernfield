@@ -1,5 +1,21 @@
 # Kernfield 1.13 · Build 1
 
+**1.13.7:** the Topo-Opt STEP export writes smooth faces.
+Curved areas become even spline surfaces without ripples, flat faces stay flat, and
+round holes and rounded plate corners become exact cylinders. A typical part has about
+1,000 faces instead of tens of thousands of triangles and can be cut and joined in
+Fusion. Small ledges can be rounded by up to about 2 mm. Very fine lattices often have no
+clean smooth body; Kernfield then writes flat facets and says so. The STL keeps its mesh.
+Export older files again: some contained crossing faces, which stops cuts in CAD.
+**Printed parts:** activate the part you sliced, then open its `.bgcode` or `.gcode` in
+Geometry. Kernfield turns the print back onto the part, reads walls, infill and
+filament, and takes over loads, supports, load cases and preserved faces. FEM then
+uses the plastic content of every cell instead of a solid block. Packed `.bgcode` files
+are now decoded without errors and arcs (G2/G3) are read; import earlier prints again.
+Limits: infill stiffness is an estimate (density to the power of 1.5), layer strength is
+checked only for parts built along a main axis, bolts and bearings must be set again,
+and Topo-Opt treats the printed envelope as solid plastic.
+
 **1.13.6:** when curved tetrahedra turn inside out at very
 small CAD faces, Kernfield meshes again with straight element edges, still second
 order, and says so in the Mesh step and in the result checks. Press fits need the

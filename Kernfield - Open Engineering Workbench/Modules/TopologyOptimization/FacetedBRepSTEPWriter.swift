@@ -25,7 +25,9 @@ enum FacetedBRepSTEPWriter {
         var edges: [Edge] = []
         /// Per triangle and side: edge index and whether it runs along the edge.
         var sides: [[(edge: Int, forward: Bool)]] = []
-        /// Triangles of each solid: outer shell first, then its cavities.
+        struct Face { var normal: SIMD3<Double>; var loops: [[(triangle: Int, side: Int)]] }
+        var faces: [Face] = []
+        /// Faces of each solid: outer shell first, then its cavities.
         var solids: [[[Int]]] = []
 
         init(mesh: STLMesh) throws {
@@ -49,7 +51,79 @@ enum FacetedBRepSTEPWriter {
             }
             guard !triangles.isEmpty else { throw Failure.emptyMesh }
             try connect()
+        }
+
+        init(points: [SIMD3<Double>], triangles: [SIMD3<Int>]) throws {
+            self.points = points
+            self.triangles = triangles
+            try connect()
             try group()
+            findFaces()
+        }
+
+        /// Joins triangles in one plane to faces and traces their outlines.
+        private mutating func findFaces() {
+            var users = [[(triangle: Int, side: Int)]](repeating: [], count: edges.count)
+            for (t, side) in sides.enumerated() { for k in 0..<3 { users[side[k].edge].append((t, k)) } }
+            let normals = triangles.map { simd_cross(points[$0.y] - points[$0.x], points[$0.z] - points[$0.x]) }
+            var faceOf = [Int](repeating: -1, count: triangles.count)
+            let order = triangles.indices.sorted { simd_length_squared(normals[$0]) > simd_length_squared(normals[$1]) }
+            for seed in order where faceOf[seed] < 0 {
+                let number = faces.count, length = simd_length(normals[seed])
+                let n = length > 0 ? normals[seed] / length : SIMD3(0, 0, 1), d = simd_dot(n, points[triangles[seed].x])
+                var region = [seed], next = 0
+                faceOf[seed] = number
+                while next < region.count, length > 1e-9 {
+                    for s in sides[region[next]] {
+                        for user in users[s.edge] where faceOf[user.triangle] < 0 {
+                            let tri = triangles[user.triangle]
+                            guard simd_dot(normals[user.triangle], n) > 0, (0..<3).allSatisfy({ abs(simd_dot(n, points[tri[$0]]) - d) < 1e-6 }) else { continue }
+                            faceOf[user.triangle] = number
+                            region.append(user.triangle)
+                        }
+                    }
+                    next += 1
+                }
+                if region.count > 1, let loops = outline(region, number, faceOf, users, n) {
+                    faces.append(Face(normal: n, loops: loops))
+                } else {
+                    for t in region where t != seed { faceOf[t] = -1 }
+                    faces.append(Face(normal: n, loops: [(0..<3).map { (seed, $0) }]))
+                }
+            }
+            solids = solids.map { $0.map { shell in
+                var seen = Set<Int>()
+                return shell.map { faceOf[$0] }.filter { seen.insert($0).inserted }
+            } }
+        }
+
+        /// Outer loop first, then holes. Nil if the outline touches itself.
+        private func outline(_ region: [Int], _ number: Int, _ faceOf: [Int], _ users: [[(triangle: Int, side: Int)]], _ n: SIMD3<Double>) -> [[(triangle: Int, side: Int)]]? {
+            func across(_ t: Int, _ k: Int) -> (triangle: Int, side: Int) { users[sides[t][k].edge].first { $0.triangle != t } ?? (t, k) }
+            func isBorder(_ t: Int, _ k: Int) -> Bool { faceOf[across(t, k).triangle] != number }
+            var done = Set<Int>(), corners = Set<Int>(), outer: [[(triangle: Int, side: Int)]] = [], holes: [[(triangle: Int, side: Int)]] = []
+            for t in region { for k in 0..<3 where isBorder(t, k) && !done.contains(3 * t + k) {
+                var loop: [(triangle: Int, side: Int)] = [], here = (triangle: t, side: k), area = SIMD3<Double>.zero
+                let origin = points[triangles[t][k]]
+                repeat {
+                    loop.append(here)
+                    done.insert(3 * here.triangle + here.side)
+                    let from = triangles[here.triangle][here.side], to = triangles[here.triangle][(here.side + 1) % 3]
+                    guard corners.insert(from).inserted else { return nil }
+                    area += simd_cross(points[from] - origin, points[to] - origin)
+                    // Turn around the end point inside the face until its border.
+                    here.side = (here.side + 1) % 3
+                    var turns = 0
+                    while !isBorder(here.triangle, here.side) {
+                        let next = across(here.triangle, here.side)
+                        here = (next.triangle, (next.side + 1) % 3)
+                        turns += 1
+                        guard turns < 10_000 else { return nil }
+                    }
+                } while here != (triangle: t, side: k)
+                if simd_dot(area, n) > 0 { outer.append(loop) } else { holes.append(loop) }
+            } }
+            return outer.count == 1 ? outer + holes : nil
         }
 
         /// Pairs every side with the opposite side of its neighbour.
@@ -152,8 +226,20 @@ enum FacetedBRepSTEPWriter {
         }
     }
 
-    static func write(mesh: STLMesh, to url: URL, name: String = "KernfieldBody") throws {
-        let body = try Topology(mesh: mesh)
+    static func write(mesh: STLMesh, to url: URL, name: String = "KernfieldBody", options: CADReadySurface.Options = .init()) throws {
+        let raw = try Topology(mesh: mesh)
+        // Closer to the original there is less room for one wall to cut through another.
+        var best: (surface: CADReadySurface, crossings: Int)?
+        for factor in [1, 0.4, 0.15] {
+            var closer = options
+            closer.tolerance *= factor
+            let surface = CADReadySurface(points: raw.points, triangles: raw.triangles, sides: raw.sides, options: closer)
+            let crossings = SmoothPatchBody.crossings(surface.points, surface.triangles).count
+            if crossings < best?.crossings ?? .max { best = (surface, crossings) }
+            if crossings == 0 { break }
+        }
+        guard let surface = best?.surface else { throw Failure.emptyMesh }
+        let body = try Topology(points: surface.points, triangles: surface.triangles)
         let stamp = ISO8601DateFormatter().string(from: Date())
         let label = stepText(name)
         var text = """
@@ -181,40 +267,53 @@ enum FacetedBRepSTEPWriter {
         func triple(_ v: SIMD3<Double>) -> String { "('',(\(real(v.x)),\(real(v.y)),\(real(v.z))))" }
         func list(_ ids: [Int]) -> String { ids.map { "#\($0)" }.joined(separator: ",") }
 
-        let pointIDs = body.points.map { add("CARTESIAN_POINT" + triple($0)) }
-        let vertexIDs = pointIDs.map { add("VERTEX_POINT('',#\($0))") }
-        var edgeIDs: [Int] = []
-        edgeIDs.reserveCapacity(body.edges.count)
-        for edge in body.edges {
+        var pointIDs: [Int: Int] = [:], vertexIDs: [Int: Int] = [:], edgeIDs: [Int: Int] = [:]
+        func point(_ index: Int) -> Int {
+            if let id = pointIDs[index] { return id }
+            let id = add("CARTESIAN_POINT" + triple(body.points[index]))
+            pointIDs[index] = id
+            return id
+        }
+        func vertex(_ index: Int) -> Int {
+            if let id = vertexIDs[index] { return id }
+            let id = add("VERTEX_POINT('',#\(point(index)))")
+            vertexIDs[index] = id
+            return id
+        }
+        func edge(_ index: Int) -> Int {
+            if let id = edgeIDs[index] { return id }
+            let edge = body.edges[index]
+            let from = vertex(edge.from), to = vertex(edge.to)
             let direction = add("DIRECTION" + triple(simd_normalize(body.points[edge.to] - body.points[edge.from])))
             let vector = add("VECTOR('',#\(direction),1.)")
-            let line = add("LINE('',#\(pointIDs[edge.from]),#\(vector))")
-            edgeIDs.append(add("EDGE_CURVE('',#\(vertexIDs[edge.from]),#\(vertexIDs[edge.to]),#\(line),.T.)"))
+            let line = add("LINE('',#\(point(edge.from)),#\(vector))")
+            let id = add("EDGE_CURVE('',#\(from),#\(to),#\(line),.T.)")
+            edgeIDs[index] = id
+            return id
         }
-        func shell(_ triangles: [Int], reversed: Bool = false) -> Int {
-            var faces: [Int] = []
-            faces.reserveCapacity(triangles.count)
-            for t in triangles {
-                let triangle = body.triangles[t]
-                let corner = reversed ? SIMD3(triangle.x, triangle.z, triangle.y) : triangle
-                let a = body.points[corner.x], b = body.points[corner.y], c = body.points[corner.z]
-                let along = simd_normalize(b - a)
-                var normal = simd_cross(b - a, c - a)
-                if simd_length(normal) < 1e-14 {
-                    // Three points on a line: any plane through them keeps the shell closed.
-                    normal = simd_cross(along, abs(along.x) < 0.7 ? SIMD3(1, 0, 0) : SIMD3(0, 1, 0))
-                }
-                let axis = add("DIRECTION" + triple(simd_normalize(normal)))
-                let reference = add("DIRECTION" + triple(along))
-                let placement = add("AXIS2_PLACEMENT_3D('',#\(pointIDs[corner.x]),#\(axis),#\(reference))")
+        func shell(_ faces: [Int], reversed: Bool = false) -> Int {
+            var ids: [Int] = []
+            ids.reserveCapacity(faces.count)
+            for index in faces {
+                let face = body.faces[index], first = face.loops[0][0], corner = body.triangles[first.triangle]
+                let a = corner[first.side], b = corner[(first.side + 1) % 3]
+                let axis = add("DIRECTION" + triple(reversed ? -face.normal : face.normal))
+                let reference = add("DIRECTION" + triple(simd_normalize(body.points[b] - body.points[a])))
+                let placement = add("AXIS2_PLACEMENT_3D('',#\(point(a)),#\(axis),#\(reference))")
                 let plane = add("PLANE('',#\(placement))")
-                let sides = reversed ? Array(body.sides[t].reversed()) : body.sides[t]
-                let oriented = sides.map { add("ORIENTED_EDGE('',*,*,#\(edgeIDs[$0.edge]),\($0.forward != reversed ? ".T." : ".F."))") }
-                let loop = add("EDGE_LOOP('',(\(list(oriented))))")
-                let bound = add("FACE_OUTER_BOUND('',#\(loop),.T.)")
-                faces.append(add("ADVANCED_FACE('',(#\(bound)),#\(plane),.T.)"))
+                var bounds: [Int] = []
+                for (number, loop) in face.loops.enumerated() {
+                    let sides = (reversed ? loop.reversed() : loop).map { body.sides[$0.triangle][$0.side] }
+                    let oriented = sides.map { side -> Int in
+                        let curve = edge(side.edge)
+                        return add("ORIENTED_EDGE('',*,*,#\(curve),\(side.forward != reversed ? ".T." : ".F."))")
+                    }
+                    let path = add("EDGE_LOOP('',(\(list(oriented))))")
+                    bounds.append(add("\(number == 0 ? "FACE_OUTER_BOUND" : "FACE_BOUND")('',#\(path),.T.)"))
+                }
+                ids.append(add("ADVANCED_FACE('',(\(list(bounds))),#\(plane),.T.)"))
             }
-            return add("CLOSED_SHELL('',(\(list(faces))))")
+            return add("CLOSED_SHELL('',(\(list(ids))))")
         }
         var items: [Int] = []
         for solid in body.solids {

@@ -439,6 +439,7 @@ struct CalculiXInpWriter {
             assembly.fixedDOFs += sliding.fixed
             assembly.equations += sliding.equations
         } else {
+            assembly.bodyMaterials = bodyMaterials
             if settings.temperature.isEnabled, settings.analysisKind == .staticLinear { assembly.temperature = settings.temperature }
             if !isModal, let rotation = settings.rotation, rotation.revolutionsPerMinute != 0 {
                 assembly.centrifugal = try FEMDeckAssemblyBuilder.centrifugalLine(rotation, systems: settings.coordinateSystems)
@@ -958,7 +959,9 @@ struct CalculiXInpWriter {
         }
 
         guard !elements.isEmpty else { throw CalculiXInpWriterError.emptyMesh }
-        return CalculiXMeshData(nodes: nodes, elements: elements, elementType: elementTypeName).separatingBodies()
+        let mesh = CalculiXMeshData(nodes: nodes, elements: elements, elementType: elementTypeName)
+        // The cells of a printed part differ in density but are one piece.
+        return elementTypeName == "C3D8" ? mesh : mesh.separatingBodies()
     }
 
     private static func chunkedCSV(_ values: [Int], perLine: Int) -> [String] {

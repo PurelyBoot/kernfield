@@ -105,9 +105,11 @@ struct VoxelSolid: Equatable, Sendable, Codable {
     var dz: Double
     /// Occupancy in z-major layout: `(z * ny + y) * nx + x`.
     var solid: [Bool]
+    /// Material of a part read from a print file; nil = solid everywhere.
+    var printed: PrintedFill? = nil
 
     enum CodingKeys: String, CodingKey {
-        case nx, ny, nz, minX, minY, minZ, dx, dy, dz, solidBitsBase64
+        case nx, ny, nz, minX, minY, minZ, dx, dy, dz, solidBitsBase64, printed
     }
 
     init(
@@ -144,6 +146,7 @@ struct VoxelSolid: Equatable, Sendable, Codable {
             bits[i] = ((byte >> (i % 8)) & 1) == 1
         }
         solid = bits
+        printed = try c.decodeIfPresent(PrintedFill.self, forKey: .printed)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -162,6 +165,7 @@ struct VoxelSolid: Equatable, Sendable, Codable {
             packed[i / 8] |= (1 << (i % 8))
         }
         try c.encode(packed.base64EncodedString(), forKey: .solidBitsBase64)
+        try c.encodeIfPresent(printed, forKey: .printed)
     }
 
     func index(_ x: Int, _ y: Int, _ z: Int) -> Int { (z * ny + y) * nx + x }

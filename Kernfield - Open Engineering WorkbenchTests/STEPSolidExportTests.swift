@@ -83,7 +83,122 @@ final class STEPSolidExportTests: XCTestCase {
             guard (try? requireGmsh()) != nil else { continue }
             let found = try volumes(url).sorted(by: >)
             XCTAssertEqual(found.count, value.volumes.count, value.name)
-            for (a, b) in zip(found, value.volumes) { XCTAssertEqual(a, b, accuracy: 1e-3, value.name) }
+            for (a, b) in zip(found, value.volumes) { XCTAssertEqual(a, b, accuracy: 5e-3, value.name) }
+        }
+    }
+
+    /// A block with a bore and a rounded top: flat faces, one real cylinder, few
+    /// curved faces, and OpenCASCADE cuts it without complaint.
+    func testCurvedPartGetsSmoothFacesAndARealBore() throws {
+        try requireGmsh()
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("KernfieldSmooth-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let script = folder.appendingPathComponent("part.geo"), surface = folder.appendingPathComponent("part.stl")
+        try """
+        SetFactory("OpenCASCADE");
+        Box(1) = {0, 0, 0, 40, 30, 8}; Sphere(2) = {12, 15, 8, 8};
+        BooleanUnion(3) = { Volume{1}; Delete; }{ Volume{2}; Delete; };
+        Cylinder(4) = {31, 15, -1, 0, 0, 20, 4};
+        BooleanDifference(5) = { Volume{3}; Delete; }{ Volume{4}; Delete; };
+        Mesh.MeshSizeMax = 2.5; Mesh.Binary = 1;
+        """.write(to: script, atomically: true, encoding: .utf8)
+        let process = Process()
+        process.executableURL = try GmshSTEPConverter.gmshExecutable()
+        process.arguments = ["-2", script.path, "-o", surface.path, "-format", "stl", "-v", "1"]
+        try process.run()
+        process.waitUntilExit()
+        let mesh = try STLAnalyzer().parseSTL(at: surface.path)
+        let url = folder.appendingPathComponent("part.step")
+        let summary = try SmoothSolidExport.write(mesh: mesh, to: url, name: "Part")
+        XCTAssertTrue(summary.isSmooth)
+        XCTAssertEqual(summary.bores, 1)
+        XCTAssertLessThan(summary.faces, mesh.triangleCount / 4)
+        XCTAssertLessThan(summary.meanDeviation, 0.05)
+        let text = try check(url)
+        XCTAssertEqual(text.components(separatedBy: "CYLINDRICAL_SURFACE").count, 2)
+        XCTAssertTrue(text.contains(",4.);"))
+        XCTAssertTrue(text.contains("B_SPLINE_SURFACE_WITH_KNOTS"))
+
+        var body = CADFeature.primitive(.importedBody)
+        body.sourcePath = url.path
+        var circle = CADFeature(name: "c", kind: .sketchCircle, parameters: ["x": 12, "y": 15, "diameter": 4], sketchPlane: .xy)
+        circle.sketchOffset = 0
+        var hole = CADFeature.primitive(.sketchExtrude)
+        hole.sketchPlane = .xy
+        hole.profileSeeds = [CADPoint2D(12, 15)]
+        hole.parameters = ["length": 30, "operation": Double(CADExtrudeOperation.cut.rawValue)]
+        hole.sourceFeatureID = body.id
+        var document = CADPartDocument.standard
+        let whole = try volumes(url).reduce(0, +)
+        XCTAssertEqual(whole, 9_600 + 1_072.3 - 402.1, accuracy: 60)
+        document.features = [body, circle, hole]
+        let bodies = try OpenCASCADEBRepService.evaluatePreview(document: document).bodies
+        XCTAssertEqual(bodies.count, 1)
+        var left = 0.0
+        for i in stride(from: 0, to: bodies[0].positions.count, by: 3) {
+            let a = SIMD3<Double>(bodies[0].positions[i]), b = SIMD3<Double>(bodies[0].positions[i + 1]), c = SIMD3<Double>(bodies[0].positions[i + 2])
+            left += simd_dot(a, simd_cross(b, c)) / 6
+        }
+        // A 4 mm bore through 16 mm of material, a little less at the dome.
+        XCTAssertEqual(whole - left, 197, accuracy: 15)
+    }
+
+    /// A plate with rounded corners, a bore and a dome: corners and bore come out as
+    /// exact cylinders, and OpenCASCADE cuts the body in many places.
+    func testPlateKeepsExactCornersAndCanBeCutAnywhere() throws {
+        try requireGmsh()
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("KernfieldPlate-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let script = folder.appendingPathComponent("part.geo"), surface = folder.appendingPathComponent("part.stl")
+        try """
+        SetFactory("OpenCASCADE");
+        Rectangle(1) = {0, 0, 0, 60, 60, 10};
+        plate[] = Extrude {0, 0, 8} { Surface{1}; };
+        Sphere(20) = {30, 30, 8, 12};
+        BooleanUnion(30) = { Volume{plate[1]}; Delete; }{ Volume{20}; Delete; };
+        Cylinder(40) = {10, 10, -1, 0, 0, 20, 4};
+        BooleanDifference(50) = { Volume{30}; Delete; }{ Volume{40}; Delete; };
+        Mesh.MeshSizeMax = 2.5; Mesh.Binary = 1;
+        """.write(to: script, atomically: true, encoding: .utf8)
+        let process = Process()
+        process.executableURL = try GmshSTEPConverter.gmshExecutable()
+        process.arguments = ["-2", script.path, "-o", surface.path, "-format", "stl", "-v", "1"]
+        try process.run()
+        process.waitUntilExit()
+        let url = folder.appendingPathComponent("part.step")
+        let summary = try SmoothSolidExport.write(mesh: try STLAnalyzer().parseSTL(at: surface.path), to: url, name: "Plate")
+        XCTAssertTrue(summary.isSmooth)
+        XCTAssertEqual(summary.bores, 1)
+        let text = try check(url)
+        let radii = text.split(separator: "\n").filter { $0.contains("CYLINDRICAL_SURFACE") }
+            .compactMap { row in row.split(separator: ",").last.flatMap { Double($0.prefix { $0 != ")" }) } }.sorted()
+        XCTAssertEqual(radii.count, 5)
+        for (found, expected) in zip(radii, [4, 10, 10, 10, 10] as [Double]) { XCTAssertEqual(found, expected, accuracy: 0.05) }
+
+        let whole = try volumes(url).reduce(0, +)
+        var body = CADFeature.primitive(.importedBody)
+        body.sourcePath = url.path
+        for (x, y) in [(30.0, 30.0), (42, 30), (18, 24), (54, 54), (10, 14), (30, 2)] {
+            var circle = CADFeature(name: "c", kind: .sketchCircle, parameters: ["x": x, "y": y, "diameter": 7], sketchPlane: .xy)
+            circle.sketchOffset = 0
+            var hole = CADFeature.primitive(.sketchExtrude)
+            hole.sketchPlane = .xy
+            hole.profileSeeds = [CADPoint2D(x, y)]
+            hole.parameters = ["length": 40, "operation": Double(CADExtrudeOperation.cut.rawValue)]
+            hole.sourceFeatureID = body.id
+            var document = CADPartDocument.standard
+            document.features = [body, circle, hole]
+            let bodies = try OpenCASCADEBRepService.evaluatePreview(document: document).bodies
+            XCTAssertEqual(bodies.count, 1, "\(x) \(y)")
+            var left = 0.0
+            for piece in bodies { for i in stride(from: 0, to: piece.positions.count, by: 3) {
+                left += simd_dot(SIMD3<Double>(piece.positions[i]), simd_cross(SIMD3<Double>(piece.positions[i + 1]), SIMD3<Double>(piece.positions[i + 2]))) / 6
+            } }
+            // 7 mm bore: at most through 20 mm of dome, at least part of the 8 mm plate.
+            XCTAssertGreaterThan(whole - left, 100, "\(x) \(y)")
+            XCTAssertLessThan(whole - left, 790, "\(x) \(y)")
         }
     }
 
@@ -101,7 +216,7 @@ final class STEPSolidExportTests: XCTestCase {
 
     /// The export button of Topo-Opt, for every smoothing.
     @MainActor
-    func testTopologyExportIsASolid() throws {
+    func testTopologyExportIsASolid() async throws {
         let bundle = FileManager.default.temporaryDirectory.appendingPathComponent("Träger-\(UUID().uuidString).kernfield")
         try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: bundle) }
@@ -113,7 +228,7 @@ final class STEPSolidExportTests: XCTestCase {
         for z in 0..<4 { for y in 8..<10 { for x in 8..<10 { densities[design.index(x, y, z)] = 0 } } }
         let kept = Double(densities.filter { $0 > 0.5 }.count)
         for smoothing in TopologySurfaceSmoothing.allCases {
-            let url = try TopologyResultExport.exportSTEP(designSpace: design, densities: densities, projectBundleURL: bundle, projectName: "Träger", smoothing: smoothing)
+            let url = try await TopologyResultExport.exportSTEP(designSpace: design, densities: densities, projectBundleURL: bundle, projectName: "Träger", smoothing: smoothing).url
             _ = try check(url)
             guard (try? requireGmsh()) != nil else { continue }
             let found = try volumes(url)

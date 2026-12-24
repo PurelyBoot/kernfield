@@ -605,6 +605,11 @@ final class WorkbenchModel {
             return
         }
 
+        if ext == "bgcode" || ext == "gcode" {
+            Task { await importPrintedPart(from: url, projectBundleURL: projectBundleURL) }
+            return
+        }
+
         let accessed = url.startAccessingSecurityScopedResource()
         defer { if accessed { url.stopAccessingSecurityScopedResource() } }
 
@@ -3017,7 +3022,7 @@ final class WorkbenchModel {
             statusMessage = warning
             return
         }
-        guard let solid = cachedImportedVoxelSolid else {
+        guard let solid = cachedImportedVoxelSolid?.withoutPrintData else {
             let text = TopologyOptimizationError.noDesignSpace.errorDescription
                 ?? L("No design-space voxels.")
             topoStatusText = text
@@ -3147,7 +3152,7 @@ final class WorkbenchModel {
 
     /// Grid the current proposal lives on. A bionic run may use a coarser grid
     /// than the FEM case, so exports must not combine it with the case's voxels.
-    var topoProposalDesignSpace: VoxelSolid? { topoOptimizationResult?.solid ?? cachedImportedVoxelSolid }
+    var topoProposalDesignSpace: VoxelSolid? { topoOptimizationResult?.solid ?? cachedImportedVoxelSolid?.withoutPrintData }
 
     func formatTopoStress(_ pa: Double) -> String {
         if pa >= 1e6 { return String(format: "%.1f MPa", pa / 1e6) }
@@ -3260,15 +3265,23 @@ final class WorkbenchModel {
         }
     }
 
+    /// Fitting the curved faces takes some seconds and runs beside the interface.
     @MainActor
-    func exportTopologySTEP() {
+    func exportTopologySTEP() async {
         guard let solid = topoProposalDesignSpace, let densities = topoDensityField else {
             topoStatusText = TopologyResultExportError.noResult.errorDescription ?? L("No result.")
             statusMessage = topoStatusText
             return
         }
+        guard !isComputeBusy else { return }
+        isComputeBusy = true
+        computeProgress = 0.3
+        computeDetail = L("Building a STEP solid with curved faces…")
+        topoStatusText = computeDetail
+        statusMessage = computeDetail
+        defer { isComputeBusy = false }
         do {
-            let url = try TopologyResultExport.exportSTEP(
+            let (url, summary) = try await TopologyResultExport.exportSTEP(
                 designSpace: solid,
                 densities: densities,
                 projectBundleURL: projectBundleURL,
@@ -3277,10 +3290,14 @@ final class WorkbenchModel {
                 field: topoOptimizationResult?.surfaceField,
                 preserved: topoOptimizationResult?.preservedFaces
             )
-            topoStatusText = L("Exported STEP solid: \(url.lastPathComponent). Its surface consists of many small flat faces.")
+            computeProgress = 1
+            topoStatusText = topoSurfaceSmoothing == .off
+                ? L("Exported STEP solid: \(url.lastPathComponent).")
+                : L("Exported STEP solid: \(url.lastPathComponent) – \(summary.text).")
             statusMessage = topoStatusText
             NSWorkspace.shared.activateFileViewerSelecting([url])
         } catch {
+            computeProgress = 0
             topoStatusText = error.localizedDescription
             statusMessage = topoStatusText
         }

@@ -432,6 +432,10 @@ struct TopologyOptimizationModuleView: View {
             GroupBox("Design domain") {
                 VStack(alignment: .leading, spacing: 12) {
                     if let solid = model.cachedImportedVoxelSolid {
+                        if solid.validPrintData != nil {
+                            Label("Printed part: the optimizer treats the whole envelope as solid plastic. Slice the new shape and import it again to check it as printed.", systemImage: "printer")
+                                .font(.callout)
+                        }
                         LabeledContent {
                             Text("Cached voxel solid (FEM case / bgcode)")
                         } label: {
@@ -735,15 +739,16 @@ struct TopologyOptimizationModuleView: View {
                         .fieldInfo(L("Same surface as the STL, but the file names its unit (millimetres). Slicers and CAD programs then open it in the right size."))
 
                         Button("Export STEP…", systemImage: "square.and.arrow.up") {
-                            model.exportTopologySTEP()
+                            Task { await model.exportTopologySTEP() }
                         }
-                        .fieldInfo(L("Writes a STEP solid that CAD programs open as a regular body. Its surface consists of many small flat faces, so large parts can take a while to open."))
+                        .disabled(model.isComputeBusy)
+                        .fieldInfo(L("Writes a STEP solid that CAD programs open as a regular body and can cut. Curved areas become smooth spline faces, flat faces stay flat and round holes become exact cylinders. This takes some seconds."))
 
                         Button("Open in CAD", systemImage: "pencil.and.outline") {
                             Task { await model.sendTopologyResultToCAD() }
                         }
                         .disabled(model.isComputeBusy)
-                        .fieldInfo(L("Takes the smoothed proposal into the CAD studio as an editable solid (faceted B-rep). Earlier bodies are suppressed; edit the result there and use Check in FEM."))
+                        .fieldInfo(L("Takes the smoothed proposal into the CAD studio as an editable solid. Earlier bodies are suppressed; edit the result there and use Check in FEM."))
 
                         Button("Send to FEM for validation", systemImage: "cube") {
                             Task { await model.sendTopologyResultToFEM() }

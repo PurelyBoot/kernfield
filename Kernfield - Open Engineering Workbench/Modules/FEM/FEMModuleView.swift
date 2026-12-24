@@ -805,6 +805,9 @@ struct FEMModuleView: View {
                     .formStyle(.columns)
                     FEMNonlinearSettingsEditor()
 
+                    if let printed = model.printedPartSummary {
+                        Label(printed, systemImage: "printer").font(.callout)
+                    }
                     if let material = model.selectedFEMMaterial {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(material.elasticSummary)

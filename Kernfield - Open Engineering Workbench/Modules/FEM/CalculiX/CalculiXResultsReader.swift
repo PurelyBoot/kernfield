@@ -268,10 +268,10 @@ struct CalculiXResultsReader {
 
     func readNodalResults(from frdURL: URL) throws -> FEMNodalResults {
         let text = try String(contentsOf: frdURL, encoding: .utf8)
-        return try parseFRD(text)
+        return try parseFRD(text, printLevels: CalculiXVoxelMesher.printLevels(casePath: frdURL.deletingLastPathComponent().path))
     }
 
-    func parseFRD(_ text: String) throws -> FEMNodalResults {
+    func parseFRD(_ text: String, printLevels: [PrintedFill.Level]? = nil) throws -> FEMNodalResults {
         let lines = text.split(whereSeparator: \.isNewline).map(String.init)
 
         var positions: [Int: SIMD3<Double>] = [:]
@@ -393,6 +393,22 @@ struct CalculiXResultsReader {
         let sortedIDs = (inElements.isEmpty ? positions.keys.sorted() : positions.keys.filter(inElements.contains).sorted())
         var idToIndex: [Int: Int] = [:]
         idToIndex.reserveCapacity(sortedIDs.count)
+
+        if let printLevels, let highest = bodies.max(), highest <= printLevels.count {
+            // Cells of a printed part are smeared: walls or infill plus air. The plastic in
+            // them carries the stress divided by the relative strength of the cell.
+            var sums: [Int: (stiffness: Double, count: Double)] = [:]
+            for (element, body) in zip(elements, bodies) {
+                let stiffness = printLevels[max(body, 1) - 1].stiffness
+                for id in element.nodes { let old = sums[id] ?? (0, 0); sums[id] = (old.stiffness + stiffness, old.count + 1) }
+            }
+            for (id, sum) in sums where sum.stiffness > 0 {
+                guard let s = stresses[id] else { continue }
+                let f = sum.count / sum.stiffness
+                stresses[id] = (sxx: s.sxx * f, syy: s.syy * f, szz: s.szz * f, sxy: s.sxy * f, syz: s.syz * f, szx: s.szx * f)
+            }
+            bodies = [Int](repeating: 1, count: bodies.count)
+        }
 
         var nodes: [FEMNodalResults.Node] = []
         nodes.reserveCapacity(sortedIDs.count)
