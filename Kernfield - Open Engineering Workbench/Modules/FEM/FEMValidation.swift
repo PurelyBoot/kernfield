@@ -185,6 +185,27 @@ extension FEMValidation {
                 check.id == "case" ? .init(id: check.id, title: check.title, detail: caseProblem, state: .fail) : check
             }
         }
+        if !settings.loadCases.isEmpty {
+            // Judge the cases that will be solved, not only the one on screen.
+            let cases = settings.solvedLoadCases
+            var plain = settings.applying(cases[0])
+            plain.loadCases = []
+            plain.activeLoadCaseID = nil
+            var checks = readiness(hasGeometry: hasGeometry, material: material, settings: plain, hasCase: hasCase)
+            guard cases.count > 1 else { return checks }
+            for index in checks.indices {
+                if checks[index].id == "supports" {
+                    let loose = cases.first { !settings.applying($0).hasSupport }
+                    checks[index].state = loose == nil ? .pass : .fail
+                    checks[index].detail = loose.map { L("Load case “\($0.name)” has no support and could move freely.") } ?? L("Every load case is supported.")
+                } else if checks[index].id == "loads" {
+                    let isLoaded = cases.contains { settings.applying($0).hasLoad }
+                    checks[index].state = isLoaded ? .pass : .warning
+                    checks[index].detail = L("\(cases.count) load cases, each solved on its own: \(cases.map(\.name).joined(separator: ", ")).")
+                }
+            }
+            return checks
+        }
         let hasSupport = settings.hasSupport
         let hasLoad = settings.hasLoad
         if let problem = settings.assemblyProblem(material: material) {

@@ -65970,6 +65970,466 @@
           }
         }
       }
+    },
+    "%lld load cases" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Lastfälle"
+          }
+        }
+      }
+    },
+    "%lld load cases, each solved on its own. Stress and displacement are the largest of all cases." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Lastfälle, jeder einzeln gerechnet. Spannung und Verschiebung sind die größten Werte aller Fälle."
+          }
+        }
+      }
+    },
+    "%lld load cases, each solved on its own. The stress limit is checked in every case; the figures are the worst case." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Lastfälle, jeder einzeln gerechnet. Die Spannungsgrenze wird in jedem Fall geprüft; die Werte gelten für den ungünstigsten Fall."
+          }
+        }
+      }
+    },
+    "%lld load cases, each solved on its own: %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld Lastfälle, jeder einzeln gerechnet: %2$@."
+          }
+        }
+      }
+    },
+    "A combination adds the loads of several cases, as if they acted at the same time. Opposite forces then cancel. For loads that act one after the other, tick the cases instead." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Kombination addiert die Lasten mehrerer Fälle, als würden sie gleichzeitig wirken. Entgegengesetzte Kräfte heben sich dabei auf. Für Lasten, die nacheinander wirken, hake stattdessen die Fälle an."
+          }
+        }
+      }
+    },
+    "Add load case" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lastfall hinzufügen"
+          }
+        }
+      }
+    },
+    "At least one load case must stay ticked." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mindestens ein Lastfall muss angehakt bleiben."
+          }
+        }
+      }
+    },
+    "Attempt" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versuch"
+          }
+        }
+      }
+    },
+    "Copies the loads and supports shown below into a new load case. Changes below are saved in the case that is shown." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopiert die unten gezeigten Lasten und Lager in einen neuen Lastfall. Änderungen unten werden im gezeigten Lastfall gespeichert."
+          }
+        }
+      }
+    },
+    "Current loads" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktuelle Lasten"
+          }
+        }
+      }
+    },
+    "Delete this load case" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diesen Lastfall löschen"
+          }
+        }
+      }
+    },
+    "Design space. The part takes shape here during the run." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bauraum. Während der Rechnung entsteht hier das Bauteil."
+          }
+        }
+      }
+    },
+    "Each ticked case from FEM is solved on its own in every iteration, and the stress limit must hold in each. Cases count equally unless you change the weight. The computing time grows with the number of cases." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeder angehakte Fall aus der FEM wird in jeder Iteration einzeln gerechnet, und die Spannungsgrenze muss in jedem halten. Alle Fälle zählen gleich viel, solange du das Gewicht nicht änderst. Die Rechenzeit wächst mit der Anzahl der Fälle."
+          }
+        }
+      }
+    },
+    "Every load case is supported." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeder Lastfall ist gelagert."
+          }
+        }
+      }
+    },
+    "Every location shows the load case that is worst there. These values never occur together, so the part is drawn undeformed; choose one load case to see its deformation." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jede Stelle zeigt den Lastfall, der dort am ungünstigsten ist. Diese Werte treten nie gleichzeitig auf, daher ist das Bauteil unverformt gezeichnet. Wähle einen Lastfall, um seine Verformung zu sehen."
+          }
+        }
+      }
+    },
+    "Every ticked load case is solved on its own. FEM shows the worst value of all cases, and Topo-Opt builds one part that carries each of them. The weight only matters for Topo-Opt." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeder angehakte Lastfall wird einzeln gerechnet. Die FEM zeigt den ungünstigsten Wert aller Fälle, und die Topo-Opt baut ein Teil, das jeden davon trägt. Das Gewicht zählt nur für die Topo-Opt."
+          }
+        }
+      }
+    },
+    "Forces both sides of the middle plane of the design space to be equal, even if the loads are not." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macht beide Seiten der Mittelebene des Bauraums gleich, auch wenn die Lasten es nicht sind."
+          }
+        }
+      }
+    },
+    "Front and back equal (Y)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorne und hinten gleich (Y)"
+          }
+        }
+      }
+    },
+    "Left and right equal (X)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Links und rechts gleich (X)"
+          }
+        }
+      }
+    },
+    "Top and bottom equal (Z)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oben und unten gleich (Z)"
+          }
+        }
+      }
+    },
+    "Live view" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live-Ansicht"
+          }
+        }
+      }
+    },
+    "Live view of the current iteration" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live-Ansicht der aktuellen Iteration"
+          }
+        }
+      }
+    },
+    "Load case “%@” has no force and was left out." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lastfall „%@“ hat keine Kraft und wurde ausgelassen."
+          }
+        }
+      }
+    },
+    "Load case “%@” has no support and could move freely." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lastfall „%@“ hat kein Lager und könnte sich frei bewegen."
+          }
+        }
+      }
+    },
+    "Load cases" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lastfälle"
+          }
+        }
+      }
+    },
+    "Load cases used: %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verwendete Lastfälle: %@."
+          }
+        }
+      }
+    },
+    "Loads that act at different times belong in separate load cases. Save the loads below as the first case, then add more." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lasten, die zu verschiedenen Zeiten wirken, gehören in getrennte Lastfälle. Speichere die Lasten unten als ersten Fall und füge dann weitere hinzu."
+          }
+        }
+      }
+    },
+    "Models with bolts, bearings or contact solve only the load case shown here." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modelle mit Schrauben, Lagern oder Kontakt rechnen nur den hier gezeigten Lastfall."
+          }
+        }
+      }
+    },
+    "Only %lld of %lld load cases were solved. Start the solver again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur %1$lld von %2$lld Lastfällen wurden gerechnet. Starte den Löser erneut."
+          }
+        }
+      }
+    },
+    "Only linear static runs solve several load cases together. This analysis uses the load case shown here." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur linear-statische Rechnungen lösen mehrere Lastfälle zusammen. Diese Analyse nutzt den hier gezeigten Lastfall."
+          }
+        }
+      }
+    },
+    "Show and edit" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeigen und bearbeiten"
+          }
+        }
+      }
+    },
+    "Shown below" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unten gezeigt"
+          }
+        }
+      }
+    },
+    "Start: full design space. The first shape appears after the first iteration." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start: voller Bauraum. Die erste Form erscheint nach der ersten Iteration."
+          }
+        }
+      }
+    },
+    "Stiffness vs. full block over the iterations" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Steifigkeit gegenüber dem vollen Block über die Iterationen"
+          }
+        }
+      }
+    },
+    "Symmetry" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Symmetrie"
+          }
+        }
+      }
+    },
+    "The design space itself is not symmetric about the chosen plane. Only areas with a counterpart were mirrored." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Bauraum selbst ist zur gewählten Ebene nicht symmetrisch. Nur Bereiche mit Gegenstück wurden gespiegelt."
+          }
+        }
+      }
+    },
+    "The loads from FEM act together as one case. Create load cases in FEM → Loads if they act at different times." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Lasten aus der FEM wirken zusammen als ein Fall. Lege in FEM → Lasten Lastfälle an, wenn sie zu verschiedenen Zeiten wirken."
+          }
+        }
+      }
+    },
+    "The loads shown are not a saved load case. Runs use only them; choose “Show and edit” on a saved case to use all ticked ones." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die gezeigten Lasten sind kein gespeicherter Lastfall. Gerechnet wird nur mit ihnen. Wähle bei einem gespeicherten Fall „Zeigen und bearbeiten“, um alle angehakten zu nutzen."
+          }
+        }
+      }
+    },
+    "The next run solves %lld load cases, each on its own." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die nächste Rechnung löst %lld Lastfälle, jeden einzeln."
+          }
+        }
+      }
+    },
+    "The next run uses only “%@”." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die nächste Rechnung nutzt nur „%@“."
+          }
+        }
+      }
+    },
+    "The ticked load cases have different supports. On the tetrahedral mesh each run then solves only the load case shown here." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die angehakten Lastfälle haben verschiedene Lager. Auf dem Tetraedernetz löst jede Rechnung dann nur den hier gezeigten Lastfall."
+          }
+        }
+      }
+    },
+    "Two rigidly coupled moment faces of different load cases overlap (%@). Distribute the moment instead, or solve the cases one by one." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zwei starr gekoppelte Momentflächen verschiedener Lastfälle überlappen sich (%@). Verteile das Moment stattdessen, oder rechne die Fälle einzeln."
+          }
+        }
+      }
+    },
+    "Use" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nutzen"
+          }
+        }
+      }
+    },
+    "Use this load case in FEM and Topo-Opt" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diesen Lastfall in FEM und Topo-Opt nutzen"
+          }
+        }
+      }
+    },
+    "Worst value of all load cases" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ungünstigster Wert aller Lastfälle"
+          }
+        }
+      }
+    },
+    "symmetric" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "symmetrisch"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

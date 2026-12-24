@@ -94,6 +94,57 @@ final class FEMLiveSolverTests: XCTestCase {
 
     private func radius(_ p: SIMD3<Double>) -> Double { (p.x * p.x + p.y * p.y).squareRoot() }
 
+    /// Every step of a deck with several load cases must equal the case solved alone.
+    func testLoadCasesInOneRunMatchSingleRuns() async throws {
+        let part = try await part("cases", "Box(1)={0,0,0, 40,40,60};")
+        let bottom = try pick(part) { _, n in n.z < -0.9 }, side = try pick(part) { _, n in n.x < -0.9 }, top = try pick(part) { _, n in n.z > 0.9 }
+        for method in [FEMMeshMethod.tetrahedral, .voxel] {
+            var s = base(size: method == .voxel ? 5 : 10)
+            s.meshMethod = method
+            if method == .voxel { s.elementOrder = .first }
+            func add(_ name: String, _ support: FEMFaceRegion, loads: [FEMSurfaceLoad], gravity: Double = 0, torque: Double = 0, speed: Double = 0) {
+                var item = FEMLoadCase(name: name, gravityMagnitude: gravity, autoFixMinZ: false, surfaceSupports: [FEMSurfaceSupport(region: support)])
+                item.surfaceLoads = loads
+                if torque != 0 { item.surfaceMoments = [FEMSurfaceMoment(region: top, magnitudeNewtonMetres: torque)] }
+                if speed != 0 { item.rotation = FEMRotationLoad(revolutionsPerMinute: speed) }
+                s.loadCases.append(item)
+            }
+            add("Down and gravity", bottom, loads: [FEMSurfaceLoad(region: top, direction: .minusZ, magnitude: 5000)], gravity: 9.81)
+            add("Sideways", bottom, loads: [FEMSurfaceLoad(region: top, direction: .plusX, magnitude: 2000)])
+            add("Torque and speed", bottom, loads: [], torque: 30, speed: 20_000)
+            // The conforming mesh keeps one set of supports per run.
+            if method == .voxel { add("Held at the side", side, loads: [FEMSurfaceLoad(region: top, direction: .plusY, magnitude: 800)]) }
+            add("Back at the bottom", bottom, loads: [FEMSurfaceLoad(region: top, direction: .minusY, magnitude: 900)])
+            s.apply(s.loadCases[0])
+
+            // Gmsh numbers its nodes differently in every run, so all decks share one mesh.
+            let adapter = CalculiXSolverAdapter(compute: part.backend, computeSettings: part.settings)
+            let url = try adapter.prepareCase(caseName: "kflive_cases", stlPath: part.stl.path, settings: s, material: steel, boundingBox: nil)
+            try await adapter.mesh(casePath: url.path, material: steel, settings: s, sourceSTLPath: part.stl.path,
+                                   tetSource: FEMTetGeometrySource(stepPath: part.step.path, unitScale: 1)) { _, _ in }
+            try await adapter.runSolver(casePath: url.path) { _, _ in }
+            let together = CalculiXResultsReader().loadAll(casePath: url.path)
+            XCTAssertEqual(together.cases.count, s.loadCases.count)
+            for (index, item) in s.loadCases.enumerated() where index < together.cases.count {
+                var alone = s.applying(item)
+                alone.loadCases = []
+                alone.activeLoadCaseID = nil
+                _ = try CalculiXInpWriter().writeJob(casePath: url.path, material: steel, settings: alone, stlPath: part.stl.path)
+                try await adapter.runSolver(casePath: url.path) { _, _ in }
+                let single = try CalculiXResultsReader().readNodalResults(casePath: url.path)
+                let joint = together.cases[index].results
+                XCTAssertEqual(joint.nodes.count, single.nodes.count)
+                let largest = single.maxDisplacementMagnitude, peak = single.maxVonMises ?? 0
+                let du = zip(joint.nodes, single.nodes).map { simd_length($0.displacement - $1.displacement) }.max() ?? .infinity
+                let ds = zip(joint.nodes, single.nodes).map { abs(($0.vonMises ?? 0) - ($1.vonMises ?? 0)) }.max() ?? .infinity
+                print(String(format: "[live] %@ %@: peak %.5g MPa, difference u %.2e, stress %.2e of the maximum", method.rawValue, item.name, peak / 1e6, du / largest, ds / peak))
+                XCTAssertGreaterThan(largest, 0)
+                XCTAssertLessThan(du, 1e-3 * largest, item.name)
+                XCTAssertLessThan(ds, 1e-3 * peak, item.name)
+            }
+        }
+    }
+
     // MARK: Cases
 
     private let disc = "Cylinder(1)={0,0,0, 0,0,10, 100}; Cylinder(2)={0,0,0, 0,0,10, 20}; BooleanDifference{Volume{1};Delete;}{Volume{2};Delete;}"

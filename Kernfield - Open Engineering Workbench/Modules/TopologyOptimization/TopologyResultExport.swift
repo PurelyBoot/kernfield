@@ -80,8 +80,18 @@ enum TopologyResultExport {
             ("stress_peak", String(format: "%.6g", summary.peakStressPa), "Pa"),
             ("allowable_stress", String(format: "%.6g", result.allowableStressPa), "Pa"),
             ("meets_allowable_stress", summary.meetsStressLimit ? "yes" : "no", ""),
+            ("symmetry_plane_normal", settings.bionicSymmetry.rawValue, ""),
             ("validation", "voxel_solver_only_requires_FEM", "")
-        ]
+        ] + summary.cases.enumerated().flatMap { index, item -> [(String, String, String)] in
+            let name = item.name.replacingOccurrences(of: "\"", with: "'")
+            return [
+                ("load_case_\(index + 1)", "\"\(name)\"", ""),
+                ("load_case_\(index + 1)_weight", String(format: "%.4g", item.weight), "1"),
+                ("load_case_\(index + 1)_stiffness_relative", String(format: "%.6f", item.relativeStiffness), "1"),
+                ("load_case_\(index + 1)_stress_p99_5", String(format: "%.6g", item.designStressPa), "Pa"),
+                ("load_case_\(index + 1)_max_displacement", String(format: "%.6g", item.maxDisplacementMetres * 1e3), "mm")
+            ]
+        }
         return "metric,value,unit\n" + rows.map { "\($0.0),\($0.1),\($0.2)" }.joined(separator: "\n") + "\n"
     }
 

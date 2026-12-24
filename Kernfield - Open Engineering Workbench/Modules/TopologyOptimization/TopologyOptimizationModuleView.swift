@@ -52,7 +52,8 @@ struct TopologyOptimizationModuleView: View {
             } },
             preview: { height in
                 // The result page has its own, larger viewer; two of the same proposal only cost time.
-                if model.topoStep != .results || model.topoOptimizationResult == nil {
+                // The Run page shows the running shape itself, always open.
+                if (model.topoStep != .results || model.topoOptimizationResult == nil) && !(isBionic && model.topoStep == .run) {
                     CaseWorkflowPreviewPanel(title: model.topoLiveShape == nil ? L("Design space") : L("Live preview"), systemImage: "cube.transparent", storageKey: "topo-case-preview") {
                         Text(model.topoStep.title).font(.caption).foregroundStyle(.secondary)
                     } content: {
@@ -78,8 +79,8 @@ struct TopologyOptimizationModuleView: View {
 
     /// Loads and supports the bionic run needs; it does not need a solved case.
     private var hasBionicBoundaryConditions: Bool {
-        let fem = model.femSettings
-        return !(fem.surfaceLoads.isEmpty && fem.surfaceMoments.isEmpty) && (!fem.surfaceSupports.isEmpty || fem.autoFixMinZ)
+        let cases = model.femSettings.includedLoadCases
+        return cases.contains(where: \.hasForces) && cases.allSatisfy { !$0.surfaceSupports.isEmpty || $0.autoFixMinZ }
     }
 
     private func topoChecks(_ step: TopologyOptimizationWorkbenchStep) -> [CaseStepCheck] {
@@ -120,6 +121,9 @@ struct TopologyOptimizationModuleView: View {
                 : CaseLaunchSummaryItem(id: "threshold", title: L("Removal threshold"),
                                   value: settings.underutilizedThreshold.formatted(.percent.precision(.fractionLength(0))),
                                   systemImage: "scissors", step: .setup),
+            CaseLaunchSummaryItem(id: "loadCases", title: L("Load cases"),
+                                  value: (isBionic ? model.femSettings.includedLoadCases : model.femSettings.solvedLoadCases).map(\.name).joined(separator: ", "),
+                                  systemImage: "arrow.down.to.line.compact", step: .setup),
             CaseLaunchSummaryItem(id: "preserve", title: L("Preserved faces"), value: "\(settings.preserveRegions.count)",
                                   systemImage: "lock", step: .designSpace)
         ]
@@ -205,6 +209,24 @@ struct TopologyOptimizationModuleView: View {
     private func bionicControls(model: WorkbenchModel) -> some View {
         @Bindable var model = model
         return VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 8) {
+                FieldInfoLabel(title: L("Load cases"), info: L("Each ticked case from FEM is solved on its own in every iteration, and the stress limit must hold in each. Cases count equally unless you change the weight. The computing time grows with the number of cases."))
+                if model.femSettings.loadCases.isEmpty {
+                    Text("The loads from FEM act together as one case. Create load cases in FEM → Loads if they act at different times.")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    FEMLoadCaseTable(allowsEditing: false)
+                    FEMLoadCaseNotice(forFEM: false)
+                }
+            }
+            LabeledContent {
+                Picker("Symmetry", selection: $model.topoSettings.bionicSymmetry) {
+                    ForEach(TopologySymmetry.allCases) { Text($0.title).tag($0) }
+                }
+                .labelsHidden()
+            } label: {
+                FieldInfoLabel(title: L("Symmetry"), info: L("Forces both sides of the middle plane of the design space to be equal, even if the loads are not."))
+            }
             LabeledContent {
                 Picker("Structure", selection: $model.topoSettings.bionicStructure) {
                     ForEach(TopologyBionicStructure.allCases) { Text($0.title).tag($0) }
@@ -634,6 +656,12 @@ struct TopologyOptimizationModuleView: View {
 
     private func runPage(model: WorkbenchModel) -> some View {
         VStack(alignment: .leading, spacing: 16) {
+            if isBionic {
+                TopologyLivePanel(shape: model.topoLiveShape, points: model.topoLivePoints, isRunning: model.topoCancelFlag != nil,
+                                  maximumIterations: max(10, model.topoSettings.maxIterations), height: 420) {
+                    topoPreview(height: 420)
+                }
+            }
             GroupBox("Run") {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(isBionic ? L("Solves the part in every iteration and moves material to the load paths. Load, support and preserve faces stay solid. No FEM result is needed beforehand; check the finished shape in FEM. The preview above shows the part taking shape.") : L("Uses the original FEM von Mises field to remove underused surface cells. Load/support and selected preserve faces stay fixed. The modified geometry has no calculated stress or safety factor until you re-solve FEM."))
@@ -678,7 +706,7 @@ struct TopologyOptimizationModuleView: View {
         VStack(alignment: .leading, spacing: 16) {
             GroupBox {
                 VStack(alignment: .leading, spacing: 12) {
-                    if let solved = model.topoSolvedSettings, solved != model.topoSettings {
+                    if let solved = model.topoSolvedSettings, solved != model.topoSettings || loadCasesChanged {
                         Label("Inputs changed since this proposal. Re-run Topo-Opt to update it.", systemImage: "exclamationmark.triangle")
                             .font(.callout)
                             .foregroundStyle(.orange)
@@ -700,6 +728,7 @@ struct TopologyOptimizationModuleView: View {
                              : L("Colors show the stress of the proposal from the voxel solver. Peaks directly at loads and supports are not part of the stress figure."))
                             .font(.caption)
                             .foregroundStyle(result.bionic == nil ? .orange : .secondary)
+                        if let cases = result.bionic?.cases, cases.count > 1 { loadCaseTable(cases, allowable: result.allowableStressPa) }
                         Text(result.stopReason).font(.callout).foregroundStyle(.secondary)
                         Text("\(result.protectedCellCount.formatted()) protected cells · \(result.densities.filter { $0 < 0.5 }.count.formatted()) empty grid cells (including original void)")
                             .font(.caption).foregroundStyle(.secondary)
@@ -779,6 +808,33 @@ struct TopologyOptimizationModuleView: View {
                         info: L("Every run of this session with its settings and material saving. After Send to FEM and a new solve, the verified safety factor of the modified shape appears here.")
                     )
                 }
+            }
+        }
+    }
+
+    /// The proposal belongs to the loads it was computed with.
+    private var loadCasesChanged: Bool {
+        guard let solved = model.topoSolvedLoadCases else { return false }
+        let now = isBionic ? model.femSettings.includedLoadCases : model.femSettings.solvedLoadCases
+        guard now.count == solved.count else { return true }
+        return !zip(now, solved).allSatisfy { $0.hasSameConditions(as: $1) && $0.weight == $1.weight }
+    }
+
+    private func loadCaseTable(_ cases: [TopologyLoadCaseSummary], allowable: Double) -> some View {
+        Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 5) {
+            GridRow { Text("Load case"); Text("Weight"); Text("Stiffness vs. full block"); Text("Stress / allowable"); Text("Largest displacement") }
+                .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Divider().gridCellUnsizedAxes(.horizontal)
+            ForEach(cases) { item in
+                GridRow {
+                    Text(item.name)
+                    Text(item.weight.formatted(.number.precision(.fractionLength(0...2))))
+                    Text(String(format: "%.0f %%", item.relativeStiffness * 100))
+                    Text(String(format: "%.0f %%", item.designStressPa / max(allowable, 1) * 100))
+                        .foregroundStyle(item.designStressPa <= allowable ? Color.primary : Color.red)
+                    Text(String(format: "%.3g mm", item.maxDisplacementMetres * 1000))
+                }
+                .monospacedDigit()
             }
         }
     }

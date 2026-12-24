@@ -192,7 +192,13 @@ final class WorkbenchModel {
     var cfdBoxChannelSelectedFaces: Set<CFDBoxFace> = []
     /// The box-channel boundary editor sheet is open (from Setup or the preview).
     var cfdBoxChannelEditorPresented = false
-    var femSettings: FEMAnalysisSettings = .standard
+    var femSettings: FEMAnalysisSettings = .standard {
+        didSet {
+            var saved = femSettings
+            saved.saveEdit(after: oldValue)
+            if saved.loadCases != femSettings.loadCases { femSettings = saved }
+        }
+    }
     var femStep: FEMWorkbenchStep = .setup
     var topoSettings: TopologyOptimizationSettings = .standard
     var gearSizingSettings: GearSizingSettings = .standard
@@ -215,6 +221,9 @@ final class WorkbenchModel {
     var topoCancelFlag: GenerativeCancelFlag?
     /// Latest intermediate shape while the load-path optimisation runs.
     var topoLiveShape: TopologyLiveShape?
+    var topoLivePoints: [TopologyLivePoint] = []
+    /// Load cases the shown proposal was computed with.
+    var topoSolvedLoadCases: [FEMLoadCase]?
     /// Process-driven generative design (Modules/GenerativeDesign).
     let generativeDesign = GenerativeDesignState()
 
@@ -295,8 +304,12 @@ final class WorkbenchModel {
     var femSolveStatusText: String = L("No FEM solve yet.")
     var femResultsSummary: CalculiXSolveSummary?
     var femNodalResults: FEMNodalResults? {
-        didSet { femResultCache.reset(); if femNodalResults == nil { femCouplingResults = nil; femErrorEstimate = nil; femFatigueResult = nil } }
+        didSet { femResultCache.reset(); if femNodalResults == nil { femCouplingResults = nil; femErrorEstimate = nil; femFatigueResult = nil; femLoadCaseResults = []; femShownLoadCaseID = nil } }
     }
+    /// One entry per solved load case; empty when the run had a single one.
+    var femLoadCaseResults: [FEMLoadCaseResult] = []
+    /// Case on screen; nil shows the worst value of all cases.
+    var femShownLoadCaseID: UUID?
     /// Values the result page needs on every redraw.
     @ObservationIgnored let femResultCache = FEMResultCache()
     @ObservationIgnored var femFatigueGeneration = 0
@@ -1140,8 +1153,10 @@ final class WorkbenchModel {
             loadCalculiXResults()
         } else {
             // Ensure we do not keep another project's loads after a failed rediscovery.
-            femSettings.surfaceLoads = []
-            femSettings.surfaceSupports = []
+            if !femSettings.loadCases.contains(where: { $0.id == femSettings.activeLoadCaseID }) {
+                femSettings.surfaceLoads = []
+                femSettings.surfaceSupports = []
+            }
             if project.analysisCasePath(moduleID: "fem.calculix") != nil {
                 femSolveStatusText = L("Recorded FEM case is unavailable. Reconnect its storage to load results.")
             }
@@ -2749,18 +2764,35 @@ final class WorkbenchModel {
 
     func saveCurrentFEMLoadCase(named name: String? = nil) {
         var settings = femSettings
-        let label = name ?? L("Load case \(settings.loadCases.count + 1)")
+        var number = settings.loadCases.count + 1
+        while settings.loadCases.contains(where: { $0.name == L("Load case \(number)") }) { number += 1 }
+        let label = name ?? L("Load case \(number)")
         let snapshot = settings.currentLoadCase(named: label)
         settings.loadCases.append(snapshot)
         settings.activeLoadCaseID = snapshot.id
         femSettings = settings
     }
 
+    func deleteFEMLoadCase(_ id: UUID) {
+        var settings = femSettings
+        guard let index = settings.loadCases.firstIndex(where: { $0.id == id }) else { return }
+        settings.loadCases = settings.currentLoadCases
+        settings.loadCases.remove(at: index)
+        settings.loadCombinations.removeAll { $0.terms.contains { $0.loadCaseID == id } }
+        if !settings.loadCases.isEmpty, !settings.loadCases.contains(where: \.isIncluded) { settings.loadCases[0].isIncluded = true }
+        if settings.activeLoadCaseID == id {
+            // The loads of the last case stay on screen as an unsaved setup.
+            if settings.loadCases.isEmpty { settings.activeLoadCaseID = nil } else { settings.apply(settings.loadCases[min(index, settings.loadCases.count - 1)]) }
+        }
+        femSettings = settings
+        persistFEMSettingsToManifest()
+    }
+
     func activateFEMLoadCase(_ id: UUID) {
         var settings = femSettings
         if let activeID = settings.activeLoadCaseID,
            let index = settings.loadCases.firstIndex(where: { $0.id == activeID }) {
-            settings.loadCases[index] = settings.currentLoadCase(named: settings.loadCases[index].name)
+            settings.loadCases[index] = settings.currentLoadCases[index]
         }
         guard let selected = settings.loadCases.first(where: { $0.id == id }) else { return }
         settings.apply(selected)
@@ -2934,17 +2966,13 @@ final class WorkbenchModel {
                 guard !Task.isCancelled, self.solverProgressGeneration == progressGeneration else { return }
                 // Parse FRD off the MainActor; only hop back to publish UI state.
                 let resultsStartedAt = Date()
-                let payload = await Task.detached(priority: .userInitiated) { () -> (CalculiXSolveSummary, FEMNodalResults?) in
-                    let summary = adapter.loadResults(casePath: casePath)
-                    let nodal = try? adapter.loadNodalResults(casePath: casePath)
-                    return (summary, nodal)
-                }.value
-                guard payload.0.frdPresent, payload.1 != nil else {
+                let payload = await Task.detached(priority: .userInitiated) { CalculiXResultsReader().loadAll(casePath: casePath) }.value
+                guard payload.summary.frdPresent, payload.nodal != nil else {
                     ComputeTimingStore.record(casePath: casePath, stage: "Result loading", startedAt: resultsStartedAt, succeeded: false)
                     await MainActor.run { [weak self] in
                         guard let self, self.solverProgressGeneration == progressGeneration else { return }
                         self.recordSolverOutcome(moduleID: "fem.calculix", status: .failed, configuration: runConfiguration, failure: L("Missing or unreadable job.frd"))
-                        self.applyLoadedCalculiXResults(summary: payload.0, nodal: payload.1)
+                        self.applyLoadedCalculiXResults(summary: payload.summary, nodal: payload.nodal, cases: payload.cases)
                         self.statusMessage = L("CalculiX exited, but no readable job.frd result was produced. Check the VM mount and log.ccx.")
                         self.femSolveStatusText = self.statusMessage
                         self.computeProgress = 0
@@ -2958,7 +2986,7 @@ final class WorkbenchModel {
                 await MainActor.run { [weak self] in
                     guard let self, self.solverProgressGeneration == progressGeneration else { return }
                     self.recordSolverOutcome(moduleID: "fem.calculix", status: .completed, configuration: runConfiguration) {
-                        self.applyLoadedCalculiXResults(summary: payload.0, nodal: payload.1)
+                        self.applyLoadedCalculiXResults(summary: payload.summary, nodal: payload.nodal, cases: payload.cases)
                     }
                     self.statusMessage = L("ccx finished.")
                     self.femSolveStatusText = self.statusMessage
@@ -3070,13 +3098,13 @@ final class WorkbenchModel {
         do {
             let settings = topoSettings
             let nodes = nodal.nodes
-            let regions = femSettings.surfaceLoads.map(\.region)
-                + femSettings.surfaceSupports.map(\.region)
-                + femSettings.surfaceMoments.map(\.region)
+            // The FEM stress is the worst of all solved cases, so all their faces stay.
+            let cases = femSettings.solvedLoadCases
+            let regions = cases.flatMap { $0.surfaceLoads.map(\.region) + $0.surfaceSupports.map(\.region) + $0.surfaceMoments.map(\.region) }
                 + femSettings.bearings.map(\.region)
                 + femSettings.bolts.flatMap { [$0.headRegion, $0.threadRegion] }
                 + settings.preserveRegions
-            let loads = femSettings.surfaceLoads
+            let loads = cases.flatMap(\.surfaceLoads)
             let systems = femSettings.coordinateSystems
             let firstForce = loads.first?.forceVectorNewtons(coordinateSystems: systems)
             let equalLoads = firstForce.map { reference in
@@ -3088,9 +3116,9 @@ final class WorkbenchModel {
                         && load.applicationRadiusMillimetres == loads.first?.applicationRadiusMillimetres
                 }
             } ?? false
-            let mirrorEqualLoads = equalLoads && femSettings.surfaceMoments.isEmpty
-            let freezeMinZ = femSettings.autoFixMinZ
-            let freezeGravityTop = femSettings.gravityMagnitude > 0 && femSettings.surfaceLoads.isEmpty
+            let mirrorEqualLoads = equalLoads && cases.count == 1 && cases[0].surfaceMoments.isEmpty
+            let freezeMinZ = cases.contains(where: \.autoFixMinZ)
+            let freezeGravityTop = cases.contains { $0.gravityMagnitude > 0 } && loads.isEmpty
             var stlMesh = cachedImportedSTLMesh
             if stlMesh == nil, !importedGeometryPath.isEmpty {
                 stlMesh = try? STLAnalyzer().parseSTL(at: importedGeometryPath)
@@ -3119,7 +3147,7 @@ final class WorkbenchModel {
                 )
             }.value
             computeProgress = 0.9
-            storeTopologyResult(result, settings: settings)
+            storeTopologyResult(result, settings: settings, loadCases: cases)
             let text = String(
                 format: L("Unvalidated proposal · SF=%.1f · reference σ=%@ · kept volume≈%.0f%% · original-field peak on kept voxels≈%@ · %@"),
                 result.safetyFactor,
@@ -3142,10 +3170,11 @@ final class WorkbenchModel {
     }
 
     /// Shows a finished run and adds it to the comparison table.
-    func storeTopologyResult(_ result: TopologyOptimizationResult, settings: TopologyOptimizationSettings) {
+    func storeTopologyResult(_ result: TopologyOptimizationResult, settings: TopologyOptimizationSettings, loadCases: [FEMLoadCase]) {
         topoDensityField = result.densities
         topoOptimizationResult = result
         topoSolvedSettings = settings
+        topoSolvedLoadCases = loadCases
         topoCasePath = importedGeometryPath
         let density = selectedFEMMaterial?.densityKgM3
         let cellVolume = result.solid.dx * result.solid.dy * result.solid.dz * 1e-9
@@ -3153,13 +3182,14 @@ final class WorkbenchModel {
         let record = TopologyRunRecord(
             number: (topoRunHistory.last?.number ?? 0) + 1,
             settings: settings,
+            loadCases: loadCases,
             result: result,
             keptMassKilograms: density.map { $0 * cellVolume * originalCells * result.volumeFractionAchieved },
             originalMassKilograms: density.map { $0 * cellVolume * originalCells }
         )
         TopologyRunHistory.append(record, to: &topoRunHistory)
         topoSelectedRunID = record.id
-        recordLocalRun("optimization", settings: settings, metrics: ["V/V₀": result.volumeFractionAchieved], note: L("Verify the proposed geometry with a new FEM analysis."))
+        recordLocalRun("optimization", settings: settings, metrics: ["V/V₀": result.volumeFractionAchieved], note: L("Verify the proposed geometry with a new FEM analysis.") + " " + L("Load cases used: \(loadCases.map(\.name).joined(separator: ", "))."))
     }
 
     /// Grid the current proposal lives on. A bionic run may use a coarser grid
@@ -3199,6 +3229,7 @@ final class WorkbenchModel {
         topoSelectedRunID = id
         topoOptimizationResult = record.result
         topoSolvedSettings = record.settings
+        topoSolvedLoadCases = record.loadCases
         topoDensityField = record.result.densities
     }
 
@@ -3409,19 +3440,17 @@ final class WorkbenchModel {
         let isConforming = femSettings.usesConformingMesh
         femSolveStatusText = L("Loading FEM results…")
         Task {
-            let loaded = await Task.detached(priority: .userInitiated) { () -> (CalculiXSolveSummary, FEMNodalResults?, (ResultsColorQuantity, ResultsMeshData)?, FEMMeshAssembly?) in
-                let reader = CalculiXResultsReader()
-                let summary = reader.readSummary(casePath: casePath)
-                let nodal = try? reader.readNodalResults(casePath: casePath)
-                let mesh = nodal.map { nodal -> (ResultsColorQuantity, ResultsMeshData) in
+            let loaded = await Task.detached(priority: .userInitiated) { () -> (CalculiXResultsReader.Loaded, (ResultsColorQuantity, ResultsMeshData)?, FEMMeshAssembly?) in
+                let loaded = CalculiXResultsReader().loadAll(casePath: casePath)
+                let mesh = loaded.nodal.map { nodal -> (ResultsColorQuantity, ResultsMeshData) in
                     let quantity = Self.femDisplayQuantity(preferred: preferredQuantity, nodal: nodal, hasYield: yield != nil)
                     return (quantity, nodal.meshData(quantity: quantity, yieldStrengthPa: yield, designSafetyFactor: designSF))
                 }
-                return (summary, nodal, mesh, isConforming ? FEMMeshAssembly.load(casePath: casePath) : nil)
+                return (loaded, mesh, isConforming ? FEMMeshAssembly.load(casePath: casePath) : nil)
             }.value
             guard generation == femResultsLoadGeneration, casePath == calculiXCasePath else { return }
-            applyLoadedCalculiXResults(summary: loaded.0, nodal: loaded.1, prebuiltMesh: hasPartMaterials ? nil : loaded.2,
-                                        assembly: loaded.3)
+            applyLoadedCalculiXResults(summary: loaded.0.summary, nodal: loaded.0.nodal, cases: loaded.0.cases,
+                                       prebuiltMesh: hasPartMaterials ? nil : loaded.1, assembly: loaded.2)
         }
     }
 
@@ -3437,6 +3466,7 @@ final class WorkbenchModel {
     private func applyLoadedCalculiXResults(
         summary: CalculiXSolveSummary,
         nodal: FEMNodalResults?,
+        cases: [FEMLoadCaseResult] = [],
         prebuiltMesh: (ResultsColorQuantity, ResultsMeshData)? = nil,
         assembly: FEMMeshAssembly? = nil
     ) {
@@ -3472,8 +3502,33 @@ final class WorkbenchModel {
             return
         }
         femNodalResults = nodal
+        femLoadCaseResults = cases
+        femShownLoadCaseID = nil
         refreshFEMDerivedResults()
         refreshFEMFatigue()
+        updateFEMDisplayScale(nodal)
+        if let prebuiltMesh, prebuiltMesh.0 == Self.femDisplayQuantity(preferred: femColorQuantity, nodal: nodal, hasYield: selectedFEMMaterial?.yieldStrengthPa != nil) {
+            femColorQuantity = prebuiltMesh.0
+            femResultsMesh = prebuiltMesh.1
+        } else {
+            refreshFEMResultsMesh()
+        }
+    }
+
+    /// Shows one solved load case, or the worst value of all with nil.
+    func showFEMLoadCaseResult(_ id: UUID?) {
+        let shown = id.flatMap { id in femLoadCaseResults.first { $0.id == id }?.results }
+        guard let results = id == nil ? FEMNodalResults.envelope(femLoadCaseResults.map(\.results)) : shown, !results.nodes.isEmpty else { return }
+        femNodalResults = results
+        femShownLoadCaseID = id
+        femResultsSummary = CalculiXResultsReader().readSummary(casePath: calculiXCasePath, results: results)
+        refreshFEMDerivedResults()
+        refreshFEMFatigue()
+        updateFEMDisplayScale(results)
+        refreshFEMResultsMesh()
+    }
+
+    private func updateFEMDisplayScale(_ nodal: FEMNodalResults) {
         // Set scale references BEFORE building the preview mesh — otherwise the first
         // paint uses the default tiny displayU and turns the Benchy into a "football".
         femDisplacementWarning = nil
@@ -3504,12 +3559,6 @@ final class WorkbenchModel {
                     femDisplacementWarning = (femDisplacementWarning ?? "") + extra
                 }
             }
-        }
-        if let prebuiltMesh, prebuiltMesh.0 == Self.femDisplayQuantity(preferred: femColorQuantity, nodal: nodal, hasYield: selectedFEMMaterial?.yieldStrengthPa != nil) {
-            femColorQuantity = prebuiltMesh.0
-            femResultsMesh = prebuiltMesh.1
-        } else {
-            refreshFEMResultsMesh()
         }
     }
 

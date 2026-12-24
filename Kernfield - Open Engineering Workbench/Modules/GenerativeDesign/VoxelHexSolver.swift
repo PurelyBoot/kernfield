@@ -245,15 +245,18 @@ final class VoxelHexSolver: @unchecked Sendable {
     /// Solves K(E) u = f. Small systems are factorised (sparse Cholesky);
     /// larger ones use CG preconditioned with a geometric multigrid V-cycle
     /// (Jacobi CG as fallback). `initial` warm-starts the iteration.
-    func solve(moduli: [Double], initial: [Double]? = nil, tolerance: Double = 1e-8, maxIterations: Int = 5_000) -> VoxelHexSolution {
+    /// `force` replaces the solver's own load; `prepared` reuses a factorisation of the same moduli.
+    func solve(moduli: [Double], initial: [Double]? = nil, tolerance: Double = 1e-8, maxIterations: Int = 5_000,
+               force: [Double]? = nil, prepared: Prepared? = nil) -> VoxelHexSolution {
         let n = grid.dofCount
-        var f = loads.force
+        var f = force ?? loads.force
         vDSP.multiply(f, freeMask, result: &f)
         let fNorm = sqrt(vDSP.sumOfSquares(f))
         guard fNorm > 0 else {
             return VoxelHexSolution(displacement: [Double](repeating: 0, count: n), compliance: 0, iterations: 0, relativeResidual: 0, converged: true)
         }
-        if freeDOFCount <= Self.directLimit, let factor = directFactor(moduli: moduli) {
+        let prepared = prepared ?? prepare(moduli: moduli)
+        if let factor = prepared.factor {
             let u = factor.solve(f)
             var scratch: (u: [Double], v: [Double]) = ([], [])
             var ku = [Double](repeating: 0, count: n)
@@ -262,8 +265,7 @@ final class VoxelHexSolver: @unchecked Sendable {
             return VoxelHexSolution(displacement: u, compliance: vDSP.dot(f, u), iterations: 1,
                                     relativeResidual: residual, converged: residual <= max(tolerance, 1e-8))
         }
-        let cycle = multigridCycle(moduli: moduli)
-        let jacobi = diagonal(moduli: moduli).map { 1 / $0 }
+        let cycle = prepared.cycle, jacobi = prepared.jacobi
         let precondition: ([Double]) -> [Double] = { r in cycle?.apply(r) ?? vDSP.multiply(r, jacobi) }
         var u = initial ?? [Double](repeating: 0, count: n)
         if u.count != n { u = [Double](repeating: 0, count: n) }
@@ -300,6 +302,18 @@ final class VoxelHexSolver: @unchecked Sendable {
         let compliance = vDSP.dot(f, u)
         return VoxelHexSolution(displacement: u, compliance: compliance, iterations: iterations,
                                 relativeResidual: residual, converged: residual <= tolerance)
+    }
+
+    /// Everything that depends on the stiffness alone, shared by load cases with the same supports.
+    struct Prepared {
+        var factor: DirectFactor?
+        var cycle: VoxelMultigridCycle?
+        var jacobi: [Double] = []
+    }
+
+    func prepare(moduli: [Double]) -> Prepared {
+        if freeDOFCount <= Self.directLimit, let factor = directFactor(moduli: moduli) { return Prepared(factor: factor) }
+        return Prepared(cycle: multigridCycle(moduli: moduli), jacobi: diagonal(moduli: moduli).map { 1 / $0 })
     }
 
     // MARK: Direct factorisation

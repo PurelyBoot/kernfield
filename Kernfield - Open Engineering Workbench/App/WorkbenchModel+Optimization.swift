@@ -154,6 +154,12 @@ extension WorkbenchModel {
         for i in out.surfaceSupports.indices { out.surfaceSupports[i].region = try remap(out.surfaceSupports[i].region, out.surfaceSupports[i].name) }
         for i in out.surfaceLoads.indices { out.surfaceLoads[i].region = try remap(out.surfaceLoads[i].region, out.surfaceLoads[i].name) }
         for i in out.surfaceMoments.indices { out.surfaceMoments[i].region = try remap(out.surfaceMoments[i].region, out.surfaceMoments[i].name) }
+        // A case that is not solved may keep a face this design no longer has.
+        for c in out.loadCases.indices where out.loadCases[c].isIncluded && out.loadCases[c].id != out.activeLoadCaseID {
+            for i in out.loadCases[c].surfaceSupports.indices { out.loadCases[c].surfaceSupports[i].region = try remap(out.loadCases[c].surfaceSupports[i].region, out.loadCases[c].surfaceSupports[i].name) }
+            for i in out.loadCases[c].surfaceLoads.indices { out.loadCases[c].surfaceLoads[i].region = try remap(out.loadCases[c].surfaceLoads[i].region, out.loadCases[c].surfaceLoads[i].name) }
+            for i in out.loadCases[c].surfaceMoments.indices { out.loadCases[c].surfaceMoments[i].region = try remap(out.loadCases[c].surfaceMoments[i].region, out.loadCases[c].surfaceMoments[i].name) }
+        }
         for i in out.bearings.indices { out.bearings[i].region = try remap(out.bearings[i].region, out.bearings[i].name) }
         for i in out.bolts.indices {
             out.bolts[i].headRegion = try remap(out.bolts[i].headRegion, out.bolts[i].name)

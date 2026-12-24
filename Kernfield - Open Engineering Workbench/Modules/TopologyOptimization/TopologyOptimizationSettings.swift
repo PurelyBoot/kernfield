@@ -76,6 +76,23 @@ enum TopologyBionicStructure: String, CaseIterable, Identifiable, Codable, Senda
     }
 }
 
+/// Mirror plane through the middle of the design space.
+enum TopologySymmetry: String, CaseIterable, Identifiable, Codable, Sendable {
+    case none, x, y, z
+
+    var id: String { rawValue }
+    /// Normal of the plane.
+    var axis: Int? { self == .none ? nil : self == .x ? 0 : self == .y ? 1 : 2 }
+    var title: String {
+        switch self {
+        case .none: return L("Off")
+        case .x: return L("Left and right equal (X)")
+        case .y: return L("Front and back equal (Y)")
+        case .z: return L("Top and bottom equal (Z)")
+        }
+    }
+}
+
 /// A geometric manufacturing constraint applied while material is removed.
 /// It is deliberately separate from the stress criterion: it does not claim to
 /// predict the stiffness of a newly created lattice.
@@ -129,6 +146,8 @@ struct TopologyOptimizationSettings: Equatable, Codable, Sendable {
     var bionicMaxElements: Int = 40_000
     /// Bionic: add volume until yield / safety factor holds.
     var bionicEnforceStress = true
+    /// Bionic: force a mirror-symmetric part.
+    var bionicSymmetry: TopologySymmetry = .none
 
     static let standard = TopologyOptimizationSettings(
         objective: .stressLimitedWeight,
@@ -154,7 +173,7 @@ struct TopologyOptimizationSettings: Equatable, Codable, Sendable {
         case filterRadiusMillimetres, simpPenalty, maxIterations
         case geometryStyle, latticeCellMillimetres, latticeStrutMillimetres
         case preserveRegions
-        case bionicStructure, bionicVolumeFraction, bionicMemberMillimetres, bionicMaxElements, bionicEnforceStress
+        case bionicStructure, bionicVolumeFraction, bionicMemberMillimetres, bionicMaxElements, bionicEnforceStress, bionicSymmetry
         case volumeFraction // legacy — ignored on decode
     }
 
@@ -199,6 +218,7 @@ struct TopologyOptimizationSettings: Equatable, Codable, Sendable {
         bionicMemberMillimetres = try c.decodeIfPresent(Double.self, forKey: .bionicMemberMillimetres) ?? 0
         bionicMaxElements = try c.decodeIfPresent(Int.self, forKey: .bionicMaxElements) ?? 40_000
         bionicEnforceStress = try c.decodeIfPresent(Bool.self, forKey: .bionicEnforceStress) ?? true
+        bionicSymmetry = (try? c.decodeIfPresent(TopologySymmetry.self, forKey: .bionicSymmetry)) ?? .none
         _ = try c.decodeIfPresent(Double.self, forKey: .volumeFraction)
     }
 
@@ -219,5 +239,6 @@ struct TopologyOptimizationSettings: Equatable, Codable, Sendable {
         try c.encode(bionicMemberMillimetres, forKey: .bionicMemberMillimetres)
         try c.encode(bionicMaxElements, forKey: .bionicMaxElements)
         try c.encode(bionicEnforceStress, forKey: .bionicEnforceStress)
+        if bionicSymmetry != .none { try c.encode(bionicSymmetry, forKey: .bionicSymmetry) }
     }
 }

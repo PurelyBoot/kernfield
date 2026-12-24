@@ -122,6 +122,12 @@ extension WorkbenchModel {
                     .init(check.title, check.state == .pass ? .pass : check.state == .fail ? .failed : .review, check.detail)
                 }
             }
+            if femLoadCaseResults.count > 1 {
+                let values = femLoadCaseResults.map { item in
+                    item.name + (item.results.maxVonMises.map { String(format: " %.2f MPa", $0 / 1e6) } ?? "")
+                }
+                run.checks.append(.init(L("Load cases"), .pass, values.joined(separator: ", ")))
+            }
             run.checks.append(.init(L("Mesh independence"), .unknown, L("Compare stress and displacement on a finer mesh."), kind: .meshIndependence))
         } else if let settings = try? run.configuration?.decode(CFDAnalysisSettings.self) {
             let mesh = (try? String(contentsOf: folder.appendingPathComponent("log.checkMesh"), encoding: .utf8)) ?? ""

@@ -111,6 +111,9 @@ extension WorkbenchModel {
 
     func femErrorInput(_ nodal: FEMNodalResults) -> FEMErrorEstimate.Input? {
         guard femSettings.usesConformingMesh, femSettings.analysisKind == .staticLinear, let material = femEffectiveMaterial else { return nil }
+        // Worst values of several cases are no stress field; the case with the highest stress is judged.
+        let nodal = nodal.isEnvelope
+            ? femLoadCaseResults.max { ($0.results.maxVonMises ?? 0) < ($1.results.maxVonMises ?? 0) }?.results ?? nodal : nodal
         let settings = femSettings
         var input = FEMErrorEstimate.Input(
             results: nodal, material: material, targetPercent: settings.tetMesh.adaptive.targetErrorPercent,

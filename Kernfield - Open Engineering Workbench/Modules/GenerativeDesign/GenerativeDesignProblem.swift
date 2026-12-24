@@ -58,8 +58,20 @@ struct GenerativeDesignInput: Sendable {
         var newtonMetres: Double
     }
 
+    /// Loads that act together; several cases act one after the other.
+    struct LoadCase: Sendable {
+        var id = UUID()
+        var name: String
+        var weight = 1.0
+        var loads: [Load] = []
+        var supports: [Support] = []
+        var moments: [Moment] = []
+        var fixMinZ = false
+    }
+
     var designSpace: VoxelSolid
     var stlMesh: STLMesh?
+    /// Used when `loadCases` is empty.
     var loads: [Load] = []
     var supports: [Support] = []
     var moments: [Moment] = []
@@ -69,6 +81,21 @@ struct GenerativeDesignInput: Sendable {
     var poissonsRatio: Double
     var densityKgM3: Double
     var yieldStrengthPa: Double?
+    var loadCases: [LoadCase] = []
+
+    var allCases: [LoadCase] {
+        loadCases.isEmpty ? [LoadCase(name: L("Current loads"), loads: loads, supports: supports, moments: moments, fixMinZ: fixMinZ)] : loadCases
+    }
+
+    /// Faces of all cases that must stay solid.
+    var boundaryRegions: [FEMFaceRegion] {
+        var result: [FEMFaceRegion] = []
+        for item in allCases {
+            let regions = item.loads.filter { $0.radiusMillimetres == nil }.map(\.region) + item.supports.map(\.region) + item.moments.map(\.region)
+            for region in regions where !result.contains(where: { $0.triangleIndices == region.triangleIndices }) { result.append(region) }
+        }
+        return result
+    }
 
     init(designSpace: VoxelSolid, stlMesh: STLMesh?, youngsModulusPa: Double, poissonsRatio: Double, densityKgM3: Double, yieldStrengthPa: Double? = nil) {
         self.designSpace = designSpace
@@ -82,17 +109,21 @@ struct GenerativeDesignInput: Sendable {
     init(designSpace: VoxelSolid, stlMesh: STLMesh?, fem: FEMAnalysisSettings, material: EngineeringMaterial, preserveRegions: [FEMFaceRegion]) {
         self.init(designSpace: designSpace, stlMesh: stlMesh, youngsModulusPa: material.youngsModulusPa,
                   poissonsRatio: material.poissonsRatio, densityKgM3: material.densityKgM3, yieldStrengthPa: material.yieldStrengthPa)
-        loads = fem.surfaceLoads.map { load in
-            let f = load.forceVectorNewtons(coordinateSystems: fem.coordinateSystems)
+        loadCases = fem.includedLoadCases.map { Self.loadCase($0, systems: fem.coordinateSystems) }
+        self.preserveRegions = preserveRegions
+    }
+
+    private static func loadCase(_ item: FEMLoadCase, systems: [FEMCoordinateSystem]) -> LoadCase {
+        let loads = item.surfaceLoads.map { load -> Load in
+            let f = load.forceVectorNewtons(coordinateSystems: systems)
             return Load(name: load.name, region: load.region, force: SIMD3(f.0, f.1, f.2), radiusMillimetres: load.applicationRadiusMillimetres)
         }
-        supports = fem.surfaceSupports.map { Support(name: $0.name, region: $0.region, normalOnly: $0.restraint == .fixedNormal) }
-        moments = fem.surfaceMoments.map { moment in
-            let axis = moment.resolvedAxis(in: fem.coordinateSystems)?.axis ?? SIMD3(moment.axisX, moment.axisY, moment.axisZ)
+        let supports = item.surfaceSupports.map { Support(name: $0.name, region: $0.region, normalOnly: $0.restraint == .fixedNormal) }
+        let moments = item.surfaceMoments.map { moment -> Moment in
+            let axis = moment.resolvedAxis(in: systems)?.axis ?? SIMD3(moment.axisX, moment.axisY, moment.axisZ)
             return Moment(name: moment.name, region: moment.region, axis: axis, newtonMetres: moment.magnitudeNewtonMetres)
         }
-        self.preserveRegions = preserveRegions
-        fixMinZ = fem.autoFixMinZ
+        return LoadCase(id: item.id, name: item.name, weight: item.weight, loads: loads, supports: supports, moments: moments, fixMinZ: item.autoFixMinZ)
     }
 }
 
@@ -108,10 +139,20 @@ struct GenerativeDesignDomain: Sendable {
     var passiveSolid: [Bool]
     /// Elements touching a loaded or held node.
     var anchors: [Bool]
+    /// Loads of the first case.
     var loads: VoxelHexLoads
+    /// Every load case that carries a force.
+    var cases: [LoadCase] = []
     /// Coarsening factor applied to the FEM voxel grid.
     var coarsening: Int
     var notes: [String]
+
+    struct LoadCase: Sendable {
+        var id: UUID
+        var name: String
+        var weight: Double
+        var loads: VoxelHexLoads
+    }
 
     var dims: SIMD3<Int> { SIMD3(grid.nx, grid.ny, grid.nz) }
     var inMesh: [Bool] { zip(designable, passiveSolid).map { $0 || $1 } }
@@ -133,8 +174,9 @@ struct GenerativeDesignDomain: Sendable {
         let input = withFittingGrid(input, maxElements: settings.maxElements)
         let fine = input.designSpace
         guard fine.solidCellCount > 0 else { throw GenerativeDesignError.emptyDesignSpace }
-        guard !(input.loads.isEmpty && input.moments.isEmpty) else { throw GenerativeDesignError.noLoads }
-        guard !input.supports.isEmpty || input.fixMinZ else { throw GenerativeDesignError.noSupports }
+        let inputCases = input.allCases
+        guard inputCases.contains(where: { !$0.loads.isEmpty || !$0.moments.isEmpty }) else { throw GenerativeDesignError.noLoads }
+        guard inputCases.allSatisfy({ !$0.supports.isEmpty || $0.fixMinZ }) else { throw GenerativeDesignError.noSupports }
 
         let target = max(500, settings.maxElements)
         var factor = 1
@@ -152,12 +194,12 @@ struct GenerativeDesignDomain: Sendable {
         let grid = VoxelHexGrid(nx: solid.nx, ny: solid.ny, nz: solid.nz, dx: cell.x * 1e-3, dy: cell.y * 1e-3, dz: cell.z * 1e-3)
         let origin = SIMD3(solid.minX, solid.minY, solid.minZ)
 
-        let bcRegions = input.loads.filter { $0.radiusMillimetres == nil }.map(\.region) + input.supports.map(\.region) + input.moments.map(\.region) + input.preserveRegions
+        let bcRegions = input.boundaryRegions + input.preserveRegions
         var passive = TopologyOptimizationPipeline.buildPassiveMask(
             designSpace: solid, regions: bcRegions, stlMesh: input.stlMesh,
             freezeMinZ: false, freezeGravityTop: false, dilateCells: max(0, settings.preserveDilateCells))
         // A load with an application radius keeps its patch solid, not the whole face.
-        for load in input.loads {
+        for load in inputCases.flatMap(\.loads) {
             guard let radius = load.radiusMillimetres else { continue }
             let mask = TopologyOptimizationPipeline.buildPassiveMask(
                 designSpace: solid, regions: [load.region], stlMesh: input.stlMesh,
@@ -189,11 +231,13 @@ struct GenerativeDesignDomain: Sendable {
         }
 
         let inMesh = zip(designable, passive).map { $0 || $1 }
-        var loads = VoxelHexLoads(grid: grid)
         var anchors = [Bool](repeating: false, count: grid.elementCount)
 
+        // Cases usually share their faces; each face is mapped once.
+        var mapped: [(region: [Int], radius: Double?, nodes: [Int])] = []
         /// Exterior nodes of the voxels a face region touches.
         func regionNodes(_ region: FEMFaceRegion, radius: Double?) -> [Int] {
+            if let known = mapped.first(where: { $0.radius == radius && $0.region == region.triangleIndices }) { return known.nodes }
             var mask = TopologyOptimizationPipeline.buildPassiveMask(
                 designSpace: solid, regions: [region], stlMesh: input.stlMesh,
                 freezeMinZ: false, freezeGravityTop: false, dilateCells: 0)
@@ -221,64 +265,74 @@ struct GenerativeDesignDomain: Sendable {
                 }
                 anchors[e] = true
             }
-            return (nodes.isEmpty ? fallback : nodes).sorted()
+            let found = (nodes.isEmpty ? fallback : nodes).sorted()
+            if !region.triangleIndices.isEmpty { mapped.append((region.triangleIndices, radius, found)) }
+            return found
         }
         func position(_ n: Int) -> SIMD3<Double> {
             let i = n % (grid.nx + 1), j = (n / (grid.nx + 1)) % (grid.ny + 1), k = n / ((grid.nx + 1) * (grid.ny + 1))
             return origin + SIMD3(Double(i), Double(j), Double(k)) * cell
         }
 
-        var anyForce = false
-        for load in input.loads {
-            let nodes = regionNodes(load.region, radius: load.radiusMillimetres)
-            guard !nodes.isEmpty else { throw GenerativeDesignError.unmappedRegion(load.name) }
-            let share = load.force / Double(nodes.count)
-            for n in nodes { for c in 0..<3 { loads.force[3 * n + c] += share[c] } }
-            if simd_length(load.force) > 0 { anyForce = true }
-        }
-        for moment in input.moments {
-            let nodes = regionNodes(moment.region, radius: nil)
-            guard !nodes.isEmpty, simd_length(moment.axis) > 0 else { throw GenerativeDesignError.unmappedRegion(moment.name) }
-            let axis = simd_normalize(moment.axis)
-            let c = SIMD3(moment.region.centroidX, moment.region.centroidY, moment.region.centroidZ)
-            let tangents = nodes.map { simd_cross(axis, (position($0) - c) * 1e-3) }
-            let sum = tangents.reduce(0) { $0 + simd_length_squared($1) }
-            guard sum > 0 else { throw GenerativeDesignError.unmappedRegion(moment.name) }
-            // Fᵢ = M (a × rᵢ) / Σ|a × rᵢ|² gives Σ rᵢ × Fᵢ · a = M.
-            for (n, t) in zip(nodes, tangents) {
-                let f = t * (moment.newtonMetres / sum)
-                for k in 0..<3 { loads.force[3 * n + k] += f[k] }
+        var cases: [LoadCase] = []
+        for input in inputCases {
+            var loads = VoxelHexLoads(grid: grid)
+            var anyForce = false
+            for load in input.loads {
+                let nodes = regionNodes(load.region, radius: load.radiusMillimetres)
+                guard !nodes.isEmpty else { throw GenerativeDesignError.unmappedRegion(load.name) }
+                let share = load.force / Double(nodes.count)
+                for n in nodes { for c in 0..<3 { loads.force[3 * n + c] += share[c] } }
+                if simd_length(load.force) > 0 { anyForce = true }
             }
-            if moment.newtonMetres != 0 { anyForce = true }
-        }
-        guard anyForce else { throw GenerativeDesignError.noLoads }
+            for moment in input.moments {
+                let nodes = regionNodes(moment.region, radius: nil)
+                guard !nodes.isEmpty, simd_length(moment.axis) > 0 else { throw GenerativeDesignError.unmappedRegion(moment.name) }
+                let axis = simd_normalize(moment.axis)
+                let c = SIMD3(moment.region.centroidX, moment.region.centroidY, moment.region.centroidZ)
+                let tangents = nodes.map { simd_cross(axis, (position($0) - c) * 1e-3) }
+                let sum = tangents.reduce(0) { $0 + simd_length_squared($1) }
+                guard sum > 0 else { throw GenerativeDesignError.unmappedRegion(moment.name) }
+                // Fᵢ = M (a × rᵢ) / Σ|a × rᵢ|² gives Σ rᵢ × Fᵢ · a = M.
+                for (n, t) in zip(nodes, tangents) {
+                    let f = t * (moment.newtonMetres / sum)
+                    for k in 0..<3 { loads.force[3 * n + k] += f[k] }
+                }
+                if moment.newtonMetres != 0 { anyForce = true }
+            }
+            guard anyForce else {
+                notes.append(L("Load case “\(input.name)” has no force and was left out."))
+                continue
+            }
 
-        for support in input.supports {
-            let nodes = regionNodes(support.region, radius: nil)
-            guard !nodes.isEmpty else { throw GenerativeDesignError.unmappedRegion(support.name) }
-            let normal = SIMD3(abs(support.region.normalX), abs(support.region.normalY), abs(support.region.normalZ))
-            let dominant = normal.x >= normal.y && normal.x >= normal.z ? 0 : (normal.y >= normal.z ? 1 : 2)
-            for n in nodes {
-                if support.normalOnly { loads.fixed[3 * n + dominant] = true } else { for c in 0..<3 { loads.fixed[3 * n + c] = true } }
-            }
-        }
-        if input.fixMinZ, let lowest = (0..<grid.nz).first(where: { z in (0..<grid.nx * grid.ny).contains { inMesh[z * grid.nx * grid.ny + $0] } }) {
-            for y in 0..<grid.ny {
-                for x in 0..<grid.nx where inMesh[grid.element(x, y, lowest)] {
-                    let e = grid.element(x, y, lowest)
-                    for n in grid.elementNodes(e).prefix(4) { for c in 0..<3 { loads.fixed[3 * n + c] = true } }
-                    anchors[e] = true
-                    // The clamped base layer cannot be optimised away.
-                    if designable[e] { designable[e] = false; passive[e] = true }
+            for support in input.supports {
+                let nodes = regionNodes(support.region, radius: nil)
+                guard !nodes.isEmpty else { throw GenerativeDesignError.unmappedRegion(support.name) }
+                let normal = SIMD3(abs(support.region.normalX), abs(support.region.normalY), abs(support.region.normalZ))
+                let dominant = normal.x >= normal.y && normal.x >= normal.z ? 0 : (normal.y >= normal.z ? 1 : 2)
+                for n in nodes {
+                    if support.normalOnly { loads.fixed[3 * n + dominant] = true } else { for c in 0..<3 { loads.fixed[3 * n + c] = true } }
                 }
             }
+            if input.fixMinZ, let lowest = (0..<grid.nz).first(where: { z in (0..<grid.nx * grid.ny).contains { inMesh[z * grid.nx * grid.ny + $0] } }) {
+                for y in 0..<grid.ny {
+                    for x in 0..<grid.nx where inMesh[grid.element(x, y, lowest)] {
+                        let e = grid.element(x, y, lowest)
+                        for n in grid.elementNodes(e).prefix(4) { for c in 0..<3 { loads.fixed[3 * n + c] = true } }
+                        anchors[e] = true
+                        // The clamped base layer cannot be optimised away.
+                        if designable[e] { designable[e] = false; passive[e] = true }
+                    }
+                }
+            }
+            let sideways = L("Only normal supports are defined; the part may still move sideways. Add a fixed support if the solver does not converge.")
+            if input.supports.allSatisfy(\.normalOnly) && !input.fixMinZ, !notes.contains(sideways) { notes.append(sideways) }
+            cases.append(LoadCase(id: input.id, name: input.name, weight: input.weight, loads: loads))
         }
-        if input.supports.allSatisfy(\.normalOnly) && !input.fixMinZ {
-            notes.append(L("Only normal supports are defined; the part may still move sideways. Add a fixed support if the solver does not converge."))
-        }
+        guard let first = cases.first else { throw GenerativeDesignError.noLoads }
         guard designable.contains(true) else { throw GenerativeDesignError.emptyDesignSpace }
         return GenerativeDesignDomain(grid: grid, originMillimetres: origin, cellMillimetres: cell, designable: designable,
-                                      passiveSolid: passive, anchors: anchors, loads: loads, coarsening: factor, notes: notes)
+                                      passiveSolid: passive, anchors: anchors, loads: first.loads, cases: cases, coarsening: factor, notes: notes)
     }
 
     /// Merges `factor³` blocks; a block is solid when at least half of its cells are.

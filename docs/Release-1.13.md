@@ -1,5 +1,20 @@
 # Kernfield 1.13 · Build 1
 
+**1.13.9:** several load cases count in FEM and Topo-Opt.
+Until now both used only the load case on screen, so a part could come out lopsided
+although the cases together were symmetric. Now every ticked load case is solved on its
+own, and forces of different cases never cancel. FEM solves them in one run and shows the
+worst value at every location or any single case. Topo-Opt builds one part for all cases,
+checks the stress limit in each, and takes an optional weight per case. **Symmetry** can
+force two equal halves.
+**Check older results** that were meant for several load cases: tick the cases and run again.
+Changes to loads are saved in the shown load case at once, and every run records its cases.
+**Live view:** the Run page of Topo-Opt shows the shape of the current iteration, with
+volume and stiffness, always open above the start button.
+Limits: computing time grows with the number of cases. Nonlinear, modal and buckling runs,
+models with bolts, bearings or contact, and different supports on the tetrahedral mesh
+still solve only the shown case; the load page says so.
+
 **1.13.8:** the preview of a printed part shows its real print lines, with the width and
 layer height from the print file. Colours tell outer walls, inner walls and infill apart, and a
 slider opens the part layer by layer. Faces are still picked on the averaged cells.

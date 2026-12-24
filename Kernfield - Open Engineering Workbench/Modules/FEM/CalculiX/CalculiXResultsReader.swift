@@ -56,6 +56,8 @@ struct FEMNodalResults: Sendable {
     var elementBodies: [Int] = []
     /// Part number of each node; empty with a single part.
     var nodeBodies: [Int32] = []
+    /// Worst value over several load cases: no equilibrium state, so no deformed shape.
+    var isEnvelope = false
     /// Contact pressure per node [Pa], 0 away from contacts; empty without contact.
     var contactPressure: [Double] = []
 
@@ -76,7 +78,7 @@ struct FEMNodalResults: Sendable {
 
         // Pathological solves: show the undeformed Benchy — scaled runaway u becomes a "football".
         let displacements: [SIMD3<Float>]
-        if isDisplacementPathological {
+        if isDisplacementPathological || isEnvelope {
             displacements = Array(repeating: .zero, count: nodes.count)
         } else {
             displacements = nodes.map { node in
@@ -170,6 +172,7 @@ enum CalculiXResultsReaderError: LocalizedError, Equatable {
     case unreadable
     case noNodes
     case noDisplacements
+    case missingLoadCases(found: Int, expected: Int)
 
     var errorDescription: String? {
         switch self {
@@ -181,13 +184,31 @@ enum CalculiXResultsReaderError: LocalizedError, Equatable {
             return L("FRD contains no nodes.")
         case .noDisplacements:
             return L("FRD contains no DISP block.")
+        case .missingLoadCases(let found, let expected):
+            return L("Only \(found) of \(expected) load cases were solved. Start the solver again.")
         }
     }
 }
 
 /// Post-solve CalculiX reader: file presence + FRD DISP / STRESS parsing for in-app viz.
 struct CalculiXResultsReader {
-    func readSummary(casePath: String, jobName: String = CalculiXCaseBuilder.jobName) -> CalculiXSolveSummary {
+    struct Loaded: Sendable {
+        var summary: CalculiXSolveSummary
+        /// The only case, or the worst value of all.
+        var nodal: FEMNodalResults?
+        /// Empty with a single case.
+        var cases: [FEMLoadCaseResult] = []
+    }
+
+    /// Everything the result page needs, with one pass over the result file.
+    func loadAll(casePath: String) -> Loaded {
+        let cases = (try? readLoadCases(casePath: casePath)) ?? []
+        let nodal = cases.isEmpty ? nil : FEMNodalResults.envelope(cases.map(\.results))
+        return Loaded(summary: readSummary(casePath: casePath, results: nodal), nodal: nodal, cases: cases.count > 1 ? cases : [])
+    }
+
+    /// `results` spares reading a large file twice.
+    func readSummary(casePath: String, jobName: String = CalculiXCaseBuilder.jobName, results known: FEMNodalResults? = nil) -> CalculiXSolveSummary {
         let caseURL = URL(fileURLWithPath: casePath)
         let frd = caseURL.appendingPathComponent("\(jobName).frd")
         let dat = caseURL.appendingPathComponent("\(jobName).dat")
@@ -208,7 +229,7 @@ struct CalculiXResultsReader {
         var nodeCount = 0
         var triCount = 0
 
-        if frdPresent, let results = try? readNodalResults(from: frd) {
+        if frdPresent, let results = known ?? (try? readNodalResults(from: frd)) {
             maxU = results.maxDisplacementMagnitude
             displayU = results.displayDisplacementMagnitude
             maxVM = results.maxVonMises
@@ -266,32 +287,68 @@ struct CalculiXResultsReader {
         return try readNodalResults(from: frd)
     }
 
+    /// With several solved load cases the worst value of each node.
     func readNodalResults(from frdURL: URL) throws -> FEMNodalResults {
+        let folder = frdURL.deletingLastPathComponent().path
+        if FEMSolvedCases.read(casePath: folder).count > 1 {
+            let cases = try readLoadCases(casePath: folder, jobName: frdURL.deletingPathExtension().lastPathComponent)
+            return FEMNodalResults.envelope(cases.map(\.results))
+        }
         let text = try String(contentsOf: frdURL, encoding: .utf8)
         return try parseFRD(text, printLevels: CalculiXVoxelMesher.printLevels(casePath: frdURL.deletingLastPathComponent().path))
     }
 
+    /// Results of every solved load case; one unnamed entry for a deck with a single case.
+    func readLoadCases(casePath: String, jobName: String = CalculiXCaseBuilder.jobName) throws -> [FEMLoadCaseResult] {
+        let names = FEMSolvedCases.read(casePath: casePath)
+        guard names.count > 1 else { return [.init(id: UUID(), name: "", results: try readNodalResults(casePath: casePath, jobName: jobName))] }
+        let frd = URL(fileURLWithPath: casePath).appendingPathComponent("\(jobName).frd")
+        guard FileManager.default.fileExists(atPath: frd.path) else { throw CalculiXResultsReaderError.frdMissing(frd.path) }
+        let text = try String(contentsOf: frd, encoding: .utf8)
+        let steps = try parseFRDSteps(text, printLevels: CalculiXVoxelMesher.printLevels(casePath: casePath), separatesSteps: true)
+        // A cancelled run leaves fewer steps than cases; half a set must not pass as the worst case.
+        guard steps.count == names.count else { throw CalculiXResultsReaderError.missingLoadCases(found: steps.count, expected: names.count) }
+        return zip(names, steps).map { .init(id: $0.id, name: $0.name, results: $1) }
+    }
+
     func parseFRD(_ text: String, printLevels: [PrintedFill.Level]? = nil) throws -> FEMNodalResults {
+        try parseFRDSteps(text, printLevels: printLevels, separatesSteps: false)[0]
+    }
+
+    /// Values of one analysis step.
+    private struct StepValues {
+        var displacements: [Int: SIMD3<Double>] = [:]
+        var stresses: [Int: (sxx: Double, syy: Double, szz: Double, sxy: Double, syz: Double, szx: Double)] = [:]
+        var plastic: [Int: Double] = [:]
+        var pressures: [Int: Double] = [:]
+        var value: Double?
+        var number = 1
+    }
+
+    /// With `separatesSteps` one result per step, otherwise the last value of every node.
+    func parseFRDSteps(_ text: String, printLevels: [PrintedFill.Level]? = nil, separatesSteps: Bool) throws -> [FEMNodalResults] {
         let lines = text.split(whereSeparator: \.isNewline).map(String.init)
 
         var positions: [Int: SIMD3<Double>] = [:]
         var elements: [(type: Int, nodes: [Int])] = []
         var bodies: [Int] = []
-        var displacements: [Int: SIMD3<Double>] = [:]
-        var stresses: [Int: (sxx: Double, syy: Double, szz: Double, sxy: Double, syz: Double, szx: Double)] = [:]
-
-        var plastic: [Int: Double] = [:]
-        var stepValue: Double?
-        var stepNumber = 1
-        var pressures: [Int: Double] = [:]
+        var steps = [StepValues()]
+        var current = 0
 
         var index = 0
         while index < lines.count {
             let line = lines[index]
             let trimmed = line.trimmingCharacters(in: .whitespaces)
 
-            if trimmed.hasPrefix("100C") { stepValue = CalculiXFRDBlocks.headerValue(line) ?? stepValue }
-            if trimmed.hasPrefix("1PSTEP") { stepNumber = Self.tokens(trimmed).last.flatMap { Int($0) } ?? stepNumber }
+            if trimmed.hasPrefix("100C") { steps[current].value = CalculiXFRDBlocks.headerValue(line) ?? steps[current].value }
+            if trimmed.hasPrefix("1PSTEP") {
+                let number = Self.tokens(trimmed).last.flatMap { Int($0) } ?? steps[current].number
+                if separatesSteps, number != steps[current].number, !steps[current].displacements.isEmpty {
+                    steps.append(StepValues())
+                    current += 1
+                }
+                steps[current].number = number
+            }
             if trimmed.hasPrefix("2C") || line.contains("    2C") {
                 index += 1
                 while index < lines.count {
@@ -359,22 +416,22 @@ struct CalculiXResultsReader {
                         switch block {
                         case .disp:
                             if let parsed = Self.parseFRDFloatRow(row, valueCount: 3) {
-                                displacements[parsed.id] = SIMD3(
+                                steps[current].displacements[parsed.id] = SIMD3(
                                     parsed.values[0], parsed.values[1], parsed.values[2]
                                 )
                             }
                         case .stress:
                             if let parsed = Self.parseFRDFloatRow(row, valueCount: 6) {
-                                stresses[parsed.id] = (
+                                steps[current].stresses[parsed.id] = (
                                     sxx: parsed.values[0], syy: parsed.values[1], szz: parsed.values[2],
                                     sxy: parsed.values[3], syz: parsed.values[4], szx: parsed.values[5]
                                 )
                             }
                         case .plasticStrain:
-                            if let parsed = Self.parseFRDFloatRow(row, valueCount: 1) { plastic[parsed.id] = parsed.values[0] }
+                            if let parsed = Self.parseFRDFloatRow(row, valueCount: 1) { steps[current].plastic[parsed.id] = parsed.values[0] }
                         case .contact:
                             // COPEN, CSLIP1, CSLIP2, CPRESS, CSHEAR1, CSHEAR2
-                            if let parsed = Self.parseFRDFloatRow(row, valueCount: 6) { pressures[parsed.id] = max(0, parsed.values[3]) }
+                            if let parsed = Self.parseFRDFloatRow(row, valueCount: 6) { steps[current].pressures[parsed.id] = max(0, parsed.values[3]) }
                         case .other:
                             break
                         }
@@ -386,7 +443,7 @@ struct CalculiXResultsReader {
         }
 
         guard !positions.isEmpty else { throw CalculiXResultsReaderError.noNodes }
-        guard !displacements.isEmpty else { throw CalculiXResultsReaderError.noDisplacements }
+        guard !steps.contains(where: \.displacements.isEmpty) else { throw CalculiXResultsReaderError.noDisplacements }
 
         // Auxiliary nodes of bolts and bearings belong to no volume element.
         let inElements = Set(elements.flatMap(\.nodes))
@@ -394,6 +451,8 @@ struct CalculiXResultsReader {
         var idToIndex: [Int: Int] = [:]
         idToIndex.reserveCapacity(sortedIDs.count)
 
+        // Factor from the smeared stress of a cell to the stress in the plastic.
+        var plasticFactor: [Int: Double] = [:]
         if let printLevels, let highest = bodies.max(), highest <= printLevels.count {
             // Cells of a printed part are smeared: walls or infill plus air. The plastic in
             // them carries the stress divided by the relative strength of the cell.
@@ -403,96 +462,105 @@ struct CalculiXResultsReader {
                 for id in element.nodes { let old = sums[id] ?? (0, 0); sums[id] = (old.stiffness + stiffness, old.count + 1) }
             }
             for (id, sum) in sums where sum.stiffness > 0 {
-                guard let s = stresses[id] else { continue }
-                let f = sum.count / sum.stiffness
-                stresses[id] = (sxx: s.sxx * f, syy: s.syy * f, szz: s.szz * f, sxy: s.sxy * f, syz: s.syz * f, szx: s.szx * f)
+                plasticFactor[id] = sum.count / sum.stiffness
             }
             bodies = [Int](repeating: 1, count: bodies.count)
         }
 
-        var nodes: [FEMNodalResults.Node] = []
-        nodes.reserveCapacity(sortedIDs.count)
-        var maxU = 0.0
-        var maxVM: Double?
+        for (idx, id) in sortedIDs.enumerated() { idToIndex[id] = idx }
+        let surface = Self.extractSurfaceTriangles(elements: elements, idToIndex: idToIndex)
+        let indexedElements = elements.compactMap { element -> [Int32]? in
+            let indices = element.nodes.compactMap { idToIndex[$0].map(Int32.init) }
+            return indices.count == element.nodes.count ? indices : nil
+        }
 
-        for (idx, id) in sortedIDs.enumerated() {
-            idToIndex[id] = idx
-            let position = positions[id]!
-            let disp = displacements[id] ?? .zero
-            let mag = simd_length(disp)
-            maxU = max(maxU, mag)
+        func result(of step: StepValues) -> FEMNodalResults {
+            let displacements = step.displacements
+            var stresses = step.stresses
+            for (id, f) in plasticFactor {
+                guard let s = stresses[id] else { continue }
+                stresses[id] = (sxx: s.sxx * f, syy: s.syy * f, szz: s.szz * f, sxy: s.sxy * f, syz: s.syz * f, szx: s.szx * f)
+            }
+            var nodes: [FEMNodalResults.Node] = []
+            nodes.reserveCapacity(sortedIDs.count)
+            var maxU = 0.0
+            var maxVM: Double?
 
-            var vm: Double?
-            if let s = stresses[id] {
-                vm = Self.vonMises(
-                    sxx: s.sxx, syy: s.syy, szz: s.szz,
-                    sxy: s.sxy, syz: s.syz, szx: s.szx
+            for id in sortedIDs {
+                let position = positions[id]!
+                let disp = displacements[id] ?? .zero
+                let mag = simd_length(disp)
+                maxU = max(maxU, mag)
+
+                var vm: Double?
+                if let s = stresses[id] {
+                    vm = Self.vonMises(
+                        sxx: s.sxx, syy: s.syy, szz: s.szz,
+                        sxy: s.sxy, syz: s.syz, szx: s.szx
+                    )
+                    maxVM = max(maxVM ?? vm!, vm!)
+                }
+
+                nodes.append(
+                    FEMNodalResults.Node(
+                        id: id,
+                        position: position,
+                        displacement: disp,
+                        vonMises: vm,
+                        stress: stresses[id].map { FEMStress(xx: $0.sxx, yy: $0.syy, zz: $0.szz, xy: $0.sxy, yz: $0.syz, zx: $0.szx) }
+                    )
                 )
-                maxVM = max(maxVM ?? vm!, vm!)
             }
 
-            nodes.append(
-                FEMNodalResults.Node(
-                    id: id,
-                    position: position,
-                    displacement: disp,
-                    vonMises: vm,
-                    stress: stresses[id].map { FEMStress(xx: $0.sxx, yy: $0.syy, zz: $0.szz, xy: $0.sxy, yz: $0.syz, zx: $0.szx) }
-                )
+            let allMags = nodes.map { simd_length($0.displacement) }
+            let p50 = FEMNodalResults.percentile(allMags, 0.50)
+            let p95 = max(FEMNodalResults.percentile(allMags, 0.95), 1e-15)
+            let vmValues = nodes.compactMap(\.vonMises)
+            let displayVM = vmValues.isEmpty ? nil : max(FEMNodalResults.percentile(vmValues, 0.95), 1e-15)
+
+            let xs = nodes.map(\.position.x)
+            let ys = nodes.map(\.position.y)
+            let zs = nodes.map(\.position.z)
+            let extent = max(
+                (xs.max() ?? 0) - (xs.min() ?? 0),
+                (ys.max() ?? 0) - (ys.min() ?? 0),
+                (zs.max() ?? 0) - (zs.min() ?? 0),
+                1e-6
+            )
+            // Flag only clearly non-physical solves (singular / unconstrained), not soft-plastic mm-scale motion.
+            let pathological = p95 > max(extent * 0.8, 0.25)
+                || p50 > max(extent * 0.4, 0.1)
+
+            func component(_ pick: (SIMD3<Double>) -> Double) -> Double {
+                max(0, FEMNodalResults.percentile(stresses.values.map { pick(SIMD3($0.sxx, $0.syy, $0.szz)) }, 0.995))
+            }
+            var nodeBodies: [Int32] = []
+            if Set(bodies).count > 1 {
+                nodeBodies = [Int32](repeating: 1, count: nodes.count)
+                for (element, body) in zip(elements, bodies) {
+                    for id in element.nodes { if let index = idToIndex[id] { nodeBodies[index] = Int32(body) } }
+                }
+            }
+            return FEMNodalResults(
+                nodes: nodes,
+                surfaceTriangles: surface,
+                maxDisplacementMagnitude: maxU,
+                displayDisplacementMagnitude: p95,
+                maxVonMises: maxVM,
+                displayVonMises: displayVM,
+                isDisplacementPathological: pathological,
+                maxPlasticStrain: step.plastic.values.max(),
+                // Total time counts the preload step too.
+                loadFraction: step.value.map { $0 - Double(step.number - 1) },
+                tensileStress: stresses.isEmpty ? nil : SIMD3(component { $0.x }, component { $0.y }, component { $0.z }),
+                compressiveStress: stresses.isEmpty ? nil : SIMD3(component { -$0.x }, component { -$0.y }, component { -$0.z }),
+                elements: indexedElements,
+                elementBodies: bodies,
+                nodeBodies: nodeBodies,
+                contactPressure: step.pressures.isEmpty ? [] : sortedIDs.map { step.pressures[$0] ?? 0 }
             )
         }
-
-        let surface = Self.extractSurfaceTriangles(elements: elements, idToIndex: idToIndex)
-        let allMags = nodes.map { simd_length($0.displacement) }
-        let p50 = FEMNodalResults.percentile(allMags, 0.50)
-        let p95 = max(FEMNodalResults.percentile(allMags, 0.95), 1e-15)
-        let vmValues = nodes.compactMap(\.vonMises)
-        let displayVM = vmValues.isEmpty ? nil : max(FEMNodalResults.percentile(vmValues, 0.95), 1e-15)
-
-        let xs = nodes.map(\.position.x)
-        let ys = nodes.map(\.position.y)
-        let zs = nodes.map(\.position.z)
-        let extent = max(
-            (xs.max() ?? 0) - (xs.min() ?? 0),
-            (ys.max() ?? 0) - (ys.min() ?? 0),
-            (zs.max() ?? 0) - (zs.min() ?? 0),
-            1e-6
-        )
-        // Flag only clearly non-physical solves (singular / unconstrained), not soft-plastic mm-scale motion.
-        let pathological = p95 > max(extent * 0.8, 0.25)
-            || p50 > max(extent * 0.4, 0.1)
-
-        func component(_ pick: (SIMD3<Double>) -> Double) -> Double {
-            max(0, FEMNodalResults.percentile(stresses.values.map { pick(SIMD3($0.sxx, $0.syy, $0.szz)) }, 0.995))
-        }
-        var nodeBodies: [Int32] = []
-        if Set(bodies).count > 1 {
-            nodeBodies = [Int32](repeating: 1, count: nodes.count)
-            for (element, body) in zip(elements, bodies) {
-                for id in element.nodes { if let index = idToIndex[id] { nodeBodies[index] = Int32(body) } }
-            }
-        }
-        return FEMNodalResults(
-            nodes: nodes,
-            surfaceTriangles: surface,
-            maxDisplacementMagnitude: maxU,
-            displayDisplacementMagnitude: p95,
-            maxVonMises: maxVM,
-            displayVonMises: displayVM,
-            isDisplacementPathological: pathological,
-            maxPlasticStrain: plastic.values.max(),
-            // Total time counts the preload step too.
-            loadFraction: stepValue.map { $0 - Double(stepNumber - 1) },
-            tensileStress: stresses.isEmpty ? nil : SIMD3(component { $0.x }, component { $0.y }, component { $0.z }),
-            compressiveStress: stresses.isEmpty ? nil : SIMD3(component { -$0.x }, component { -$0.y }, component { -$0.z }),
-            elements: elements.compactMap { element in
-                let indices = element.nodes.compactMap { idToIndex[$0].map(Int32.init) }
-                return indices.count == element.nodes.count ? indices : nil
-            },
-            elementBodies: bodies,
-            nodeBodies: nodeBodies,
-            contactPressure: pressures.isEmpty ? [] : sortedIDs.map { pressures[$0] ?? 0 }
-        )
+        return steps.map(result)
     }
 
     // MARK: - Parsing helpers

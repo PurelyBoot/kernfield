@@ -146,6 +146,9 @@ struct FEMLoadCase: Codable, Equatable, Identifiable, Sendable {
     var surfaceMoments: [FEMSurfaceMoment]
     var surfaceSupports: [FEMSurfaceSupport]
     var rotation: FEMRotationLoad? = nil
+    /// Optional so that projects from before 1.13.9 read the same and keep their signatures.
+    var isExcluded: Bool? = nil
+    var optimizationWeight: Double? = nil
 
     init(id: UUID = UUID(), name: String = L("Load case"), gravityMagnitude: Double = 9.81,
          autoFixMinZ: Bool = true, surfaceLoads: [FEMSurfaceLoad] = [],
@@ -249,7 +252,9 @@ struct FEMAnalysisSettings: Equatable, Codable, Sendable {
     mutating func applyCaseManifest(_ manifest: CalculiXCaseManifest) {
         elementSizeMillimetres = manifest.elementSizeMillimetres
         elementOrder = manifest.elementOrder >= 2 ? .second : .first
-        gravityMagnitude = manifest.gravityMagnitude
+        // A saved load case is newer than the manifest, which dates from the last mesh.
+        let keepsLoads = loadCases.contains { $0.id == activeLoadCaseID }
+        if !keepsLoads { gravityMagnitude = manifest.gravityMagnitude }
         backend = .calculix
         if let catalogID = manifest.materialCatalogID,
            let match = MaterialCatalog.material(catalogID: catalogID) {
@@ -264,6 +269,7 @@ struct FEMAnalysisSettings: Equatable, Codable, Sendable {
         }) {
             materialID = match.id
         }
+        guard !keepsLoads else { return }
         if let autoFixMinZ = manifest.autoFixMinZ {
             self.autoFixMinZ = autoFixMinZ
         }
@@ -410,7 +416,8 @@ struct FEMAnalysisSettings: Equatable, Codable, Sendable {
     }
 
     func resolvedCombination(_ combination: FEMLoadCombination) -> FEMLoadCase? {
-        let selected = combination.terms.compactMap { term in loadCases.first(where: { $0.id == term.loadCaseID }).map { ($0, term.factor) } }
+        let current = currentLoadCases
+        let selected = combination.terms.compactMap { term in current.first(where: { $0.id == term.loadCaseID }).map { ($0, term.factor) } }
         guard selected.count == combination.terms.count, let first = selected.first,
               selected.allSatisfy({ $0.1.isFinite && $0.0.autoFixMinZ == first.0.autoFixMinZ && $0.0.surfaceSupports == first.0.surfaceSupports }) else { return nil }
         var result = FEMLoadCase(name: combination.name, gravityMagnitude: 0, autoFixMinZ: first.0.autoFixMinZ, surfaceSupports: first.0.surfaceSupports)

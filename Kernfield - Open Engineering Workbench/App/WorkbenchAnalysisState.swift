@@ -68,7 +68,7 @@ extension WorkbenchModel {
     func currentInputConfiguration(moduleID: String) throws -> ProjectModuleConfiguration {
         if moduleID == "fem.calculix" {
             // Fatigue is post-processing of the solved field and does not make the solve stale.
-            var solved = femSettings
+            var solved = femSettings.comparableForSolve
             solved.fatigue = .standard
             return try configurationCache.configuration("inputs.fem", of: FEMCaseInputs(settings: solved, material: selectedFEMMaterial))
         }
@@ -160,6 +160,7 @@ extension WorkbenchModel {
         topoDensityField = nil
         topoOptimizationResult = nil
         topoSolvedSettings = nil
+        topoSolvedLoadCases = nil
         topoCasePath = ""
         topoStatusText = L("Experimental proposal. Solve FEM for the active geometry first.")
     }

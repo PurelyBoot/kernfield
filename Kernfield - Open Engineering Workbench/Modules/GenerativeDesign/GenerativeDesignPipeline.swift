@@ -111,8 +111,12 @@ enum GenerativeDesignPipeline {
         let parametrization = DensityParametrization(dims: dims, spacing: cell, designable: domain.designable,
                                                      passiveSolid: domain.passiveSolid, chain: chain, filterRadius: radius)
         let inMesh = domain.inMesh
-        let solver = VoxelHexSolver(grid: domain.grid, poissonsRatio: input.poissonsRatio, inMesh: inMesh, loads: domain.loads)
-        let evaluator = VoxelComplianceEvaluator(solver: solver, youngsModulus: input.youngsModulusPa)
+        let solver = VoxelLoadCaseSolver(domain: domain, poissonsRatio: input.poissonsRatio)
+        let baselineModuli = inMesh.map { $0 ? input.youngsModulusPa : 0 }
+        let baseline = solver.solve(moduli: baselineModuli, tolerance: 1e-8)
+        let factors = VoxelLoadCaseSolver.factors(weights: domain.cases.map(\.weight), baseline: baseline.map(\.compliance))
+        func combined(_ solutions: [VoxelHexSolution]) -> Double { zip(factors, solutions).reduce(0) { $0 + $1.0 * $1.1.compliance } }
+        let evaluator = LoadCaseComplianceEvaluator(solver: solver, youngsModulus: input.youngsModulusPa, factors: factors)
 
         onProgress(L("Optimising…"), 0.08)
         let maxIterations = Double(options.maxIterations)
@@ -140,10 +144,8 @@ enum GenerativeDesignPipeline {
         onProgress(L("Evaluating the final part…"), 0.95)
         let eMin = options.minimumStiffnessRatio
         let finalModuli = inMesh.indices.map { inMesh[$0] ? input.youngsModulusPa * (post.solid[$0] ? 1 : eMin) : 0 }
-        let final = solver.solve(moduli: finalModuli, initial: evaluator.lastSolution?.displacement, tolerance: 1e-8)
-        let baselineModuli = inMesh.map { $0 ? input.youngsModulusPa : 0 }
-        let baseline = solver.solve(moduli: baselineModuli, tolerance: 1e-8)
-        let stress = solver.elementVonMises(final.displacement, moduli: finalModuli)
+        let final = solver.solve(moduli: finalModuli, initial: evaluator.lastSolutions, tolerance: 1e-8)
+        let stress = VoxelLoadCaseSolver.envelope(solver.elementVonMises(final, moduli: finalModuli))
         var peak = 0.0
         for e in stress.indices where post.solid[e] { peak = max(peak, stress[e]) }
         let cellVolume = domain.grid.elementVolume
@@ -153,8 +155,11 @@ enum GenerativeDesignPipeline {
         if !optimum.converged {
             notes.append(String(format: L("Stopped after %d iterations before the design change fell below 1%%."), optimum.history.count))
         }
-        if !final.converged {
-            notes.append(String(format: L("The final solve reached a relative residual of %.1e only."), final.relativeResidual))
+        if domain.cases.count > 1 {
+            notes.append(L("\(domain.cases.count) load cases, each solved on its own. Stress and displacement are the largest of all cases."))
+        }
+        if let open = final.first(where: { !$0.converged }) {
+            notes.append(String(format: L("The final solve reached a relative residual of %.1e only."), open.relativeResidual))
         }
         onProgress(L("Done."), 1)
         return GenerativeDesignResult(
@@ -162,10 +167,10 @@ enum GenerativeDesignPipeline {
             densities: optimum.densities.map(Float.init), solid: post.solid,
             history: optimum.history, converged: optimum.converged, checks: post.checks, notes: notes,
             pocketFloorsMillimetres: post.pocketFloorsMillimetres,
-            compliance: final.compliance, baselineCompliance: baseline.compliance,
+            compliance: combined(final), baselineCompliance: combined(baseline),
             massKilograms: mass, baselineMassKilograms: baselineMass,
-            maxDisplacementMetres: solver.maxDisplacement(final.displacement), peakVonMisesPa: peak,
+            maxDisplacementMetres: final.map(solver.maxDisplacement).max() ?? 0, peakVonMisesPa: peak,
             yieldStrengthPa: input.yieldStrengthPa, elementVonMises: stress.map(Float.init),
-            solverIterations: evaluator.totalIterations + final.iterations)
+            solverIterations: evaluator.totalIterations + final.reduce(0) { $0 + $1.iterations })
     }
 }

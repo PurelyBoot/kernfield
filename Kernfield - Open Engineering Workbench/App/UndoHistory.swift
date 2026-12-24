@@ -96,7 +96,9 @@ struct WorkbenchInputSnapshot: Equatable {
         case "materials": return L("Edit materials")
         case "assemblies": return L("Edit assemblies")
         default:
-            if part.keys.count == 1, let field = UndoFieldNames.title(for: part.keys[0]) {
+            // The active load case is saved along with every edit of its loads.
+            let keys = part.keys.count > 1 ? part.keys.filter { $0 != "loadCases" } : part.keys
+            if keys.count == 1, let field = UndoFieldNames.title(for: keys[0]) {
                 return L("Change \(field)")
             }
             return L("Change \(UndoFieldNames.scopeTitle(part.scope)) settings")

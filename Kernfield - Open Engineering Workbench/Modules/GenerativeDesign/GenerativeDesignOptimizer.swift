@@ -86,6 +86,8 @@ struct DensityOptimizationOptions: Sendable {
     /// OC bisection end criterion (l2 − l1)/(l1 + l2).
     var bisectionTolerance: Double = 1e-3
     var localVolume: LocalVolumeLimit? = nil
+    /// Partner of every variable for a mirror-symmetric result (free chain only).
+    var mirror: [Int]? = nil
 }
 
 /// Upper bound on the material share in a neighbourhood of every element.
@@ -397,8 +399,19 @@ enum DensityOptimizer {
                     for e in 0..<count where parametrization.designable[e] { dcRho[e] += scale * push[e] }
                 }
             }
-            let dc = parametrization.gradient(x, beta: beta, dcRho)
-            let dvx = parametrization.gradient(x, beta: beta, parametrization.volumeGradient)
+            var dc = parametrization.gradient(x, beta: beta, dcRho)
+            var dvx = parametrization.gradient(x, beta: beta, parametrization.volumeGradient)
+            if let mirror = options.mirror, mirror.count == x.count {
+                // Equal sensitivities on both sides keep equal variables equal.
+                func symmetric(_ g: [Double]) -> [Double] {
+                    g.indices.map { i in
+                        let j = mirror[i]
+                        return parametrization.upper[i] > parametrization.lower[i] && parametrization.upper[j] > parametrization.lower[j] ? 0.5 * (g[i] + g[j]) : g[i]
+                    }
+                }
+                dc = symmetric(dc)
+                dvx = symmetric(dvx)
+            }
 
             // OC with bisection on the volume of the manufacturable field.
             var l1 = 0.0, l2 = 1e9

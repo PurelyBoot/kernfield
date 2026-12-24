@@ -183,230 +183,254 @@ struct CalculiXInpWriter {
         if surface == nil, !settings.bolts.isEmpty || !settings.bearings.isEmpty {
             throw CalculiXInpWriterError.writeFailed(L("Bolts and bearings need the conforming tetrahedral mesh. Choose it on the Mesh page and mesh again."))
         }
+        // Load cases usually share their faces; each face is mapped once.
+        var mappedRegions: [(region: FEMFaceRegion, nodes: [Int])] = []
         func regionNodes(_ region: FEMFaceRegion, stlMesh: STLMesh, exteriorNodes: Set<Int>?, progress: ((Double) -> Void)?) -> [Int] {
-            if let surface {
-                let faces = surface.faces(on: region, stlMesh: stlMesh)
-                if !faces.isEmpty { return Set(faces.flatMap(\.nodes)).sorted() }
+            var key = region
+            key.id = Self.anyID
+            if let known = mappedRegions.first(where: { $0.region == key }) { return known.nodes }
+            var nodes: [Int] = []
+            if let surface { nodes = Set(surface.faces(on: region, stlMesh: stlMesh).flatMap(\.nodes)).sorted() }
+            if nodes.isEmpty {
+                nodes = Self.regionNodeIDs(mesh: mesh, region: region, stlMesh: stlMesh, exteriorNodes: exteriorNodes,
+                                           tolerances: tolerances, progress: progress)
             }
-            return Self.regionNodeIDs(mesh: mesh, region: region, stlMesh: stlMesh, exteriorNodes: exteriorNodes,
-                               tolerances: tolerances, progress: progress)
+            mappedRegions.append((key, nodes))
+            return nodes
         }
 
-        var fixedSets: [(name: String, nodeIDs: [Int], restraint: FEMSupportRestraint)] = []
-        // Faces held only along their normal (conforming mesh).
-        var slidingNormals: [Int: [SIMD3<Double>]] = [:]
-        if settings.autoFixMinZ {
-            // Pin the lowest band of EVERY connected FE island. Otherwise a jib that is
-            // disconnected from the mast flies away and the solve goes singular.
-            // Parts in contact support each other: only the lowest level is held.
-            let islands = surface != nil && settings.contact.isEnabled ? [mesh.nodes] : Self.connectedNodeIslands(mesh: mesh)
-            let band = surface == nil ? tol : settings.elementSizeMillimetres * 1e-4
-            for (islandIndex, island) in islands.enumerated() {
-                guard let islandMinZ = island.map(\.z).min() else { continue }
-                let ids = island.filter { $0.z <= islandMinZ + band }.map(\.id).sorted()
-                guard !ids.isEmpty else { continue }
-                let name = islandIndex == 0 ? "NfixedBase" : "NfixedIsland\(islandIndex + 1)"
-                fixedSets.append((name: name, nodeIDs: ids, restraint: .fixed))
+        let solvedCases = settings.solvedLoadCases
+        var nextFreeNodeID = (mesh.nodes.map(\.id).max() ?? 0) + 1
+        var knownExterior: Set<Int>?
+        /// Supports and nodal loads of one load case. `prefix` keeps set names apart.
+        func boundary(_ settings: FEMAnalysisSettings, prefix: String) throws -> CaseBoundary {
+            let isModal = settings.analysisKind == .modal
+            var fixedSets: [(name: String, nodeIDs: [Int], restraint: FEMSupportRestraint)] = []
+            // Faces held only along their normal (conforming mesh).
+            var slidingNormals: [Int: [SIMD3<Double>]] = [:]
+            if settings.autoFixMinZ {
+                // Pin the lowest band of EVERY connected FE island. Otherwise a jib that is
+                // disconnected from the mast flies away and the solve goes singular.
+                // Parts in contact support each other: only the lowest level is held.
+                let islands = surface != nil && settings.contact.isEnabled ? [mesh.nodes] : Self.connectedNodeIslands(mesh: mesh)
+                let band = surface == nil ? tol : settings.elementSizeMillimetres * 1e-4
+                for (islandIndex, island) in islands.enumerated() {
+                    guard let islandMinZ = island.map(\.z).min() else { continue }
+                    let ids = island.filter { $0.z <= islandMinZ + band }.map(\.id).sorted()
+                    guard !ids.isEmpty else { continue }
+                    let name = prefix + (islandIndex == 0 ? "NfixedBase" : "NfixedIsland\(islandIndex + 1)")
+                    fixedSets.append((name: name, nodeIDs: ids, restraint: .fixed))
+                }
             }
-        }
-        onProgress(L("Connected parts identified."), 0.36)
+            onProgress(L("Connected parts identified."), 0.36)
 
-        let needsExterior = (stlMesh != nil && (!settings.surfaceSupports.isEmpty
-            || !settings.surfaceLoads.isEmpty || !settings.surfaceMoments.isEmpty))
-            || !settings.surfaceLoads.isEmpty
-        let exteriorNodes: Set<Int>? = needsExterior ? FEMRegionNodeMapper.exteriorNodeIDs(in: mesh) : nil
-        onProgress(L("Exterior surface identified."), 0.43)
+            let needsExterior = (stlMesh != nil && (!settings.surfaceSupports.isEmpty
+                || !settings.surfaceLoads.isEmpty || !settings.surfaceMoments.isEmpty))
+                || !settings.surfaceLoads.isEmpty
+            let exteriorNodes: Set<Int>? = needsExterior ? knownExterior ?? FEMRegionNodeMapper.exteriorNodeIDs(in: mesh) : nil
+            knownExterior = exteriorNodes ?? knownExterior
+            onProgress(L("Exterior surface identified."), 0.43)
 
-        if let stlMesh {
-            for (index, support) in settings.surfaceSupports.enumerated() {
-                let ids = regionNodes(support.region, stlMesh: stlMesh, exteriorNodes: exteriorNodes) { fraction in
-                    onProgress(L("Mapping support \(index + 1)/\(settings.surfaceSupports.count)…"),
-                               0.44 + (Double(index) + fraction) / Double(settings.surfaceSupports.count) * 0.08)
+            if let stlMesh {
+                for (index, support) in settings.surfaceSupports.enumerated() {
+                    let ids = regionNodes(support.region, stlMesh: stlMesh, exteriorNodes: exteriorNodes) { fraction in
+                        onProgress(L("Mapping support \(index + 1)/\(settings.surfaceSupports.count)…"),
+                                   0.44 + (Double(index) + fraction) / Double(settings.surfaceSupports.count) * 0.08)
+                    }
+                    guard !ids.isEmpty else {
+                        throw CalculiXInpWriterError.writeFailed(
+                            L("Support “\(support.name)” matched no mesh nodes — remesh or pick again.")
+                        )
+                    }
+                    if let surface, support.restraint == .fixedNormal {
+                        for (node, normal) in FEMConformingSurface.nodalNormals(surface.faces(on: support.region, stlMesh: stlMesh)) {
+                            slidingNormals[node, default: []].append(normal)
+                        }
+                        continue
+                    }
+                    fixedSets.append((name: "\(prefix)Nsupport\(index + 1)", nodeIDs: ids, restraint: support.restraint))
+                }
+            } else {
+                for (index, support) in settings.surfaceSupports.enumerated() {
+                    let ids = FEMRegionNodeMapper.nodeIDsNearRegionPlane(
+                        mesh: mesh,
+                        region: support.region,
+                        toleranceMetres: looseRegionTol
+                    )
+                    guard !ids.isEmpty else {
+                        throw CalculiXInpWriterError.writeFailed(
+                            L("Support “\(support.name)” matched no mesh nodes — remesh or pick again.")
+                        )
+                    }
+                    fixedSets.append((name: "\(prefix)Nsupport\(index + 1)", nodeIDs: ids, restraint: support.restraint))
+                }
+            }
+
+            if let problem = settings.nonlinear.problem(material: material, kind: settings.analysisKind) {
+                throw CalculiXInpWriterError.writeFailed(problem)
+            }
+            if let problem = settings.temperature.problem(material: material) {
+                throw CalculiXInpWriterError.writeFailed(problem)
+            }
+            guard !fixedSets.isEmpty || !slidingNormals.isEmpty || !settings.bearings.isEmpty || isModal else {
+                throw CalculiXInpWriterError.writeFailed(
+                    L("No supports defined. Enable auto min-Z fix or pick a support face.")
+                )
+            }
+            onProgress(L("Supports mapped; mapping loads…"), 0.53)
+
+            var loadSets: [(name: String, nodeIDs: [Int], forcePerNode: (Double, Double, Double))] = []
+            // Per-node forces of local-system loads and distributed moments.
+            var distributedForces: [Int: SIMD3<Double>] = [:]
+            var notes: [String] = []
+            var rigidBodies: [RigidBodyCoupling] = []
+            for (index, load) in settings.surfaceLoads.enumerated() where !isModal {
+                let ids: [Int]
+                if let radius = load.applicationRadiusMillimetres {
+                    ids = FEMRegionNodeMapper.nodeIDsNearPoint(
+                        mesh: mesh, region: load.region,
+                        radiusMillimetres: radius, exteriorNodes: exteriorNodes
+                    )
+                } else if let stlMesh {
+                    ids = regionNodes(load.region, stlMesh: stlMesh, exteriorNodes: exteriorNodes) { fraction in
+                        onProgress(L("Mapping load \(index + 1)/\(settings.surfaceLoads.count)…"),
+                                   0.54 + (Double(index) + fraction) / Double(settings.surfaceLoads.count) * 0.16)
+                    }
+                } else {
+                    ids = FEMRegionNodeMapper.refineSurfaceLoadNodes(
+                        FEMRegionNodeMapper.nodeIDsNearRegionPlane(
+                            mesh: mesh,
+                            region: load.region,
+                            toleranceMetres: looseRegionTol
+                        ),
+                        mesh: mesh,
+                        region: load.region,
+                        toleranceMetres: looseRegionTol,
+                        exteriorNodes: exteriorNodes
+                    )
                 }
                 guard !ids.isEmpty else {
                     throw CalculiXInpWriterError.writeFailed(
-                        L("Support “\(support.name)” matched no mesh nodes — remesh or pick again.")
+                        L("Load “\(load.name)” matched no mesh nodes — remesh or pick again.")
                     )
                 }
-                if let surface, support.restraint == .fixedNormal {
-                    for (node, normal) in FEMConformingSurface.nodalNormals(surface.faces(on: support.region, stlMesh: stlMesh)) {
-                        slidingNormals[node, default: []].append(normal)
+                if load.direction == .localSystem {
+                    guard let system = settings.coordinateSystems.first(where: { $0.id == load.coordinateSystemID }) else {
+                        throw CalculiXInpWriterError.writeFailed(L("Load “\(load.name)” refers to a coordinate system that no longer exists."))
+                    }
+                    let forces = FEMNodalLoadDistribution.localSystemForces(load: load, system: system, mesh: mesh, nodeIDs: ids)
+                    distributedForces.merge(forces, uniquingKeysWith: +)
+                    notes += Self.loadNote(load: load, system: system, forces: forces, mesh: mesh)
+                    continue
+                }
+                // A curved face or several faces have no single normal: push each
+                // node along its own surface normal instead of the averaged one.
+                if load.region.isCurved || load.region.cadFaceCount > 1,
+                   let forces = FEMNodalLoadDistribution.normalForces(load: load, mesh: mesh, nodeIDs: ids) {
+                    distributedForces.merge(forces, uniquingKeysWith: +)
+                    notes += Self.normalLoadNote(load: load, forces: forces, mesh: mesh)
+                    continue
+                }
+                let total = load.forceVectorNewtons()
+                if surface != nil {
+                    // Quadratic faces carry a uniform load at their mid-side nodes.
+                    let vector = SIMD3(total.0, total.1, total.2)
+                    let shares = FEMNodalLoadDistribution.weights(mesh: mesh, nodeIDs: ids).weights
+                    distributedForces.merge(shares.mapValues { vector * $0 }, uniquingKeysWith: +)
+                    continue
+                }
+                let count = Double(ids.count)
+                loadSets.append((
+                    name: "\(prefix)Nload\(index + 1)",
+                    nodeIDs: ids,
+                    forcePerNode: (total.0 / count, total.1 / count, total.2 / count)
+                ))
+            }
+
+            // Solid continuum elements have no rotational DOFs — approximate moments as force couples.
+            for (index, moment) in settings.surfaceMoments.enumerated() where !isModal {
+                let ids: [Int]
+                if let stlMesh {
+                    ids = regionNodes(moment.region, stlMesh: stlMesh, exteriorNodes: exteriorNodes) { fraction in
+                        onProgress(L("Mapping moment \(index + 1)/\(settings.surfaceMoments.count)…"),
+                                   0.70 + (Double(index) + fraction) / Double(settings.surfaceMoments.count) * 0.06)
+                    }
+                } else {
+                    ids = FEMRegionNodeMapper.nodeIDsNearRegionPlane(
+                        mesh: mesh,
+                        region: moment.region,
+                        toleranceMetres: looseRegionTol
+                    )
+                }
+                guard ids.count >= 2 else {
+                    throw CalculiXInpWriterError.writeFailed(
+                        L("Moment “\(moment.name)” needs ≥2 mesh nodes — remesh or pick a larger face.")
+                    )
+                }
+                if let application = moment.application {
+                    guard let resolved = moment.resolvedAxis(in: settings.coordinateSystems) else {
+                        throw CalculiXInpWriterError.writeFailed(L("Moment “\(moment.name)” has no valid axis or its coordinate system no longer exists."))
+                    }
+                    let originMetres = resolved.origin.map { $0 * FEMRegionNodeMapper.stlToMetres }
+                    switch application {
+                    case .distributed:
+                        let forces = FEMNodalLoadDistribution.distributedMomentForces(
+                            mesh: mesh, nodeIDs: ids, axis: resolved.axis,
+                            originMetres: originMetres, magnitudeNewtonMetres: moment.magnitudeNewtonMetres)
+                        guard !forces.isEmpty else {
+                            throw CalculiXInpWriterError.writeFailed(L("Moment “\(moment.name)”: all picked nodes lie on its axis."))
+                        }
+                        distributedForces.merge(forces, uniquingKeysWith: +)
+                        notes += Self.momentNote(moment: moment, axis: resolved.axis, originMetres: originMetres, forces: forces, mesh: mesh)
+                    case .rigidCoupling:
+                        let positions = Dictionary(uniqueKeysWithValues: mesh.nodes.map { ($0.id, SIMD3($0.x, $0.y, $0.z)) })
+                        let centre = FEMNodalLoadDistribution.centroid(of: ids, positions: positions)
+                        // Reference node on the axis, level with the face.
+                        let reference = originMetres.map { $0 + simd_dot(centre - $0, resolved.axis) * resolved.axis } ?? centre
+                        let coupling = RigidBodyCoupling(name: "\(prefix)Nrigid\(index + 1)", nodeIDs: ids,
+                                                         referenceNode: .init(id: nextFreeNodeID, x: reference.x, y: reference.y, z: reference.z),
+                                                         rotationNode: .init(id: nextFreeNodeID + 1, x: reference.x, y: reference.y, z: reference.z),
+                                                         moment: resolved.axis * moment.magnitudeNewtonMetres)
+                        nextFreeNodeID += 2
+                        rigidBodies.append(coupling)
+                        let m = coupling.moment
+                        notes.append(String(format: "** Moment “%@”: *RIGID BODY on %d nodes, REF NODE %d at (%.6g, %.6g, %.6g) m, ROT NODE %d, M = (%.6g, %.6g, %.6g) N·m",
+                                            moment.name, ids.count, coupling.referenceNode.id, reference.x, reference.y, reference.z,
+                                            coupling.rotationNode.id, m.x, m.y, m.z))
                     }
                     continue
                 }
-                fixedSets.append((name: "Nsupport\(index + 1)", nodeIDs: ids, restraint: support.restraint))
-            }
-        } else {
-            for (index, support) in settings.surfaceSupports.enumerated() {
-                let ids = FEMRegionNodeMapper.nodeIDsNearRegionPlane(
+                let couples = Self.forceCouplePerNode(
                     mesh: mesh,
-                    region: support.region,
-                    toleranceMetres: looseRegionTol
+                    nodeIDs: ids,
+                    axisX: moment.axisX,
+                    axisY: moment.axisY,
+                    axisZ: moment.axisZ,
+                    magnitudeNewtonMetres: moment.magnitudeNewtonMetres
                 )
-                guard !ids.isEmpty else {
-                    throw CalculiXInpWriterError.writeFailed(
-                        L("Support “\(support.name)” matched no mesh nodes — remesh or pick again.")
-                    )
+                for (nodeOffset, force) in couples.enumerated() {
+                    let nodeID = ids[nodeOffset]
+                    guard abs(force.0) + abs(force.1) + abs(force.2) > 1e-18 else { continue }
+                    loadSets.append((
+                        name: "\(prefix)Nmoment\(index + 1)_\(nodeID)",
+                        nodeIDs: [nodeID],
+                        forcePerNode: force
+                    ))
                 }
-                fixedSets.append((name: "Nsupport\(index + 1)", nodeIDs: ids, restraint: support.restraint))
             }
+
+            return CaseBoundary(fixedSets: fixedSets, slidingNormals: slidingNormals, loadSets: loadSets,
+                                distributedForces: distributedForces, rigidBodies: rigidBodies, notes: notes)
         }
 
+        // The first case is the first step; every further one replaces the loads.
+        let original = settings
+        let settings = solvedCases.count > 1 ? settings.applying(solvedCases[0]) : settings.settingsOfSingleCase
         let isModal = settings.analysisKind == .modal
-        if let problem = settings.nonlinear.problem(material: material, kind: settings.analysisKind) {
-            throw CalculiXInpWriterError.writeFailed(problem)
-        }
-        if let problem = settings.temperature.problem(material: material) {
-            throw CalculiXInpWriterError.writeFailed(problem)
-        }
-        guard !fixedSets.isEmpty || !slidingNormals.isEmpty || !settings.bearings.isEmpty || isModal else {
-            throw CalculiXInpWriterError.writeFailed(
-                L("No supports defined. Enable auto min-Z fix or pick a support face.")
-            )
-        }
-        onProgress(L("Supports mapped; mapping loads…"), 0.53)
-
-        var loadSets: [(name: String, nodeIDs: [Int], forcePerNode: (Double, Double, Double))] = []
-        // Per-node forces of local-system loads and distributed moments.
-        var distributedForces: [Int: SIMD3<Double>] = [:]
-        var notes: [String] = []
-        var rigidBodies: [RigidBodyCoupling] = []
-        var nextFreeNodeID = (mesh.nodes.map(\.id).max() ?? 0) + 1
-        for (index, load) in settings.surfaceLoads.enumerated() where !isModal {
-            let ids: [Int]
-            if let radius = load.applicationRadiusMillimetres {
-                ids = FEMRegionNodeMapper.nodeIDsNearPoint(
-                    mesh: mesh, region: load.region,
-                    radiusMillimetres: radius, exteriorNodes: exteriorNodes
-                )
-            } else if let stlMesh {
-                ids = regionNodes(load.region, stlMesh: stlMesh, exteriorNodes: exteriorNodes) { fraction in
-                    onProgress(L("Mapping load \(index + 1)/\(settings.surfaceLoads.count)…"),
-                               0.54 + (Double(index) + fraction) / Double(settings.surfaceLoads.count) * 0.16)
-                }
-            } else {
-                ids = FEMRegionNodeMapper.refineSurfaceLoadNodes(
-                    FEMRegionNodeMapper.nodeIDsNearRegionPlane(
-                        mesh: mesh,
-                        region: load.region,
-                        toleranceMetres: looseRegionTol
-                    ),
-                    mesh: mesh,
-                    region: load.region,
-                    toleranceMetres: looseRegionTol,
-                    exteriorNodes: exteriorNodes
-                )
-            }
-            guard !ids.isEmpty else {
-                throw CalculiXInpWriterError.writeFailed(
-                    L("Load “\(load.name)” matched no mesh nodes — remesh or pick again.")
-                )
-            }
-            if load.direction == .localSystem {
-                guard let system = settings.coordinateSystems.first(where: { $0.id == load.coordinateSystemID }) else {
-                    throw CalculiXInpWriterError.writeFailed(L("Load “\(load.name)” refers to a coordinate system that no longer exists."))
-                }
-                let forces = FEMNodalLoadDistribution.localSystemForces(load: load, system: system, mesh: mesh, nodeIDs: ids)
-                distributedForces.merge(forces, uniquingKeysWith: +)
-                notes += Self.loadNote(load: load, system: system, forces: forces, mesh: mesh)
-                continue
-            }
-            // A curved face or several faces have no single normal: push each
-            // node along its own surface normal instead of the averaged one.
-            if load.region.isCurved || load.region.cadFaceCount > 1,
-               let forces = FEMNodalLoadDistribution.normalForces(load: load, mesh: mesh, nodeIDs: ids) {
-                distributedForces.merge(forces, uniquingKeysWith: +)
-                notes += Self.normalLoadNote(load: load, forces: forces, mesh: mesh)
-                continue
-            }
-            let total = load.forceVectorNewtons()
-            if surface != nil {
-                // Quadratic faces carry a uniform load at their mid-side nodes.
-                let vector = SIMD3(total.0, total.1, total.2)
-                let shares = FEMNodalLoadDistribution.weights(mesh: mesh, nodeIDs: ids).weights
-                distributedForces.merge(shares.mapValues { vector * $0 }, uniquingKeysWith: +)
-                continue
-            }
-            let count = Double(ids.count)
-            loadSets.append((
-                name: "Nload\(index + 1)",
-                nodeIDs: ids,
-                forcePerNode: (total.0 / count, total.1 / count, total.2 / count)
-            ))
-        }
-
-        // Solid continuum elements have no rotational DOFs — approximate moments as force couples.
-        for (index, moment) in settings.surfaceMoments.enumerated() where !isModal {
-            let ids: [Int]
-            if let stlMesh {
-                ids = regionNodes(moment.region, stlMesh: stlMesh, exteriorNodes: exteriorNodes) { fraction in
-                    onProgress(L("Mapping moment \(index + 1)/\(settings.surfaceMoments.count)…"),
-                               0.70 + (Double(index) + fraction) / Double(settings.surfaceMoments.count) * 0.06)
-                }
-            } else {
-                ids = FEMRegionNodeMapper.nodeIDsNearRegionPlane(
-                    mesh: mesh,
-                    region: moment.region,
-                    toleranceMetres: looseRegionTol
-                )
-            }
-            guard ids.count >= 2 else {
-                throw CalculiXInpWriterError.writeFailed(
-                    L("Moment “\(moment.name)” needs ≥2 mesh nodes — remesh or pick a larger face.")
-                )
-            }
-            if let application = moment.application {
-                guard let resolved = moment.resolvedAxis(in: settings.coordinateSystems) else {
-                    throw CalculiXInpWriterError.writeFailed(L("Moment “\(moment.name)” has no valid axis or its coordinate system no longer exists."))
-                }
-                let originMetres = resolved.origin.map { $0 * FEMRegionNodeMapper.stlToMetres }
-                switch application {
-                case .distributed:
-                    let forces = FEMNodalLoadDistribution.distributedMomentForces(
-                        mesh: mesh, nodeIDs: ids, axis: resolved.axis,
-                        originMetres: originMetres, magnitudeNewtonMetres: moment.magnitudeNewtonMetres)
-                    guard !forces.isEmpty else {
-                        throw CalculiXInpWriterError.writeFailed(L("Moment “\(moment.name)”: all picked nodes lie on its axis."))
-                    }
-                    distributedForces.merge(forces, uniquingKeysWith: +)
-                    notes += Self.momentNote(moment: moment, axis: resolved.axis, originMetres: originMetres, forces: forces, mesh: mesh)
-                case .rigidCoupling:
-                    let positions = Dictionary(uniqueKeysWithValues: mesh.nodes.map { ($0.id, SIMD3($0.x, $0.y, $0.z)) })
-                    let centre = FEMNodalLoadDistribution.centroid(of: ids, positions: positions)
-                    // Reference node on the axis, level with the face.
-                    let reference = originMetres.map { $0 + simd_dot(centre - $0, resolved.axis) * resolved.axis } ?? centre
-                    let coupling = RigidBodyCoupling(name: "Nrigid\(index + 1)", nodeIDs: ids,
-                                                     referenceNode: .init(id: nextFreeNodeID, x: reference.x, y: reference.y, z: reference.z),
-                                                     rotationNode: .init(id: nextFreeNodeID + 1, x: reference.x, y: reference.y, z: reference.z),
-                                                     moment: resolved.axis * moment.magnitudeNewtonMetres)
-                    nextFreeNodeID += 2
-                    rigidBodies.append(coupling)
-                    let m = coupling.moment
-                    notes.append(String(format: "** Moment “%@”: *RIGID BODY on %d nodes, REF NODE %d at (%.6g, %.6g, %.6g) m, ROT NODE %d, M = (%.6g, %.6g, %.6g) N·m",
-                                        moment.name, ids.count, coupling.referenceNode.id, reference.x, reference.y, reference.z,
-                                        coupling.rotationNode.id, m.x, m.y, m.z))
-                }
-                continue
-            }
-            let couples = Self.forceCouplePerNode(
-                mesh: mesh,
-                nodeIDs: ids,
-                axisX: moment.axisX,
-                axisY: moment.axisY,
-                axisZ: moment.axisZ,
-                magnitudeNewtonMetres: moment.magnitudeNewtonMetres
-            )
-            for (nodeOffset, force) in couples.enumerated() {
-                let nodeID = ids[nodeOffset]
-                guard abs(force.0) + abs(force.1) + abs(force.2) > 1e-18 else { continue }
-                loadSets.append((
-                    name: "Nmoment\(index + 1)_\(nodeID)",
-                    nodeIDs: [nodeID],
-                    forcePerNode: force
-                ))
-            }
-        }
-
+        let first = try boundary(settings, prefix: "")
+        let fixedSets = first.fixedSets, slidingNormals = first.slidingNormals, loadSets = first.loadSets
+        let distributedForces = first.distributedForces
+        var notes = first.notes, rigidBodies = first.rigidBodies
         var nodalForces: [Int: SIMD3<Double>] = [:]
         var couplingNote: String?
         if let coupling = settings.cfdPressureLoad, !isModal {
@@ -424,9 +448,38 @@ struct CalculiXInpWriter {
                                   mapped.mappedFaces, mapped.skippedFaces, mapped.totalForce.x, mapped.totalForce.y, mapped.totalForce.z)
         }
 
+        let sharedForces = nodalForces
         nodalForces.merge(distributedForces, uniquingKeysWith: +)
+        var furtherSteps: [CaseStep] = []
+        for (offset, loadCase) in solvedCases.dropFirst().enumerated() {
+            let own = original.applying(loadCase)
+            let conditions = try boundary(own, prefix: "C\(offset + 2)")
+            var step = CaseStep(name: loadCase.name, gravityMagnitude: own.gravityMagnitude, loadSets: conditions.loadSets,
+                                nodalForces: sharedForces.merging(conditions.distributedForces, uniquingKeysWith: +))
+            // Holds of the model stay unless this case has its own.
+            if !loadCase.hasSameSupports(as: solvedCases[0]) { step.fixedSets = conditions.fixedSets }
+            if let rotation = own.rotation, rotation.revolutionsPerMinute != 0 {
+                step.centrifugal = try FEMDeckAssemblyBuilder.centrifugalLine(rotation, systems: own.coordinateSystems)
+            }
+            for body in conditions.rigidBodies {
+                // One rigid face can carry the moments of several cases.
+                if let known = rigidBodies.first(where: { $0.nodeIDs == body.nodeIDs }) {
+                    step.moments.append((known.rotationNode.id, body.moment))
+                } else {
+                    var idle = body
+                    idle.moment = .zero
+                    rigidBodies.append(idle)
+                    step.moments.append((body.rotationNode.id, body.moment))
+                }
+            }
+            notes += ["** Load case \(offset + 2): \(loadCase.name)"] + conditions.notes
+            furtherSteps.append(step)
+        }
+        if let overlapping = rigidBodies.indices.first(where: { i in rigidBodies[..<i].contains { !Set($0.nodeIDs).isDisjoint(with: rigidBodies[i].nodeIDs) } }), !furtherSteps.isEmpty {
+            throw CalculiXInpWriterError.writeFailed(L("Two rigidly coupled moment faces of different load cases overlap (\(rigidBodies[overlapping].name)). Distribute the moment instead, or solve the cases one by one."))
+        }
         // A node cannot be both clamped and a dependent node of a rigid body.
-        let clamped = Set(fixedSets.flatMap(\.nodeIDs))
+        let clamped = Set(fixedSets.flatMap(\.nodeIDs) + furtherSteps.flatMap { ($0.fixedSets ?? []).flatMap(\.nodeIDs) })
         for index in rigidBodies.indices {
             rigidBodies[index].nodeIDs.removeAll(where: clamped.contains)
             guard !rigidBodies[index].nodeIDs.isEmpty else {
@@ -476,6 +529,7 @@ struct CalculiXInpWriter {
             incompatibleModes: usesIncompatibleModes,
             resolvesPrintLines: settings.resolvesPrintLines,
             assembly: assembly,
+            furtherSteps: furtherSteps,
             onProgress: { fraction in
                 onProgress(L("Writing CalculiX nodes and elements…"), 0.76 + fraction * 0.17)
             }
@@ -486,6 +540,7 @@ struct CalculiXInpWriter {
         do {
             onProgress(L("Saving job.inp…"), 0.94)
             try text.write(to: url, atomically: true, encoding: .utf8)
+            try FEMSolvedCases.write(solvedCases, casePath: casePath)
             let record = URL(fileURLWithPath: casePath).appendingPathComponent(FEMCouplingRecord.fileName)
             if assembly.record == .init() {
                 try? FileManager.default.removeItem(at: record)
@@ -497,6 +552,32 @@ struct CalculiXInpWriter {
         }
         onProgress(L("CalculiX job.inp ready."), 1)
         return url
+    }
+
+    static let anyID = UUID(uuid: UUID_NULL)
+
+    typealias FixedSet = (name: String, nodeIDs: [Int], restraint: FEMSupportRestraint)
+    typealias LoadSet = (name: String, nodeIDs: [Int], forcePerNode: (Double, Double, Double))
+
+    struct CaseBoundary {
+        var fixedSets: [FixedSet]
+        var slidingNormals: [Int: [SIMD3<Double>]]
+        var loadSets: [LoadSet]
+        var distributedForces: [Int: SIMD3<Double>]
+        var rigidBodies: [RigidBodyCoupling]
+        var notes: [String]
+    }
+
+    /// A second or later load case of a linear static deck.
+    struct CaseStep {
+        var name: String
+        var gravityMagnitude: Double
+        var loadSets: [LoadSet]
+        var nodalForces: [Int: SIMD3<Double>]
+        var moments: [(node: Int, value: SIMD3<Double>)] = []
+        var centrifugal: String?
+        /// Nil keeps the supports of the model.
+        var fixedSets: [FixedSet]?
     }
 
     struct RegionTolerances: Sendable {
@@ -681,6 +762,7 @@ struct CalculiXInpWriter {
         incompatibleModes: Bool = true,
         resolvesPrintLines: Bool = false,
         assembly: FEMDeckAssembly = .init(),
+        furtherSteps: [CaseStep] = [],
         onProgress: (Double) -> Void = { _ in }
     ) -> String {
         var lines: [String] = []
@@ -737,7 +819,11 @@ struct CalculiXInpWriter {
             lines.append("*NSET, NSET=\(set.name)")
             lines.append(contentsOf: chunkedCSV(set.nodeIDs, perLine: 16))
         }
-        for set in loadSets {
+        for set in loadSets + furtherSteps.flatMap(\.loadSets) {
+            lines.append("*NSET, NSET=\(set.name)")
+            lines.append(contentsOf: chunkedCSV(set.nodeIDs, perLine: 16))
+        }
+        for set in furtherSteps.flatMap({ $0.fixedSets ?? [] }) {
             lines.append("*NSET, NSET=\(set.name)")
             lines.append(contentsOf: chunkedCSV(set.nodeIDs, perLine: 16))
         }
@@ -856,8 +942,40 @@ struct CalculiXInpWriter {
             if !assembly.springs.isEmpty { lines += ["*NODE PRINT, NSET=Kfaux", "U"] }
         }
         lines.append("*END STEP")
+        var hasOwnSupports = false
+        for further in furtherSteps {
+            lines += Self.stepLines(further, staticKeyword: staticKeyword, modelSupports: fixedSets, modelDOFs: assembly.fixedDOFs,
+                                    restoresSupports: hasOwnSupports)
+            hasOwnSupports = further.fixedSets != nil
+        }
         lines.append("")
         return lines.joined(separator: "\n")
+    }
+
+    /// One further load case. OP=NEW drops every load of the step before; in a linear
+    /// analysis the result is then exactly that of the case alone.
+    static func stepLines(_ step: CaseStep, staticKeyword: String, modelSupports: [FixedSet], modelDOFs: [(node: Int, dof: Int)],
+                          restoresSupports: Bool) -> [String] {
+        var lines = ["** \(step.name)", "*STEP", staticKeyword]
+        if step.fixedSets != nil || restoresSupports {
+            lines.append("*BOUNDARY, OP=NEW")
+            lines += modelDOFs.map { "\($0.node), \($0.dof), \($0.dof)" }
+            lines += (step.fixedSets ?? modelSupports).map { "\($0.name), 1, 3" }
+        }
+        lines.append("*DLOAD, OP=NEW")
+        lines.append(String(format: "Eall, GRAV, %.8g, 0., 0., -1.", abs(step.gravityMagnitude)))
+        if let centrifugal = step.centrifugal { lines += ["*DLOAD", centrifugal] }
+        lines.append("*CLOAD, OP=NEW")
+        let empty = lines.count
+        func add(_ target: String, _ force: SIMD3<Double>) {
+            for dof in 0..<3 where abs(force[dof]) > 1e-18 { lines.append(String(format: "%@, %d, %.8g", target, dof + 1, force[dof])) }
+        }
+        for moment in step.moments { add("\(moment.node)", moment.value) }
+        for (node, force) in step.nodalForces.sorted(by: { $0.key < $1.key }) { add("\(node)", force) }
+        for set in step.loadSets { add(set.name, SIMD3(set.forcePerNode.0, set.forcePerNode.1, set.forcePerNode.2)) }
+        // Without a load the card still needs a line to clear the old ones.
+        if lines.count == empty, let node = modelSupports.first?.nodeIDs.first ?? modelDOFs.first?.node { lines.append("\(node), 1, 0.") }
+        return lines + ["*NODE FILE", "U", "*EL FILE", "S, E", "*END STEP"]
     }
 
     /// Backward-compatible helper used by older unit tests.

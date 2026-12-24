@@ -31,6 +31,8 @@ extension WorkbenchModel {
         topoDensityField = nil
         topoOptimizationResult = nil
         topoSolvedSettings = nil
+        topoLivePoints = []
+        let loadCases = femSettings.includedLoadCases
         defer {
             isComputeBusy = false
             topoCancelFlag = nil
@@ -48,6 +50,12 @@ extension WorkbenchModel {
             let result = try await Task.detached(priority: .userInitiated) {
                 try TopologyBionicOptimizer.run(
                     input: input, settings: settings, isCancelled: { flag.isCancelled }, live: live,
+                    onIterate: { point in
+                        Task { @MainActor in
+                            guard self.isComputeBusy, self.topoCancelFlag === flag else { return }
+                            self.topoLivePoints.append(point)
+                        }
+                    },
                     onProgress: { message, fraction in
                         Task { @MainActor in
                             guard self.isComputeBusy, self.topoCancelFlag === flag else { return }
@@ -58,7 +66,7 @@ extension WorkbenchModel {
                     }
                 )
             }.value
-            storeTopologyResult(result, settings: settings)
+            storeTopologyResult(result, settings: settings, loadCases: loadCases)
             let summary = result.bionic
             topoStatusText = String(
                 format: L("Bionic proposal: %.0f%% of the volume kept, %.0f%% of the original stiffness, stress %@ of %@ allowable. %@"),

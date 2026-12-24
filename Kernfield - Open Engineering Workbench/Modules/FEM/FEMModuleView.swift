@@ -605,6 +605,7 @@ struct FEMModuleView: View {
                 )
             )
             .disabled(model.importedGeometryPath.isEmpty)
+            FEMLoadCaseBox(allowsCombinations: false)
             loadsAndSupportsBox(model: model, simple: true)
                 .caseInputAnchor("loadsAndSupports")
         }
@@ -614,38 +615,7 @@ struct FEMModuleView: View {
         @Bindable var model = model
 
         return VStack(alignment: .leading, spacing: 16) {
-            GroupBox("Load case") {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Picker("Load case", selection: Binding(
-                            get: { model.femSettings.activeLoadCaseID },
-                            set: { if let id = $0 { model.activateFEMLoadCase(id) } }
-                        )) {
-                            Text("Current unsaved setup").tag(Optional<UUID>.none)
-                            ForEach(model.femSettings.loadCases) { loadCase in
-                                Text(loadCase.name).tag(Optional(loadCase.id))
-                            }
-                        }
-                        .frame(maxWidth: 260)
-                        Button("Save as load case", systemImage: "square.and.arrow.down") { model.saveCurrentFEMLoadCase() }
-                            .buttonStyle(.bordered)
-                    }
-                    if !model.femSettings.loadCombinations.isEmpty || model.femSettings.loadCases.count >= 2 {
-                        HStack {
-                            Picker("Combination", selection: Binding(get: { Optional<UUID>.none }, set: { if let id = $0 { model.activateFEMLoadCombination(id) } })) {
-                                Text("Apply combination…").tag(Optional<UUID>.none)
-                                ForEach(model.femSettings.loadCombinations) { Text($0.name).tag(Optional($0.id)) }
-                            }
-                            .frame(maxWidth: 260)
-                            Button("New combination", systemImage: "plus") { model.createFEMLoadCombinationFromFirstTwoCases() }
-                                .buttonStyle(.bordered)
-                                .disabled(model.femSettings.loadCases.count < 2)
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 4)
-            }
+            FEMLoadCaseBox()
 
             GroupBox("Gravity & base") {
                 Form {
@@ -1620,6 +1590,11 @@ struct FEMModuleView: View {
         if !settings.bolts.isEmpty { loads += " + " + L("\(settings.bolts.count) bolt(s)") }
         if settings.rotation != nil { loads += " + " + L("rotation") }
         if settings.temperature.isEnabled { loads += String(format: " + %.0f °C", settings.temperature.operatingCelsius) }
+        let solved = settings.solvedLoadCases
+        if solved.count > 1 {
+            supports = L("\(solved.count) load cases")
+            loads = solved.map(\.name).joined(separator: ", ")
+        }
         let size = settings.elementSizeMillimetres.formatted(.number.precision(.fractionLength(0...2)))
         return [
             CaseLaunchSummaryItem(id: "part", title: L("Part"), value: part, systemImage: "cube", step: .geometry, anchor: "geometry"),
@@ -1710,6 +1685,7 @@ struct FEMModuleView: View {
         return VStack(alignment: .leading, spacing: 16) {
             OutdatedResultNotes(notes: OutdatedResultCheck.femNotes(casePath: model.calculiXCasePath))
             FEMBaseClampNotice()
+            FEMLoadCaseResultBox()
             if let modal = model.femModalResults, modal.isBuckling == (model.femSettings.analysisKind == .buckling) {
                 FEMModalPanel(modal: modal)
             }

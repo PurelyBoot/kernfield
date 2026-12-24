@@ -8,6 +8,7 @@ struct TopologyRunRecord: Identifiable, Sendable {
     var number: Int
     var date = Date()
     var settings: TopologyOptimizationSettings
+    var loadCases: [FEMLoadCase] = []
     var result: TopologyOptimizationResult
     /// Mass of the kept material when a material density is known.
     var keptMassKilograms: Double?
@@ -22,7 +23,10 @@ struct TopologyRunRecord: Identifiable, Sendable {
 
     var settingsSummary: String {
         if settings.geometryStyle == .bionic {
-            return String(format: L("%@ · target %.0f %% · SF %.2f"), settings.bionicStructure.title, settings.bionicVolumeFraction * 100, settings.safetyFactor)
+            var text = String(format: L("%@ · target %.0f %% · SF %.2f"), settings.bionicStructure.title, settings.bionicVolumeFraction * 100, settings.safetyFactor)
+            if !loadCases.isEmpty { text += " · " + loadCases.map(\.name).joined(separator: ", ") }
+            if settings.bionicSymmetry != .none { text += " · " + L("symmetric") }
+            return text
         }
         return String(format: L("%@ · SF %.2f · strut %.1f mm"), settings.geometryStyle.title, settings.safetyFactor, settings.latticeStrutMillimetres)
     }

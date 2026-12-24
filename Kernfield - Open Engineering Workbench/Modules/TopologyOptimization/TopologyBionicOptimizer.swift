@@ -26,6 +26,19 @@ struct TopologyBionicSummary: Sendable, Equatable {
     var meetsStressLimit: Bool
     var converged: Bool
     var cellMillimetres: Double
+    /// One entry per load case the run used.
+    var cases: [TopologyLoadCaseSummary] = []
+    /// Normal of the mirror plane, if symmetry was forced.
+    var symmetry: TopologySymmetry = .none
+}
+
+struct TopologyLoadCaseSummary: Sendable, Equatable, Codable, Identifiable {
+    var id: UUID
+    var name: String
+    var weight: Double
+    var relativeStiffness: Double
+    var designStressPa: Double
+    var maxDisplacementMetres: Double
 }
 
 enum TopologyBionicOptimizer {
@@ -36,6 +49,7 @@ enum TopologyBionicOptimizer {
         settings: TopologyOptimizationSettings,
         isCancelled: @Sendable () -> Bool = { false },
         live: TopologyLiveShapeBuilder? = nil,
+        onIterate: @escaping @Sendable (TopologyLivePoint) -> Void = { _ in },
         onProgress: @escaping @Sendable (String, Double) -> Void = { _, _ in }
     ) throws -> TopologyOptimizationResult {
         guard let yield = input.yieldStrengthPa, yield > 0 else { throw TopologyOptimizationError.missingYieldStrength }
@@ -54,13 +68,16 @@ enum TopologyBionicOptimizer {
             dims: domain.dims, spacing: domain.cellMillimetres, designable: domain.designable,
             passiveSolid: domain.passiveSolid, chain: .free(projection: .none), filterRadius: radius
         )
-        let solver = VoxelHexSolver(grid: domain.grid, poissonsRatio: input.poissonsRatio, inMesh: inMesh, loads: domain.loads)
+        let solver = VoxelLoadCaseSolver(domain: domain, poissonsRatio: input.poissonsRatio)
+        let mirror = settings.bionicSymmetry.axis.map { VoxelMirror.partners(dims: domain.dims, axis: $0, inMesh: inMesh) }
         let e0 = input.youngsModulusPa
 
         onProgress(L("Solving the full design space…"), 0.06)
         let baselineModuli = inMesh.map { $0 ? e0 : 0 }
         let baseline = solver.solve(moduli: baselineModuli, tolerance: 1e-7)
-        let baselineStress = solver.elementVonMises(baseline.displacement, moduli: baselineModuli)
+        let baselineStress = VoxelLoadCaseSolver.envelope(solver.elementVonMises(baseline, moduli: baselineModuli))
+        let factors = VoxelLoadCaseSolver.factors(weights: domain.cases.map(\.weight), baseline: baseline.map(\.compliance))
+        func combined(_ solutions: [VoxelHexSolution]) -> Double { zip(factors, solutions).reduce(0) { $0 + $1.0 * $1.1.compliance } }
         let baselineDesignStress = designStress(baselineStress, solid: inMesh, anchors: domain.anchors)
         let (_, baselineParts) = VoxelMorphology.keepAnchored(inMesh, anchors: domain.anchors, dims: domain.dims)
 
@@ -69,7 +86,7 @@ enum TopologyBionicOptimizer {
         var attempt = 0
         // The bone limit can cut thin parts apart; then one attempt goes without it.
         var dropsLocalLimit = false
-        var accepted: (solid: [Bool], field: [Double], stress: [Double], solution: VoxelHexSolution, designStress: Double, converged: Bool, connected: Bool)
+        var accepted: (solid: [Bool], field: [Double], stress: [[Double]], solution: [VoxelHexSolution], designStress: Double, converged: Bool, connected: Bool)
         repeat {
             attempt += 1
             var options = DensityOptimizationOptions(volumeFraction: target, penalty: 3, filterRadius: radius,
@@ -82,12 +99,15 @@ enum TopologyBionicOptimizer {
             if settings.bionicStructure == .bone, !dropsLocalLimit, localLimit < 0.9 {
                 options.localVolume = LocalVolumeLimit(radius: 3 * radius, limit: localLimit)
             }
-            let evaluator = VoxelComplianceEvaluator(solver: solver, youngsModulus: e0, tolerance: 1e-5)
+            options.mirror = mirror
+            let evaluator = LoadCaseComplianceEvaluator(solver: solver, youngsModulus: e0, factors: factors, tolerance: 1e-5)
             let number = attempt, share = 0.86 / Double(maxAttempts), limit = Double(options.maxIterations)
             let optimum = DensityOptimizer.run(parametrization: parametrization, evaluator: evaluator, inMesh: inMesh,
                                                options: options, isCancelled: isCancelled,
                                                onDensities: { live?.submit(densities: $0, domain: domain, attempt: number, volumeFraction: target) }) { iterate in
                 history.append(iterate)
+                onIterate(TopologyLivePoint(attempt: number, iteration: iterate.iteration, volumeFraction: iterate.volumeFraction,
+                                            relativeStiffness: iterate.compliance > 0 ? combined(baseline) / iterate.compliance : 0))
                 onProgress(String(format: L("Attempt %d · iteration %d · compliance %.4g J · volume %.0f%%"),
                                   number, iterate.iteration, iterate.compliance, iterate.volumeFraction * 100),
                            0.08 + share * (Double(number - 1) + Double(iterate.iteration) / limit))
@@ -104,21 +124,27 @@ enum TopologyBionicOptimizer {
             // lower the cut until loads and supports hang together.
             var kept = cut(at: 0.5)
             for threshold in [0.4, 0.3, 0.2] where kept.anchoredComponents > baselineParts { kept = cut(at: threshold) }
-            func evaluate(_ solid: [Bool], from start: [Double]?) -> (VoxelHexSolution, [Double]) {
+            func evaluate(_ solid: [Bool], from start: [VoxelHexSolution]?) -> ([VoxelHexSolution], [[Double]]) {
                 let moduli = inMesh.indices.map { inMesh[$0] ? e0 * (solid[$0] ? 1 : options.minimumStiffnessRatio) : 0 }
                 let solution = solver.solve(moduli: moduli, initial: start, tolerance: 1e-7)
-                return (solution, solver.elementVonMises(solution.displacement, moduli: moduli))
+                return (solution, solver.elementVonMises(solution, moduli: moduli))
             }
-            var solid = kept.solid
-            var (solution, stress) = evaluate(solid, from: evaluator.lastSolution?.displacement)
+            /// Clean-up steps look at one side at a time; what one side keeps, both keep.
+            func symmetric(_ solid: [Bool]) -> [Bool] {
+                guard let mirror else { return solid }
+                return solid.indices.map { solid[$0] || (domain.designable[$0] && domain.designable[mirror[$0]] && solid[mirror[$0]]) }
+            }
+            var solid = symmetric(kept.solid)
+            var (solution, stress) = evaluate(solid, from: evaluator.lastSolutions)
             // Stubs that ended up beside the load paths carry nothing: drop them
             // when the part stays as stiff.
-            let trimmed = withoutIdleStubs(solid, stress: stress, passive: domain.passiveSolid, anchors: domain.anchors, dims: domain.dims)
+            let trimmed = symmetric(withoutIdleStubs(solid, stress: VoxelLoadCaseSolver.envelope(stress), passive: domain.passiveSolid,
+                                                     anchors: domain.anchors, dims: domain.dims))
             if trimmed != solid {
-                let (after, afterStress) = evaluate(trimmed, from: solution.displacement)
-                if after.compliance <= 1.02 * solution.compliance { solid = trimmed; solution = after; stress = afterStress }
+                let (after, afterStress) = evaluate(trimmed, from: solution)
+                if zip(after, solution).allSatisfy({ $0.compliance <= 1.02 * $1.compliance }) { solid = trimmed; solution = after; stress = afterStress }
             }
-            accepted = (solid, field, stress, solution, designStress(stress, solid: solid, anchors: domain.anchors),
+            accepted = (solid, field, stress, solution, stress.map { designStress($0, solid: solid, anchors: domain.anchors) }.max() ?? 0,
                         optimum.converged, kept.anchoredComponents <= baselineParts)
             let ratio = accepted.designStress / allowable
             guard !accepted.connected || (settings.bionicEnforceStress && ratio > 1), attempt < maxAttempts, target < 0.9 else { break }
@@ -135,27 +161,44 @@ enum TopologyBionicOptimizer {
         guard keptCount > 0 else { throw TopologyOptimizationError.emptyDomain }
         guard accepted.connected else { throw TopologyOptimizationError.disconnected }
         var peak = 0.0
-        for e in accepted.stress.indices where accepted.solid[e] { peak = max(peak, accepted.stress[e]) }
+        let worstStress = VoxelLoadCaseSolver.envelope(accepted.stress)
+        for e in worstStress.indices where accepted.solid[e] { peak = max(peak, worstStress[e]) }
+        let caseSummaries = domain.cases.indices.map { i in
+            let compliance = accepted.solution[i].compliance
+            return TopologyLoadCaseSummary(
+                id: domain.cases[i].id, name: domain.cases[i].name, weight: domain.cases[i].weight,
+                relativeStiffness: compliance > 0 ? baseline[i].compliance / compliance : 0,
+                designStressPa: designStress(accepted.stress[i], solid: accepted.solid, anchors: domain.anchors),
+                maxDisplacementMetres: solver.maxDisplacement(accepted.solution[i])
+            )
+        }
         let summary = TopologyBionicSummary(
             volumeTarget: target, attempts: attempt,
-            relativeStiffness: accepted.solution.compliance > 0 ? baseline.compliance / accepted.solution.compliance : 0,
+            relativeStiffness: caseSummaries.map(\.relativeStiffness).min() ?? 0,
             designStressPa: accepted.designStress, peakStressPa: peak,
-            maxDisplacementMetres: solver.maxDisplacement(accepted.solution.displacement),
-            meetsStressLimit: accepted.designStress <= allowable, converged: accepted.converged, cellMillimetres: cell
+            maxDisplacementMetres: caseSummaries.map(\.maxDisplacementMetres).max() ?? 0,
+            meetsStressLimit: accepted.designStress <= allowable, converged: accepted.converged, cellMillimetres: cell,
+            cases: caseSummaries, symmetry: settings.bionicSymmetry
         )
         var notes = domain.notes
+        if caseSummaries.count > 1 {
+            notes.append(L("\(caseSummaries.count) load cases, each solved on its own. The stress limit is checked in every case; the figures are the worst case."))
+        }
+        if let mirror, VoxelMirror.agreement(inMesh, partners: mirror) < 0.98 {
+            notes.append(L("The design space itself is not symmetric about the chosen plane. Only areas with a counterpart were mirrored."))
+        }
         if dropsLocalLimit { notes.append(L("The part is too thin for many fine struts here; it was optimised for the shortest load paths instead.")) }
         if baselineDesignStress > allowable {
             notes.append(L("Even the full design space exceeds the allowable stress. Enlarge it, reduce the loads or pick a stronger material."))
         }
-        if input.fixMinZ, input.supports.contains(where: { !$0.normalOnly }) {
+        if input.allCases.contains(where: { $0.fixMinZ && $0.supports.contains { !$0.normalOnly } }) {
             notes.append(L("The lowest layer was clamped in addition to your supports, so part of the load runs there."))
         }
         if summary.relativeStiffness < 0.05 {
             notes.append(L("The proposal is more than 20 times softer than the full part. Check the supports, or use load paths and more volume."))
         }
-        if !accepted.solution.converged {
-            notes.append(String(format: L("The final solve reached a relative residual of %.1e only."), accepted.solution.relativeResidual))
+        if let open = accepted.solution.first(where: { !$0.converged }) {
+            notes.append(String(format: L("The final solve reached a relative residual of %.1e only."), open.relativeResidual))
         }
         notes.append(L("Stresses come from the voxel solver on the optimisation grid. Send the proposal to FEM before manufacturing."))
         onProgress(L("Done."), 0.97)
@@ -175,12 +218,11 @@ enum TopologyBionicOptimizer {
                 : L("Load paths optimised, but the proposal exceeds the allowable stress. Allow more volume or enlarge the design space."),
             protectedCellCount: domain.passiveSolid.reduce(0) { $0 + ($1 ? 1 : 0) },
             surfaceField: accepted.field.map(Float.init),
-            proposalStressPa: accepted.stress.map(Float.init),
+            proposalStressPa: worstStress.map(Float.init),
             bionic: summary,
             preservedFaces: TopologyPreservedFaces(
                 mesh: input.stlMesh,
-                regions: input.loads.filter { $0.radiusMillimetres == nil }.map(\.region) + input.supports.map(\.region)
-                    + input.moments.map(\.region) + input.preserveRegions)
+                regions: input.boundaryRegions + input.preserveRegions)
         )
     }
 

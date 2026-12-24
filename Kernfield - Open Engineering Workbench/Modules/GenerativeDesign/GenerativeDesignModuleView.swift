@@ -63,8 +63,9 @@ struct GenerativeDesignModuleView: View {
         }
         let fem = model.femSettings
         let hasMaterial = model.selectedFEMMaterial != nil
-        let hasLoads = !fem.surfaceLoads.isEmpty || !fem.surfaceMoments.isEmpty
-        let hasSupports = !fem.surfaceSupports.isEmpty || fem.autoFixMinZ
+        let cases = fem.includedLoadCases
+        let hasLoads = cases.contains(where: \.hasForces)
+        let hasSupports = cases.allSatisfy { !$0.surfaceSupports.isEmpty || $0.autoFixMinZ }
         return [
             CaseStepCheck(id: "geometry", title: L("Design space"),
                           detail: hasGeometry ? L("Geometry available.") : L("Import geometry before running."),
@@ -426,6 +427,9 @@ private struct GenerativeProblemPage: View {
                         ok: !(model.femSettings.surfaceLoads.isEmpty && model.femSettings.surfaceMoments.isEmpty))
                     row(L("Supports"), value: String(format: L("%d supports%@"), model.femSettings.surfaceSupports.count, model.femSettings.autoFixMinZ ? L(" + fixed min-Z") : ""),
                         ok: !model.femSettings.surfaceSupports.isEmpty || model.femSettings.autoFixMinZ)
+                    if model.femSettings.includedLoadCases.count > 1 {
+                        row(L("Load cases"), value: model.femSettings.includedLoadCases.map(\.name).joined(separator: ", "), ok: true)
+                    }
                     row(L("Preserved faces"), value: String(format: L("load/support faces + %d Topo-Opt preserve faces"), model.topoSettings.preserveRegions.count), ok: true)
                     Text("Self-weight is not part of the optimisation; it is included again in the FEM check.")
                         .font(.caption)
