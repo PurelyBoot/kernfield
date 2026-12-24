@@ -213,6 +213,8 @@ final class WorkbenchModel {
     var topoSelectedRunID: UUID?
     /// Set while a bionic run can be stopped.
     var topoCancelFlag: GenerativeCancelFlag?
+    /// Latest intermediate shape while the load-path optimisation runs.
+    var topoLiveShape: TopologyLiveShape?
     /// Process-driven generative design (Modules/GenerativeDesign).
     let generativeDesign = GenerativeDesignState()
 

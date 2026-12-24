@@ -465,6 +465,11 @@ and `CCXConvergence` fits a line through the logarithm of the best error so far.
 forecast iteration count times the pace of the last minute. Direct solvers report
 no iterations, so Kernfield shows only activity and elapsed time for them.
 
+**Topo-Opt live preview.** `TopologyLiveShapeBuilder` turns the densities of an
+iteration into a surface on a utility queue and skips iterations while it is
+busy, so the optimiser never waits. `TopologyLivePreview` keeps the camera and
+swaps only the geometry. Display only: the proposal comes from the final field.
+
 **FEM on tetrahedra** (1.13). `GmshTetMesh` writes the Gmsh script (STEP master
 from `WorkbenchModel.femTetGeometrySource`, scale from the face catalog; STL as
 fallback). Touching parts go through `BooleanFragments` so both sides of a joint
@@ -472,6 +477,10 @@ use the same mesh; `CalculiXMeshData.separatingBodies` then gives each part its
 own nodes. Without this a press fit is wrong by up to 60 %. The script also sets local sizes from `FEMMeshRefinement` and the adaptive size field
 `size.pos`. `CalculiXMeshPipeline` runs it; `CalculiXSolverAdapter` stores parts
 and touching pairs in `kernfield-parts.json` (`FEMMeshAssembly`).
+If Gmsh reports elements that stayed inside out after curving
+(`GmshTetMesh.reportsInvertedElements`), the pipeline runs `mesh-straight.geo`
+(`SecondOrderLinear`), except for press fits. That file exists only while the
+current mesh was made this way; `usesStraightEdges` reads it for the notes in the UI.
 `FEMConformingSurface` finds the element faces of a picked region, areas,
 normals and contact pairs. `FEMDeckAssemblyBuilder` writes the extra cards:
 

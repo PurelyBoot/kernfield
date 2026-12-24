@@ -1,5 +1,13 @@
 # Kernfield 1.13 · Build 1
 
+**1.13.6:** when curved tetrahedra turn inside out at very
+small CAD faces, Kernfield meshes again with straight element edges, still second
+order, and says so in the Mesh step and in the result checks. Press fits need the
+exact roundings; there the run stops with an explanation instead.
+**Load paths** in Topo-Opt shows a rough live preview of the part while it runs.
+The Design space page no longer asks for a FEM result this style does not need.
+The traffic light in the toolbar shows its colours again.
+
 **1.13.5:** the Topo-Opt STEP export writes a real solid. Before, the file held an
 invalid triangle mesh that Fusion and other CAD programs could not open; export such
 files again. Generative design and **Open in CAD** use the same writer: separate

@@ -11,6 +11,8 @@ import simd
 enum GmshTetMesh {
     static let stepFileName = "geometry.step"
     static let sizeFieldFileName = "size.pos"
+    /// Only present while the mesh of the case was made with straight edges.
+    static let straightScriptFileName = "mesh-straight.geo"
     /// Gmsh can hang while it rebuilds surfaces from a damaged STL.
     static let timeoutSeconds = 1800
     /// Two coarse curved surfaces do not fit each other closely enough: their
@@ -131,6 +133,28 @@ enum GmshTetMesh {
             lines += ["Field[1000] = Min;", "Field[1000].FieldsList = {\(list)};", "Background Field = 1000;"]
         }
         return lines.joined(separator: "\n") + "\n"
+    }
+
+    // MARK: Inverted elements
+
+    /// Gmsh failed because curved second-order elements stayed inside out.
+    static func reportsInvertedElements(_ log: String) -> Bool {
+        log.contains("Optimization failed (some measures below critical value)")
+            || log.contains("Failed to reach critical value")
+    }
+
+    /// Same mesh with mid-side nodes halfway along straight element edges.
+    static func straightEdged(_ script: String) -> String {
+        script + "Mesh.SecondOrderLinear = 1;\nMesh.HighOrderOptimize = 0;\n"
+    }
+
+    static func usesStraightEdges(casePath: String) -> Bool {
+        !casePath.isEmpty && FileManager.default.fileExists(
+            atPath: URL(fileURLWithPath: casePath).appendingPathComponent(straightScriptFileName).path)
+    }
+
+    static var straightEdgesNote: String {
+        L("Curved elements would have been turned inside out at very small faces. Kernfield meshed again with straight element edges, still 2nd order. Roundings are slightly angular, so check peak stresses there with a finer mesh.")
     }
 
     // MARK: Refinement samples

@@ -53,25 +53,36 @@ struct ExperienceLevelToolbarButton: View {
     }
 }
 
-/// Three stacked lamps; only the current level is lit.
+/// Three lamps in a row; only the current level is lit. A toolbar menu shows
+/// only images and text of its label, so the lamps are one drawn image.
 struct ExperienceTrafficLight: View {
     var level: WorkbenchExperienceLevel
 
     var body: some View {
         HStack(spacing: 6) {
-            HStack(spacing: 3) {
-                ForEach(WorkbenchExperienceLevel.allCases) { lamp in
-                    Circle()
-                        .fill(lamp == level ? lamp.trafficLightColor : Color.secondary.opacity(0.25))
-                        .frame(width: 9, height: 9)
-                        .overlay(Circle().strokeBorder(Color.primary.opacity(0.15), lineWidth: 0.5))
-                }
-            }
-            .padding(.horizontal, 5)
-            .padding(.vertical, 4)
-            .background(Capsule().fill(Color.primary.opacity(0.08)))
+            Image(nsImage: Self.lamps(level))
             Text(verbatim: level.title)
-                .font(.callout)
         }
+    }
+
+    static func lamps(_ level: WorkbenchExperienceLevel) -> NSImage {
+        let diameter: CGFloat = 9
+        let step: CGFloat = 12
+        let colors: [NSColor?] = WorkbenchExperienceLevel.allCases.map { $0 == level ? NSColor($0.trafficLightColor) : nil }
+        let width: CGFloat = step * CGFloat(colors.count - 1) + diameter + 2
+        // Drawn on demand, so the colours follow light and dark mode.
+        let image = NSImage(size: NSSize(width: width, height: diameter + 2), flipped: false) { _ in
+            for (index, color) in colors.enumerated() {
+                let circle = NSBezierPath(ovalIn: NSRect(x: 1 + step * CGFloat(index), y: 1, width: diameter, height: diameter))
+                (color ?? NSColor.labelColor.withAlphaComponent(0.18)).setFill()
+                circle.fill()
+                NSColor.labelColor.withAlphaComponent(0.25).setStroke()
+                circle.lineWidth = 0.5
+                circle.stroke()
+            }
+            return true
+        }
+        image.isTemplate = false
+        return image
     }
 }

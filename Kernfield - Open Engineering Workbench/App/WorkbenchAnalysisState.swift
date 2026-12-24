@@ -20,8 +20,12 @@ extension WorkbenchModel {
             material: selectedFEMMaterial,
             settings: femSettings,
             summary: femResultsSummary,
-            pathologicalDisplacement: femNodalResults?.isDisplacementPathological == true
+            pathologicalDisplacement: femNodalResults?.isDisplacementPathological == true,
+            straightEdges: femMeshUsesStraightEdges
         )
+    }
+    var femMeshUsesStraightEdges: Bool {
+        femSettings.usesConformingMesh && GmshTetMesh.usesStraightEdges(casePath: calculiXCasePath)
     }
     /// Verdict, safety factors and plausibility of the current FEM result.
     var femResultAssessment: FEMResultAssessment? {

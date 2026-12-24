@@ -60,6 +60,70 @@ final class CalculiXPipelineTests: XCTestCase {
         XCTAssertTrue(command.contains("tail -n 30"))
     }
 
+    // MARK: Inverted elements
+
+    private func invertedCase(_ name: String) throws -> URL {
+        let folder = URL(fileURLWithPath: "/tmp/kernfield-cases/\(name)-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try "Mesh.ElementOrder = 2;\nMesh.HighOrderOptimize = 1;\n".write(to: folder.appendingPathComponent("mesh.geo"), atomically: true, encoding: .utf8)
+        return folder
+    }
+
+    private static let invertedLog = """
+        Warning : Volume mesh: worst distortion = -0.0530189 (avg = 0.999147, 1 elements with jac. < 0)
+        Error   : Failed to reach critical value in pass 1 for measure(s): ScaledJac
+        Error   : Optimization failed (some measures below critical value)
+        """
+
+    func testInvertedElementsAreMeshedAgainWithStraightEdges() async throws {
+        let folder = try invertedCase("straight")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let backend = MockComputeBackend(status: .running)
+        backend.execHandler = { command, _ in
+            try "mesh".write(to: folder.appendingPathComponent("mesh.msh"), atomically: true, encoding: .utf8)
+            return command.contains("mesh-straight.geo")
+                ? ComputeExecResult(exitCode: 0, standardOutput: "") : ComputeExecResult(exitCode: 1, standardOutput: Self.invertedLog)
+        }
+        let result = try await CalculiXMeshPipeline(compute: backend, settings: ComputeSettings()).run(casePath: folder.path) { _, _ in }
+        XCTAssertEqual(result.label, "gmsh")
+        XCTAssertEqual(backend.executedCommands.count, 2)
+        XCTAssertTrue(GmshTetMesh.usesStraightEdges(casePath: folder.path))
+        let script = try String(contentsOf: folder.appendingPathComponent("mesh-straight.geo"), encoding: .utf8)
+        let last = script.split(separator: "\n").suffix(2)
+        XCTAssertEqual(Array(last), ["Mesh.SecondOrderLinear = 1;", "Mesh.HighOrderOptimize = 0;"], "must override the settings above")
+        XCTAssertTrue(script.contains("Mesh.ElementOrder = 2;"))
+    }
+
+    func testPressFitKeepsCurvedElementsAndExplainsTheFailure() async throws {
+        let folder = try invertedCase("pressfit")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let backend = MockComputeBackend(status: .running)
+        backend.execHandler = { _, _ in ComputeExecResult(exitCode: 1, standardOutput: Self.invertedLog) }
+        do {
+            _ = try await CalculiXMeshPipeline(compute: backend, settings: ComputeSettings()).run(casePath: folder.path, allowsStraightEdges: false) { _, _ in }
+            XCTFail("must not succeed")
+        } catch {
+            XCTAssertFalse(error.localizedDescription.contains("ScaledJac"))
+        }
+        XCTAssertEqual(backend.executedCommands.count, 1)
+        XCTAssertFalse(GmshTetMesh.usesStraightEdges(casePath: folder.path))
+    }
+
+    func testOtherOrRepeatedGmshFailuresLeaveNoStraightMark() async throws {
+        for (log, runs) in [("Error   : Could not open file", 1), (Self.invertedLog, 2)] {
+            let folder = try invertedCase("other")
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let backend = MockComputeBackend(status: .running)
+            backend.execHandler = { _, _ in ComputeExecResult(exitCode: 1, standardOutput: log) }
+            do {
+                _ = try await CalculiXMeshPipeline(compute: backend, settings: ComputeSettings()).run(casePath: folder.path) { _, _ in }
+                XCTFail("must not succeed")
+            } catch {}
+            XCTAssertEqual(backend.executedCommands.count, runs)
+            XCTAssertFalse(GmshTetMesh.usesStraightEdges(casePath: folder.path))
+        }
+    }
+
     func testRemoteSolverCommandUsesPidFileAndNoTee() {
         let command = CalculiXSolverPipeline.remoteSolverCommand(
             remoteCase: "/home/ubuntu/Kernfield-mac/case_fem",

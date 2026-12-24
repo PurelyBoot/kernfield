@@ -53,10 +53,14 @@ struct TopologyOptimizationModuleView: View {
             preview: { height in
                 // The result page has its own, larger viewer; two of the same proposal only cost time.
                 if model.topoStep != .results || model.topoOptimizationResult == nil {
-                    CaseWorkflowPreviewPanel(title: L("Design space"), systemImage: "cube.transparent", storageKey: "topo-case-preview") {
+                    CaseWorkflowPreviewPanel(title: model.topoLiveShape == nil ? L("Design space") : L("Live preview"), systemImage: "cube.transparent", storageKey: "topo-case-preview") {
                         Text(model.topoStep.title).font(.caption).foregroundStyle(.secondary)
                     } content: {
-                        topoPreview(height: min(max(height * 0.32, 170), 320))
+                        if let shape = model.topoLiveShape {
+                            TopologyLivePreview(shape: shape).frame(height: min(max(height * 0.45, 220), 460))
+                        } else {
+                            topoPreview(height: min(max(height * 0.32, 170), 320))
+                        }
                     }
                 }
             },
@@ -461,14 +465,20 @@ struct TopologyOptimizationModuleView: View {
                             )
                         }
                     } else if !model.importedGeometryPath.isEmpty {
-                        Text("Geometry is loaded, but no voxel solid is cached. Create a FEM case first.")
-                            .foregroundStyle(.orange)
+                        if !isBionic {
+                            Text("Geometry is loaded, but no voxel solid is cached. Create a FEM case first.")
+                                .foregroundStyle(.orange)
+                        }
                     } else {
                         Text("Import geometry, create a FEM case, solve FEM, then return here.")
                             .foregroundStyle(.orange)
                     }
 
-                    if model.femNodalResults?.maxVonMises == nil {
+                    if isBionic {
+                        Text("Load paths solves the part itself. It needs loads, supports and a material from FEM → Setup, but no FEM mesh or result.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else if model.femNodalResults?.maxVonMises == nil {
                         Text("No FEM von Mises field in memory — open FEM → Results (or re-solve) before running Topo-Opt.")
                             .foregroundStyle(.orange)
                     } else if let peak = model.femNodalResults?.maxVonMises {
@@ -622,7 +632,7 @@ struct TopologyOptimizationModuleView: View {
         VStack(alignment: .leading, spacing: 16) {
             GroupBox("Run") {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(isBionic ? L("Solves the part in every iteration and moves material to the load paths. Load, support and preserve faces stay solid. No FEM result is needed beforehand; check the finished shape in FEM.") : L("Uses the original FEM von Mises field to remove underused surface cells. Load/support and selected preserve faces stay fixed. The modified geometry has no calculated stress or safety factor until you re-solve FEM."))
+                    Text(isBionic ? L("Solves the part in every iteration and moves material to the load paths. Load, support and preserve faces stay solid. No FEM result is needed beforehand; check the finished shape in FEM. The preview above shows the part taking shape.") : L("Uses the original FEM von Mises field to remove underused surface cells. Load/support and selected preserve faces stay fixed. The modified geometry has no calculated stress or safety factor until you re-solve FEM."))
                         .foregroundStyle(.secondary)
 
                     if model.isComputeBusy {

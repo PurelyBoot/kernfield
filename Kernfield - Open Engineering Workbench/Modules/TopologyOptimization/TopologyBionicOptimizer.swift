@@ -35,6 +35,7 @@ enum TopologyBionicOptimizer {
         input: GenerativeDesignInput,
         settings: TopologyOptimizationSettings,
         isCancelled: @Sendable () -> Bool = { false },
+        live: TopologyLiveShapeBuilder? = nil,
         onProgress: @escaping @Sendable (String, Double) -> Void = { _, _ in }
     ) throws -> TopologyOptimizationResult {
         guard let yield = input.yieldStrengthPa, yield > 0 else { throw TopologyOptimizationError.missingYieldStrength }
@@ -84,7 +85,8 @@ enum TopologyBionicOptimizer {
             let evaluator = VoxelComplianceEvaluator(solver: solver, youngsModulus: e0, tolerance: 1e-5)
             let number = attempt, share = 0.86 / Double(maxAttempts), limit = Double(options.maxIterations)
             let optimum = DensityOptimizer.run(parametrization: parametrization, evaluator: evaluator, inMesh: inMesh,
-                                               options: options, isCancelled: isCancelled) { iterate in
+                                               options: options, isCancelled: isCancelled,
+                                               onDensities: { live?.submit(densities: $0, domain: domain, attempt: number, volumeFraction: target) }) { iterate in
                 history.append(iterate)
                 onProgress(String(format: L("Attempt %d · iteration %d · compliance %.4g J · volume %.0f%%"),
                                   number, iterate.iteration, iterate.compliance, iterate.volumeFraction * 100),

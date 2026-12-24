@@ -40,6 +40,10 @@ struct FEMMeshMethodEditor: View {
                     Label("First-order tetrahedra are far too stiff in bending. Use 2nd order for results.", systemImage: "exclamationmark.triangle")
                         .font(.caption).foregroundStyle(.orange)
                 }
+                if model.femMeshUsesStraightEdges {
+                    Label(GmshTetMesh.straightEdgesNote, systemImage: "info.circle")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 HStack(spacing: 16) {
                     LabeledContent {
                         TextField("n", value: $model.femSettings.tetMesh.elementsPerTurn, format: .number).textFieldStyle(.roundedBorder).frame(width: 60)

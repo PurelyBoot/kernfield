@@ -11,7 +11,8 @@ struct FEMValidationCheck: Identifiable, Equatable, Sendable {
 enum FEMValidation {
     static func checks(
         resultWarning: String?, mesh: FEMMeshQualityReport?, material: EngineeringMaterial?,
-        settings: FEMAnalysisSettings, summary: CalculiXSolveSummary?, pathologicalDisplacement: Bool
+        settings: FEMAnalysisSettings, summary: CalculiXSolveSummary?, pathologicalDisplacement: Bool,
+        straightEdges: Bool = false
     ) -> [FEMValidationCheck] {
         var items: [FEMValidationCheck] = []
         items.append(FEMValidationCheck(id: "provenance", title: L("Geometry & solved inputs"),
@@ -48,6 +49,10 @@ enum FEMValidation {
         if settings.usesConformingMesh, settings.elementOrder == .first {
             items.append(FEMValidationCheck(id: "elementOrder", title: L("Element order"),
                 detail: L("First-order tetrahedra are far too stiff in bending. Use 2nd order for results."), state: .warning))
+        }
+        if straightEdges {
+            items.append(FEMValidationCheck(id: "straightEdges", title: L("Straight element edges"),
+                detail: GmshTetMesh.straightEdgesNote, state: .warning))
         }
         let resultOK = summary?.frdPresent == true && !pathologicalDisplacement
         items.append(FEMValidationCheck(id: "result", title: L("Solver output"),

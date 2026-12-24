@@ -19,6 +19,7 @@ struct CalculiXMeshPipeline {
     func run(
         casePath: String,
         elementSizeMillimetres: Double? = nil,
+        allowsStraightEdges: Bool = true,
         onProgress: @escaping @MainActor (String, Double) -> Void
     ) async throws -> StepResult {
         let logFileName = "log.gmsh"
@@ -59,43 +60,68 @@ struct CalculiXMeshPipeline {
 
         await onProgress(L("Starting gmsh…"), 0.05)
 
-        let remoteCommand = Self.remoteGmshCommand(
-            remoteCase: remoteCase,
-            geoFileName: CalculiXCaseBuilder.meshScriptFileName,
-            meshFileName: meshOutput,
-            logFileName: logFileName,
-            statusFileName: statusFileName,
-            timeoutSeconds: GmshTetMesh.timeoutSeconds
-        )
-
-        let heartbeat = Task {
-            let startedAt = Date()
-            var shown = 0.1
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: heartbeatNanoseconds)
-                guard !Task.isCancelled else { return }
-                let step = OpenFOAMMeshPipeline.lastNonEmptyLine(at: localStatusURL).flatMap(Self.gmshProgress)
-                // Gmsh restarts its percentages in every phase; the bar only moves forward.
-                shown = max(shown, step?.fraction ?? 0)
-                let seconds = Int(Date().timeIntervalSince(startedAt))
-                await onProgress(L("\(step?.text ?? L("Gmsh is meshing the part")) · \(seconds) s"), shown)
+        func mesh(script: String, note: String?) async throws -> (result: ComputeExecResult, output: String) {
+            let remoteCommand = Self.remoteGmshCommand(
+                remoteCase: remoteCase,
+                geoFileName: script,
+                meshFileName: meshOutput,
+                logFileName: logFileName,
+                statusFileName: statusFileName,
+                timeoutSeconds: GmshTetMesh.timeoutSeconds
+            )
+            let heartbeat = Task {
+                let startedAt = Date()
+                var shown = 0.1
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: heartbeatNanoseconds)
+                    guard !Task.isCancelled else { return }
+                    let step = OpenFOAMMeshPipeline.lastNonEmptyLine(at: localStatusURL).flatMap(Self.gmshProgress)
+                    // Gmsh restarts its percentages in every phase; the bar only moves forward.
+                    shown = max(shown, step?.fraction ?? 0)
+                    let seconds = Int(Date().timeIntervalSince(startedAt))
+                    let text = L("\(step?.text ?? L("Gmsh is meshing the part")) · \(seconds) s")
+                    await onProgress(note.map { "\($0) \(text)" } ?? text, shown)
+                }
             }
-        }
 
-        let result: ComputeExecResult
-        do {
-            result = try await compute.exec(remoteCommand, workingDirectory: nil)
-        } catch {
+            let result: ComputeExecResult
+            do {
+                result = try await compute.exec(remoteCommand, workingDirectory: nil)
+            } catch {
+                heartbeat.cancel()
+                throw error
+            }
             heartbeat.cancel()
-            throw error
-        }
-        heartbeat.cancel()
 
-        let logTail = OpenFOAMMeshPipeline.readLogTail(at: localLogURL, maxBytes: 16_384)
-        let combined = [result.standardOutput, logTail]
-            .filter { !$0.isEmpty }
-            .joined(separator: "\n")
-            .split(separator: "\n").filter { !$0.hasPrefix("Info ") }.joined(separator: "\n")
+            let logTail = OpenFOAMMeshPipeline.readLogTail(at: localLogURL, maxBytes: 16_384)
+            let combined = [result.standardOutput, logTail]
+                .filter { !$0.isEmpty }
+                .joined(separator: "\n")
+                .split(separator: "\n").filter { !$0.hasPrefix("Info ") }.joined(separator: "\n")
+            return (result, combined)
+        }
+
+        var (result, combined) = try await mesh(script: CalculiXCaseBuilder.meshScriptFileName, note: nil)
+        if !result.succeeded, GmshTetMesh.reportsInvertedElements(combined) {
+            guard allowsStraightEdges else {
+                throw ComputeBackendError.executionFailed(
+                    L("Some curved tetrahedra are turned inside out, so stresses there would be wrong. The surface has very small or narrow faces there. Straight element edges would avoid it, but are too inaccurate for press fits. Remove or merge those faces in the CAD, or change the element size.\nLog: \(localLogURL.path)")
+                )
+            }
+            // Curving an extremely flat tetrahedron onto a rounding can turn it
+            // inside out. Straight edges cannot; the nodes stay second order.
+            let folder = URL(fileURLWithPath: casePath)
+            let script = try String(contentsOf: folder.appendingPathComponent(CalculiXCaseBuilder.meshScriptFileName), encoding: .utf8)
+            let straightURL = folder.appendingPathComponent(GmshTetMesh.straightScriptFileName)
+            try GmshTetMesh.straightEdged(script).write(to: straightURL, atomically: true, encoding: .utf8)
+            do {
+                (result, combined) = try await mesh(script: GmshTetMesh.straightScriptFileName, note: L("Second attempt with straight element edges:"))
+            } catch {
+                try? FileManager.default.removeItem(at: straightURL)
+                throw error
+            }
+            if !result.succeeded { try? FileManager.default.removeItem(at: straightURL) }
+        }
 
         guard result.succeeded else {
             throw ComputeBackendError.executionFailed(
@@ -122,6 +148,7 @@ struct CalculiXMeshPipeline {
     static func prepareMeshMethod(casePath: String, settings: FEMAnalysisSettings, stlMesh: STLMesh?,
                                   source: FEMTetGeometrySource?, usesSizeField: Bool) throws {
         let folder = URL(fileURLWithPath: casePath)
+        try? FileManager.default.removeItem(at: folder.appendingPathComponent(GmshTetMesh.straightScriptFileName))
         if settings.meshMethod == .voxel, prefersPrebuiltVoxelMesh(casePath: casePath) || isPendingVoxelMesh(casePath: casePath) { return }
         let manifestURL = folder.appendingPathComponent(CalculiXCaseBuilder.manifestFileName)
         var manifest = try decodeManifest(Data(contentsOf: manifestURL))

@@ -360,6 +360,7 @@ enum DensityOptimizer {
         inMesh: [Bool],
         options: DensityOptimizationOptions,
         isCancelled: @Sendable () -> Bool = { false },
+        onDensities: ([Double]) -> Void = { _ in },
         onIterate: (TopologyOptimizationIterate) -> Void = { _ in }
     ) -> DensityOptimizationResult {
         let p = options.penalty
@@ -440,6 +441,7 @@ enum DensityOptimizer {
                                                      change: change, beta: beta)
             history.append(iterate)
             onIterate(iterate)
+            onDensities(rho)
             sinceBeta += 1
             let betaDone = options.betaStart <= 0 || beta >= options.betaMax
             if change <= options.convergenceTolerance && betaDone { converged = true; break }

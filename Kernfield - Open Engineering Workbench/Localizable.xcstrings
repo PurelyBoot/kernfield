@@ -5361,16 +5361,6 @@
         }
       }
     },
-    "Solves the part in every iteration and moves material to the load paths. Load, support and preserve faces stay solid. No FEM result is needed beforehand; check the finished shape in FEM." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rechnet das Bauteil in jeder Iteration und verschiebt Material zu den Lastpfaden. Last-, Lager- und Schutzflächen bleiben massiv. Ein FEM-Ergebnis ist vorher nicht nötig; die fertige Form in der FEM prüfen."
-          }
-        }
-      }
-    },
     "Solving the full design space…" : {
       "localizations" : {
         "de" : {
@@ -65387,6 +65377,106 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dieselbe Oberfläche wie die STL, aber die Datei nennt ihre Einheit (Millimeter). Slicer und CAD-Programme öffnen sie dann in der richtigen Größe."
+          }
+        }
+      }
+    },
+    "Some curved tetrahedra are turned inside out, so stresses there would be wrong. The surface has very small or narrow faces there. Straight element edges would avoid it, but are too inaccurate for press fits. Remove or merge those faces in the CAD, or change the element size.\nLog: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einige gekrümmte Tetraeder sind umgestülpt, die Spannungen dort wären falsch. Die Oberfläche hat dort sehr kleine oder schmale Flächen. Gerade Elementkanten würden das vermeiden, sind für Presssitze aber zu ungenau. Entferne oder verbinde diese Flächen im CAD oder ändere die Elementgröße.\nLog: %@"
+          }
+        }
+      }
+    },
+    "Second attempt with straight element edges:" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zweiter Versuch mit geraden Elementkanten:"
+          }
+        }
+      }
+    },
+    "Straight element edges" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gerade Elementkanten"
+          }
+        }
+      }
+    },
+    "Curved elements would have been turned inside out at very small faces. Kernfield meshed again with straight element edges, still 2nd order. Roundings are slightly angular, so check peak stresses there with a finer mesh." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An sehr kleinen Flächen wären gekrümmte Elemente umgestülpt. Kernfield hat deshalb noch einmal mit geraden Elementkanten vernetzt, weiterhin in 2. Ordnung. Rundungen sind leicht eckig, prüfe Spannungsspitzen dort mit einem feineren Netz."
+          }
+        }
+      }
+    },
+    "Load paths solves the part itself. It needs loads, supports and a material from FEM → Setup, but no FEM mesh or result." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Lastpfade“ rechnet das Teil selbst. Es braucht Lasten, Lager und Material aus FEM → Setup, aber kein FEM-Netz und kein FEM-Ergebnis."
+          }
+        }
+      }
+    },
+    "Solves the part in every iteration and moves material to the load paths. Load, support and preserve faces stay solid. No FEM result is needed beforehand; check the finished shape in FEM. The preview above shows the part taking shape." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechnet das Bauteil in jeder Iteration und verschiebt Material zu den Lastpfaden. Last-, Lager- und Schutzflächen bleiben massiv. Ein FEM-Ergebnis ist vorher nicht nötig; die fertige Form in der FEM prüfen. Die Vorschau oben zeigt, wie das Teil entsteht."
+          }
+        }
+      }
+    },
+    "Attempt %lld · iteration %lld · rough preview" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versuch %lld · Iteration %lld · grobe Vorschau"
+          }
+        }
+      }
+    },
+    "Iteration %lld · rough preview" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iteration %lld · grobe Vorschau"
+          }
+        }
+      }
+    },
+    "Live preview" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live-Vorschau"
+          }
+        }
+      }
+    },
+    "Live preview of the optimisation" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live-Vorschau der Optimierung"
           }
         }
       }

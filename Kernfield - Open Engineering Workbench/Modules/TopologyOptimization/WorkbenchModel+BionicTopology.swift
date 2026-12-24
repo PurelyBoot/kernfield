@@ -34,12 +34,20 @@ extension WorkbenchModel {
         defer {
             isComputeBusy = false
             topoCancelFlag = nil
+            topoLiveShape = nil
         }
         let settings = topoSettings
+        let live = TopologyLiveShapeBuilder { shape in
+            Task { @MainActor in
+                // A late surface must not reappear after the run or in the next one.
+                guard self.isComputeBusy, self.topoCancelFlag === flag, shape.number > self.topoLiveShape?.number ?? 0 else { return }
+                self.topoLiveShape = shape
+            }
+        }
         do {
             let result = try await Task.detached(priority: .userInitiated) {
                 try TopologyBionicOptimizer.run(
-                    input: input, settings: settings, isCancelled: { flag.isCancelled },
+                    input: input, settings: settings, isCancelled: { flag.isCancelled }, live: live,
                     onProgress: { message, fraction in
                         Task { @MainActor in
                             guard self.isComputeBusy, self.topoCancelFlag === flag else { return }

@@ -14,4 +14,12 @@ enum KernfieldUITesting {
     static var isEnabled: Bool {
         ProcessInfo.processInfo.arguments.contains(launchArgument)
     }
+
+    /// Tests run inside the app and share its preferences domain. Choices they
+    /// make must not replace the user's own.
+    static let preferences: UserDefaults = {
+        guard isEnabled || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil else { return .standard }
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent("KernfieldTestPreferences-\(ProcessInfo.processInfo.processIdentifier)").path
+        return UserDefaults(suiteName: path) ?? .standard
+    }()
 }

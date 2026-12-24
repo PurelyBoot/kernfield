@@ -33,7 +33,7 @@ final class WorkbenchExperienceSettings {
         didSet { defaults.set(level.rawValue, forKey: Self.levelKey) }
     }
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = KernfieldUITesting.preferences) {
         self.defaults = defaults
         level = WorkbenchExperienceLevel(rawValue: defaults.string(forKey: Self.levelKey) ?? "") ?? .advanced
     }

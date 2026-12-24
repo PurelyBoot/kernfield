@@ -78,7 +78,9 @@ final class CalculiXSolverAdapter: SolverAdapter {
                 source: tetSource, usesSizeField: usesSizeField)
         }.value
         do {
-            let result = try await pipeline.run(casePath: casePath, elementSizeMillimetres: settings.elementSizeMillimetres) { message, progress in
+            let hasPressFit = settings.contact.isEnabled && settings.contact.pairs.contains { $0.interferenceMillimetres > 0 }
+            let result = try await pipeline.run(casePath: casePath, elementSizeMillimetres: settings.elementSizeMillimetres,
+                                                allowsStraightEdges: !hasPressFit) { message, progress in
                 // Keep early mesh phase in the first third of the bar.
                 onProgress(message, min(0.32, progress * 0.32))
             }

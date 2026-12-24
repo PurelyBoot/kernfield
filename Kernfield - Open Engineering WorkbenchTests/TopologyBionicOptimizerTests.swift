@@ -3,6 +3,7 @@
 //  Kernfield - Open Engineering WorkbenchTests
 //
 
+import os
 import XCTest
 import simd
 @testable import Kernfield___Open_Engineering_Workbench
@@ -48,6 +49,36 @@ final class TopologyBionicOptimizerTests: XCTestCase {
             XCTAssertEqual(VoxelMorphology.components(kept.solid, dims: SIMD3(kept.nx, kept.ny, kept.nz)).count, 1)
             XCTAssertEqual(result.proposalStressPa?.count, result.densities.count)
         }
+    }
+
+    /// The live picture must change, stay inside the part and leave the result alone.
+    func testLiveShapesFollowTheOptimisation() throws {
+        let shapes = OSAllocatedUnfairLock(initialState: [TopologyLiveShape]())
+        let done = DispatchSemaphore(value: 0)
+        let builder = TopologyLiveShapeBuilder(minimumInterval: 0) { shape in
+            shapes.withLock { $0.append(shape) }
+            done.signal()
+        }
+        let result = try TopologyBionicOptimizer.run(input: input(), settings: settings(), live: builder)
+        XCTAssertEqual(done.wait(timeout: .now() + 20), .success)
+        let seen = shapes.withLock { $0 }
+        XCTAssertGreaterThan(seen.count, 2)
+        XCTAssertEqual(seen.map(\.number), seen.map(\.number).sorted())
+        XCTAssertTrue(seen.allSatisfy { $0.mesh.triangleCount > 0 && $0.iteration >= 1 && $0.iteration <= settings().maxIterations })
+        for shape in seen {
+            XCTAssertGreaterThanOrEqual(shape.mesh.boundingBox.minX, shape.bounds.minX - 1e-6)
+            XCTAssertLessThanOrEqual(shape.mesh.boundingBox.maxZ, shape.bounds.maxZ + 1e-6)
+        }
+        XCTAssertNotEqual(seen.first?.mesh.vertices, seen.last?.mesh.vertices)
+        XCTAssertEqual(result.densities, try TopologyBionicOptimizer.run(input: input(), settings: settings()).densities)
+    }
+
+    func testLiveCutShowsGreyFieldsButNeverLowersAClearOne() {
+        let designable = [Bool](repeating: true, count: 10)
+        let grey = (0..<10).map { 0.2 + 0.01 * Double($0) }
+        let cut = TopologyLiveShapeBuilder.cut(grey, designable: designable, volumeFraction: 0.3)
+        XCTAssertEqual(grey.filter { $0 >= cut }.count, 4)
+        XCTAssertEqual(TopologyLiveShapeBuilder.cut([1, 1, 1, 1, 0.9, 0, 0, 0, 0, 0], designable: designable, volumeFraction: 0.3), 0.5)
     }
 
     func testOverstressedProposalGetsMoreMaterial() throws {
