@@ -115,6 +115,17 @@ extension EngineeringMaterial {
         m.youngsModulusDirectionalPa = times(youngsModulusDirectionalPa)
         m.tensileStrengthDirectionalPa = times(tensileStrengthDirectionalPa)
         m.compressiveStrengthDirectionalPa = times(compressiveStrengthDirectionalPa)
+        m.shearStrengthPa = shearStrengthPa.map { $0 * s }
+        m.shearModulusDirectionalPa = times(shearModulusDirectionalPa)
+        m.temperatureTable = temperatureTable?.map { row in
+            var row = row
+            row.youngsModulusPa = row.youngsModulusPa.map { $0 * s }
+            row.yieldStrengthPa = row.yieldStrengthPa.map { $0 * s }
+            row.tensileStrengthPa = row.tensileStrengthPa.map { $0 * s }
+            return row
+        }
+        m.values = nil
+        m.tensileTests = nil
         m.stressStrainReference = nil
         m.stressLifeReference = nil
         return m

@@ -111,7 +111,7 @@ struct WorkbenchSidebar: View {
                     .help(geometryHelp)
                 Label("Materials", systemImage: "cylinder.split.1x2")
                     .tag(SidebarItem.materials)
-                    .help(L("\(MaterialCatalog.all.count) catalog · \(model.project.customMaterials.count) custom"))
+                    .help(L("\(MaterialCatalog.all.count) catalog · \(model.project.customMaterials.count + model.materialLibrary.materials.count) custom"))
             }
 
             ForEach(filteredModuleGroups) { section in

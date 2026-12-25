@@ -276,7 +276,7 @@ final class OpenFOAMSolverPipelineTests: XCTestCase {
         XCTAssertEqual(OpenFOAMVortexPipeline.wallMaskDistance(characteristicLengthMetres: 4), 0.2, accuracy: 1e-12)
 
         let dict = OpenFOAMVortexPipeline.wallMaskTopoSetDictText(distance: 0.01425)
-        XCTAssertTrue(dict.contains("source patchDistanceToCell; patches (vehicle); distance 0.01425;"), dict)
+        XCTAssertTrue(dict.contains("source patchDistanceToCell; patches (\"vehicle.*\"); distance 0.01425;"), dict)
         XCTAssertFalse(dict.contains("\n"), "dictionary is written by a one-line printf")
         XCTAssertFalse(dict.contains("'"), "dictionary is single-quoted in the shell")
         // Near-wall cells are selected, inverted, turned into the zone, then the set is dropped.

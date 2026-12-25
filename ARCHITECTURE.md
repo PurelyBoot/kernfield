@@ -414,6 +414,28 @@ shoots rays through the material and clusters short hits.
 - The Results module merges both volumes (`ResultsSource.Kind.heat`), so one section shows
   the temperature in fluid and material.
 
+### Materials
+
+- `MaterialProperty` lists every property once with unit and scale; editor, detail view, property
+  map and selection are built from it. `MaterialValueRecord` adds kind (minimum, 5 % fractile,
+  mean, measured, typical, estimated) and source. The active record equals the value in
+  `EngineeringMaterial`, so modules read plain numbers.
+- `MaterialState` holds what a delivery condition changes. `withStates` resolves it into a
+  material with its own ID; modules need to know nothing about states. A state with another
+  strength drops fatigue values and curves of its base.
+- `WorkbenchModel.availableMaterials` = catalog + project + `MaterialLibrary` (collections in
+  `Application Support/Kernfield/Materials/library.json`, exchange as `.kfmaterials`). On saving,
+  the project copies the library materials it uses (`linkedMaterials`).
+- `solverInputs` strips sources, states and prices, so they never mark a result as outdated.
+- `TensileTest` evaluates machine exports (toe correction, modulus, Rp0.2, Rm, A),
+  `TensileTestSeries` the scatter (EN 1990 annex D). `MaterialSelection` filters and ranks.
+
+### Mesh quality
+
+`OpenFOAMPolyMesh` reads `constant/polyMesh` (text or binary) on the Mac and calculates
+skewness, non-orthogonality, aspect ratio and volume jumps per cell with the definitions of
+checkMesh, which in OpenFOAM 13 cannot write them per cell.
+
 ### Results module
 
 - `ResultsWorkspace` holds up to four `ResultsDataset`s. CFD comes from the volume

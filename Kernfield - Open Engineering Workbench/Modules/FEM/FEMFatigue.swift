@@ -83,6 +83,8 @@ struct FEMSNCurve: Equatable, Sendable {
     /// True when S_e was estimated from Sut instead of taken from the material.
     var isEstimated: Bool
     var minerRule = FEMMinerRule.original
+    /// Points of a measured S–N curve, scaled by the Marin factor; empty for the two-point line.
+    var measured: [MaterialReferenceCurve.Point] = []
 
     /// Intercept of S_f = a·N^b through (10³, f·Sut) and (N_e, S_e).
     /// The Shigley shortcut a = (f·Sut)²/S_e holds only for N_e = 10⁶; aluminium
@@ -92,8 +94,20 @@ struct FEMSNCurve: Equatable, Sendable {
 
     /// Fatigue strength at N cycles.
     func strength(atCycles n: Double) -> Double {
+        if measured.count >= 2 {
+            if n >= measured[measured.count - 1].x, hasEnduranceLimit { return fatigueStrengthPa }
+            let (p, slope) = segment { $0.x >= n }
+            return p.stressPa * pow(max(n, 1) / p.x, slope)
+        }
         if hasEnduranceLimit && n >= fatigueCycles { return fatigueStrengthPa }
         return a * pow(max(n, 1e3), b)
+    }
+
+    /// Straight piece of the measured curve in log–log scale that ends at the first point past the wanted one; the end pieces continue.
+    private func segment(_ isPast: (MaterialReferenceCurve.Point) -> Bool) -> (MaterialReferenceCurve.Point, Double) {
+        let i = min(max(measured.firstIndex(where: isPast) ?? measured.count - 1, 1), measured.count - 1)
+        let a = measured[i - 1], c = measured[i]
+        return (c, min(log(c.stressPa / a.stressPa) / log(c.x / a.x), -1e-4))
     }
 
     /// Cycles to failure at a fully reversed amplitude (∞ below the endurance limit).
@@ -103,8 +117,14 @@ struct FEMSNCurve: Equatable, Sendable {
             switch minerRule {
             case .original: return .infinity
             case .elementary: break
-            case .haibach: return fatigueCycles * pow(fatigueStrengthPa / stress, -2 / b - 1)
+            case .haibach:
+                let slope = measured.count >= 2 ? segment { _ in false }.1 : b
+                return fatigueCycles * pow(fatigueStrengthPa / stress, -2 / slope - 1)
             }
+        }
+        if measured.count >= 2 {
+            let (p, slope) = segment { $0.stressPa <= stress }
+            return p.x * pow(stress / p.stressPa, 1 / slope)
         }
         return pow(stress / a, 1 / b)
     }
@@ -141,6 +161,15 @@ struct FEMSNCurve: Equatable, Sendable {
                 strength = 0.4 * sut
                 cycles = 5e8
             }
+        }
+        if let curve = material.stressLifeReference, curve.isUsable(kind: .stressLife), let last = curve.points.last,
+           zip(curve.points, curve.points.dropFirst()).allSatisfy({ $0.stressPa >= $1.stressPa && $1.stressPa > 0 }) {
+            // For steel a curve up to 10⁶ cycles or more ends at the endurance limit.
+            let factor = max(marinFactor, 1e-3)
+            self.init(ultimatePa: sut, fatigueStrengthPa: last.stressPa * factor, fatigueCycles: last.x, lowCycleFraction: lowCycleFraction,
+                      hasEnduranceLimit: steel && last.x >= 1e6)
+            measured = curve.points.map { .init(x: $0.x, stressPa: $0.stressPa * factor) }
+            return
         }
         guard let strength, strength > 0 else { throw Failure.noFatigueData(material.name) }
         self.init(ultimatePa: sut, fatigueStrengthPa: strength * max(marinFactor, 1e-3), fatigueCycles: cycles,
@@ -246,6 +275,10 @@ enum FEMFatigue {
             : L("Von Mises equivalent stress with the sign of the mean factor; no multiaxial or critical-plane assessment.")]
         if settings.spectrum != nil {
             notes.append(L("All stresses follow the one signal in proportion. Preload, press fits and contact do not scale that way."))
+        }
+        if !curve.measured.isEmpty, let reference = material.stressLifeReference {
+            notes.append(L("S–N curve of the material: \(reference.state), \(reference.source)."))
+            if reference.basis?.isLowerBound != true { notes.append(L("The S–N curve is not marked as a lower bound. With a mean curve about half of all parts fail earlier.")) }
         }
         if curve.isEstimated {
             notes.append(L("Fatigue strength estimated from Rm (Shigley): enter a measured σ_W in Materials for a real assessment."))

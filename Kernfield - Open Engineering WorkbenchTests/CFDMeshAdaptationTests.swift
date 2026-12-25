@@ -55,7 +55,7 @@ final class CFDMeshAdaptationTests: XCTestCase {
     func testRefineCommandKeepsBoundaryLayerAndRemovesStaleTimes() {
         let dict = OpenFOAMMeshAdaptation.topoSetDictText(threshold: 0.1, wallDistance: 0.004)
         XCTAssertTrue(dict.contains("source fieldToCell; field kfRefineIndicator; min 0.1;"), dict)
-        XCTAssertTrue(dict.contains("source patchDistanceToCell; patches (vehicle); distance 0.004;"), dict)
+        XCTAssertTrue(dict.contains("source patchDistanceToCell; patches (\"vehicle.*\"); distance 0.004;"), dict)
         // OpenFOAM 13 topoSet has no "subtract"; removing cells of another set is "delete".
         XCTAssertTrue(dict.contains("action delete; source cellToCell; set kfNearWall;"), dict)
         XCTAssertFalse(dict.contains("subtract"), dict)

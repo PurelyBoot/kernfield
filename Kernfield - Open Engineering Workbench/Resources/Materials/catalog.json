@@ -101,7 +101,34 @@
       "specificHeatJPerKgK": 896,
       "thermalExpansionPerK": 2.36e-05,
       "fatigueStrengthPa": 96500000.0,
-      "fatigueStrengthCycles": 500000000.0
+      "fatigueStrengthCycles": 500000000.0,
+      "values": [
+        {
+          "id": "A9000001-0000-4000-8000-000000000025",
+          "property": "yieldStrength",
+          "value": 276000000.0,
+          "basis": "typical",
+          "source": "ASM Metals Handbook, typical values",
+          "isActive": true
+        },
+        {
+          "id": "A9000001-0000-4000-8000-000000000026",
+          "property": "tensileStrength",
+          "value": 310000000.0,
+          "basis": "typical",
+          "source": "ASM Metals Handbook, typical values",
+          "isActive": true
+        },
+        {
+          "id": "A9000001-0000-4000-8000-000000000029",
+          "property": "serviceTemperature",
+          "value": 100,
+          "basis": "estimated",
+          "source": "Guide value for long-term use; the data sheet of the grade decides",
+          "isActive": true
+        }
+      ],
+      "serviceTemperatureCelsius": 100
     },
     {
       "catalogID": "metal.aluminium.7075-t6",
@@ -123,7 +150,34 @@
       "specificHeatJPerKgK": 960,
       "thermalExpansionPerK": 2.34e-05,
       "fatigueStrengthPa": 159000000.0,
-      "fatigueStrengthCycles": 500000000.0
+      "fatigueStrengthCycles": 500000000.0,
+      "values": [
+        {
+          "id": "A9000001-0000-4000-8000-000000000027",
+          "property": "yieldStrength",
+          "value": 503000000.0,
+          "basis": "typical",
+          "source": "ASM Metals Handbook, typical values",
+          "isActive": true
+        },
+        {
+          "id": "A9000001-0000-4000-8000-000000000028",
+          "property": "tensileStrength",
+          "value": 572000000.0,
+          "basis": "typical",
+          "source": "ASM Metals Handbook, typical values",
+          "isActive": true
+        },
+        {
+          "id": "A9000001-0000-4000-8000-00000000002A",
+          "property": "serviceTemperature",
+          "value": 100,
+          "basis": "estimated",
+          "source": "Guide value for long-term use; the data sheet of the grade decides",
+          "isActive": true
+        }
+      ],
+      "serviceTemperatureCelsius": 100
     },
     {
       "catalogID": "metal.aluminium.5457",
@@ -162,7 +216,76 @@
       "isAnisotropic": false,
       "thermalConductivityWPerMK": 180,
       "specificHeatJPerKgK": 900,
-      "thermalExpansionPerK": 2.34e-05
+      "thermalExpansionPerK": 2.34e-05,
+      "values": [
+        {
+          "id": "A9000001-0000-4000-8000-00000000001A",
+          "property": "yieldStrength",
+          "value": 260000000.0,
+          "basis": "minimum",
+          "source": "EN 755-2, extruded, wall > 5 mm",
+          "isActive": true
+        },
+        {
+          "id": "A9000001-0000-4000-8000-00000000001B",
+          "property": "tensileStrength",
+          "value": 310000000.0,
+          "basis": "minimum",
+          "source": "EN 755-2, extruded, wall > 5 mm",
+          "isActive": true
+        },
+        {
+          "id": "A9000001-0000-4000-8000-00000000001C",
+          "property": "elongation",
+          "value": 10,
+          "basis": "minimum",
+          "source": "EN 755-2, extruded, wall > 5 mm",
+          "isActive": true
+        },
+        {
+          "id": "A9000001-0000-4000-8000-00000000002B",
+          "property": "serviceTemperature",
+          "value": 100,
+          "basis": "estimated",
+          "source": "Guide value for long-term use; the data sheet of the grade decides",
+          "isActive": true
+        }
+      ],
+      "states": [
+        {
+          "id": "A9000001-0000-4000-8000-00000000001D",
+          "key": "t5",
+          "name": "Extruded, ≤ 5 mm",
+          "process": "",
+          "values": [
+            {
+              "id": "A9000001-0000-4000-8000-00000000001E",
+              "property": "yieldStrength",
+              "value": 250000000.0,
+              "basis": "minimum",
+              "source": "EN 755-2, extruded, wall ≤ 5 mm",
+              "isActive": true
+            },
+            {
+              "id": "A9000001-0000-4000-8000-00000000001F",
+              "property": "tensileStrength",
+              "value": 290000000.0,
+              "basis": "minimum",
+              "source": "EN 755-2, extruded, wall ≤ 5 mm",
+              "isActive": true
+            },
+            {
+              "id": "A9000001-0000-4000-8000-000000000020",
+              "property": "elongation",
+              "value": 8,
+              "basis": "minimum",
+              "source": "EN 755-2, extruded, wall ≤ 5 mm",
+              "isActive": true
+            }
+          ]
+        }
+      ],
+      "serviceTemperatureCelsius": 100
     },
     {
       "catalogID": "metal.steel.s235",
@@ -183,7 +306,75 @@
       "notes": "Mild structural steel (EN 10025)",
       "thermalConductivityWPerMK": 50,
       "specificHeatJPerKgK": 470,
-      "thermalExpansionPerK": 1.2e-05
+      "thermalExpansionPerK": 1.2e-05,
+      "values": [
+        {
+          "id": "A9000001-0000-4000-8000-000000000001",
+          "property": "yieldStrength",
+          "value": 235000000.0,
+          "basis": "minimum",
+          "source": "EN 10025-2, thickness ≤ 16 mm",
+          "isActive": true
+        },
+        {
+          "id": "A9000001-0000-4000-8000-000000000002",
+          "property": "tensileStrength",
+          "value": 360000000.0,
+          "basis": "minimum",
+          "source": "EN 10025-2, thickness ≤ 16 mm",
+          "isActive": true
+        }
+      ],
+      "states": [
+        {
+          "id": "A9000001-0000-4000-8000-000000000004",
+          "key": "t16-40",
+          "name": "16–40 mm",
+          "process": "",
+          "values": [
+            {
+              "id": "A9000001-0000-4000-8000-000000000005",
+              "property": "yieldStrength",
+              "value": 225000000.0,
+              "basis": "minimum",
+              "source": "EN 10025-2, thickness 16–40 mm",
+              "isActive": true
+            },
+            {
+              "id": "A9000001-0000-4000-8000-000000000006",
+              "property": "tensileStrength",
+              "value": 360000000.0,
+              "basis": "minimum",
+              "source": "EN 10025-2, thickness 16–40 mm",
+              "isActive": true
+            }
+          ]
+        },
+        {
+          "id": "A9000001-0000-4000-8000-000000000007",
+          "key": "t40-63",
+          "name": "40–63 mm",
+          "process": "",
+          "values": [
+            {
+              "id": "A9000001-0000-4000-8000-000000000008",
+              "property": "yieldStrength",
+              "value": 215000000.0,
+              "basis": "minimum",
+              "source": "EN 10025-2, thickness 40–63 mm",
+              "isActive": true
+            },
+            {
+              "id": "A9000001-0000-4000-8000-000000000009",
+              "property": "tensileStrength",
+              "value": 360000000.0,
+              "basis": "minimum",
+              "source": "EN 10025-2, thickness 40–63 mm",
+              "isActive": true
+            }
+          ]
+        }
+      ]
     },
     {
       "catalogID": "metal.steel.s355",
@@ -202,7 +393,67 @@
       "isAnisotropic": false,
       "thermalConductivityWPerMK": 50,
       "specificHeatJPerKgK": 470,
-      "thermalExpansionPerK": 1.2e-05
+      "thermalExpansionPerK": 1.2e-05,
+      "values": [
+        {
+          "id": "A9000001-0000-4000-8000-000000000003",
+          "property": "yieldStrength",
+          "value": 355000000.0,
+          "basis": "minimum",
+          "source": "EN 10025-2, thickness ≤ 16 mm",
+          "isActive": true
+        }
+      ],
+      "states": [
+        {
+          "id": "A9000001-0000-4000-8000-00000000000A",
+          "key": "t16-40",
+          "name": "16–40 mm",
+          "process": "",
+          "values": [
+            {
+              "id": "A9000001-0000-4000-8000-00000000000B",
+              "property": "yieldStrength",
+              "value": 345000000.0,
+              "basis": "minimum",
+              "source": "EN 10025-2, thickness 16–40 mm",
+              "isActive": true
+            },
+            {
+              "id": "A9000001-0000-4000-8000-00000000000C",
+              "property": "tensileStrength",
+              "value": 470000000.0,
+              "basis": "minimum",
+              "source": "EN 10025-2, thickness 16–40 mm",
+              "isActive": true
+            }
+          ]
+        },
+        {
+          "id": "A9000001-0000-4000-8000-00000000000D",
+          "key": "t40-63",
+          "name": "40–63 mm",
+          "process": "",
+          "values": [
+            {
+              "id": "A9000001-0000-4000-8000-00000000000E",
+              "property": "yieldStrength",
+              "value": 335000000.0,
+              "basis": "minimum",
+              "source": "EN 10025-2, thickness 40–63 mm",
+              "isActive": true
+            },
+            {
+              "id": "A9000001-0000-4000-8000-00000000000F",
+              "property": "tensileStrength",
+              "value": 470000000.0,
+              "basis": "minimum",
+              "source": "EN 10025-2, thickness 40–63 mm",
+              "isActive": true
+            }
+          ]
+        }
+      ]
     },
     {
       "catalogID": "metal.steel.docol-r8",
@@ -242,7 +493,91 @@
       "notes": "Quenched & tempered alloy steel",
       "thermalConductivityWPerMK": 42,
       "specificHeatJPerKgK": 470,
-      "thermalExpansionPerK": 1.25e-05
+      "thermalExpansionPerK": 1.25e-05,
+      "values": [
+        {
+          "id": "A9000001-0000-4000-8000-000000000010",
+          "property": "yieldStrength",
+          "value": 900000000.0,
+          "basis": "minimum",
+          "source": "EN ISO 683-2, +QT, diameter ≤ 16 mm",
+          "isActive": true
+        },
+        {
+          "id": "A9000001-0000-4000-8000-000000000011",
+          "property": "tensileStrength",
+          "value": 1100000000.0,
+          "basis": "minimum",
+          "source": "EN ISO 683-2, +QT, diameter ≤ 16 mm",
+          "isActive": true
+        }
+      ],
+      "states": [
+        {
+          "id": "A9000001-0000-4000-8000-000000000012",
+          "key": "qt16-40",
+          "name": "+QT, 16–40 mm",
+          "process": "Quenched and tempered",
+          "values": [
+            {
+              "id": "A9000001-0000-4000-8000-000000000013",
+              "property": "yieldStrength",
+              "value": 750000000.0,
+              "basis": "minimum",
+              "source": "EN ISO 683-2, +QT, diameter 16–40 mm",
+              "isActive": true
+            },
+            {
+              "id": "A9000001-0000-4000-8000-000000000014",
+              "property": "tensileStrength",
+              "value": 1000000000.0,
+              "basis": "minimum",
+              "source": "EN ISO 683-2, +QT, diameter 16–40 mm",
+              "isActive": true
+            },
+            {
+              "id": "A9000001-0000-4000-8000-000000000015",
+              "property": "elongation",
+              "value": 11,
+              "basis": "minimum",
+              "source": "EN ISO 683-2, +QT, diameter 16–40 mm",
+              "isActive": true
+            }
+          ]
+        },
+        {
+          "id": "A9000001-0000-4000-8000-000000000016",
+          "key": "qt40-100",
+          "name": "+QT, 40–100 mm",
+          "process": "Quenched and tempered",
+          "values": [
+            {
+              "id": "A9000001-0000-4000-8000-000000000017",
+              "property": "yieldStrength",
+              "value": 650000000.0,
+              "basis": "minimum",
+              "source": "EN ISO 683-2, +QT, diameter 40–100 mm",
+              "isActive": true
+            },
+            {
+              "id": "A9000001-0000-4000-8000-000000000018",
+              "property": "tensileStrength",
+              "value": 900000000.0,
+              "basis": "minimum",
+              "source": "EN ISO 683-2, +QT, diameter 40–100 mm",
+              "isActive": true
+            },
+            {
+              "id": "A9000001-0000-4000-8000-000000000019",
+              "property": "elongation",
+              "value": 12,
+              "basis": "minimum",
+              "source": "EN ISO 683-2, +QT, diameter 40–100 mm",
+              "isActive": true
+            }
+          ]
+        }
+      ]
     },
     {
       "catalogID": "metal.steel.1.4301",
@@ -263,7 +598,25 @@
       "notes": "Austenitic stainless steel X5CrNi18-10 (AISI 304), solution annealed; minimum values per EN 10088-2 (cold-rolled strip)",
       "thermalConductivityWPerMK": 15,
       "specificHeatJPerKgK": 500,
-      "thermalExpansionPerK": 1.6e-05
+      "thermalExpansionPerK": 1.6e-05,
+      "values": [
+        {
+          "id": "A9000001-0000-4000-8000-000000000021",
+          "property": "yieldStrength",
+          "value": 230000000.0,
+          "basis": "minimum",
+          "source": "EN 10088-2, cold-rolled strip",
+          "isActive": true
+        },
+        {
+          "id": "A9000001-0000-4000-8000-000000000022",
+          "property": "tensileStrength",
+          "value": 540000000.0,
+          "basis": "minimum",
+          "source": "EN 10088-2, cold-rolled strip",
+          "isActive": true
+        }
+      ]
     },
     {
       "catalogID": "metal.steel.1.4401",
@@ -284,7 +637,25 @@
       "notes": "Austenitic stainless steel X5CrNiMo17-12-2 (AISI 316) with molybdenum for chloride resistance, solution annealed; minimum values per EN 10088-2 (cold-rolled strip)",
       "thermalConductivityWPerMK": 15,
       "specificHeatJPerKgK": 500,
-      "thermalExpansionPerK": 1.6e-05
+      "thermalExpansionPerK": 1.6e-05,
+      "values": [
+        {
+          "id": "A9000001-0000-4000-8000-000000000023",
+          "property": "yieldStrength",
+          "value": 240000000.0,
+          "basis": "minimum",
+          "source": "EN 10088-2, cold-rolled strip",
+          "isActive": true
+        },
+        {
+          "id": "A9000001-0000-4000-8000-000000000024",
+          "property": "tensileStrength",
+          "value": 530000000.0,
+          "basis": "minimum",
+          "source": "EN 10088-2, cold-rolled strip",
+          "isActive": true
+        }
+      ]
     },
     {
       "catalogID": "metal.magnesium.az31b",
@@ -326,6 +697,85 @@
       "thermalExpansionPerK": 2.6e-05
     },
     {
+      "catalogID": "metal.titanium.ti6al4v",
+      "id": "A1000001-0000-4000-8000-000000000041",
+      "name": "Titanium Ti-6Al-4V",
+      "category": "metals",
+      "family": "Titanium",
+      "densityKgM3": 4430,
+      "youngsModulusPa": 113800000000.0,
+      "poissonsRatio": 0.342,
+      "shearModulusPa": 44000000000.0,
+      "yieldStrengthPa": 880000000.0,
+      "ultimateTensileStrengthPa": 950000000.0,
+      "elongationAtBreakPercent": 14,
+      "isAnisotropic": false,
+      "notes": "Grade 5, annealed. Printed parts differ with orientation and heat treatment.",
+      "thermalConductivityWPerMK": 6.7,
+      "specificHeatJPerKgK": 526,
+      "thermalExpansionPerK": 8.6e-06,
+      "values": [
+        {
+          "id": "A9000001-0000-4000-8000-00000000003C",
+          "property": "yieldStrength",
+          "value": 880000000.0,
+          "basis": "typical",
+          "source": "ASM, annealed bar, typical values",
+          "isActive": true
+        },
+        {
+          "id": "A9000001-0000-4000-8000-00000000003D",
+          "property": "tensileStrength",
+          "value": 950000000.0,
+          "basis": "typical",
+          "source": "ASM, annealed bar, typical values",
+          "isActive": true
+        },
+        {
+          "id": "A9000001-0000-4000-8000-00000000003E",
+          "property": "elongation",
+          "value": 14,
+          "basis": "typical",
+          "source": "ASM, annealed bar, typical values",
+          "isActive": true
+        }
+      ],
+      "states": [
+        {
+          "id": "A9000001-0000-4000-8000-00000000003F",
+          "key": "min",
+          "name": "Annealed, guaranteed",
+          "process": "",
+          "values": [
+            {
+              "id": "A9000001-0000-4000-8000-000000000040",
+              "property": "yieldStrength",
+              "value": 828000000.0,
+              "basis": "minimum",
+              "source": "ASTM B265 grade 5, sheet and plate",
+              "isActive": true
+            },
+            {
+              "id": "A9000001-0000-4000-8000-000000000041",
+              "property": "tensileStrength",
+              "value": 895000000.0,
+              "basis": "minimum",
+              "source": "ASTM B265 grade 5, sheet and plate",
+              "isActive": true
+            },
+            {
+              "id": "A9000001-0000-4000-8000-000000000042",
+              "property": "elongation",
+              "value": 10,
+              "basis": "minimum",
+              "source": "ASTM B265 grade 5, sheet and plate",
+              "isActive": true
+            }
+          ]
+        }
+      ]
+    },
+    {
       "catalogID": "plastic.abs",
       "id": "A2000001-0000-4000-8000-000000000001",
       "name": "ABS",
@@ -342,7 +792,18 @@
       "elongationAtBreakPercent": 20,
       "thermalConductivityWPerMK": 0.17,
       "specificHeatJPerKgK": 1400,
-      "thermalExpansionPerK": 9e-05
+      "thermalExpansionPerK": 9e-05,
+      "serviceTemperatureCelsius": 80,
+      "values": [
+        {
+          "id": "A9000001-0000-4000-8000-00000000002C",
+          "property": "serviceTemperature",
+          "value": 80,
+          "basis": "estimated",
+          "source": "Guide value for long-term use; the data sheet of the grade decides",
+          "isActive": true
+        }
+      ]
     },
     {
       "catalogID": "plastic.pc",
@@ -361,7 +822,18 @@
       "elongationAtBreakPercent": 100,
       "thermalConductivityWPerMK": 0.2,
       "specificHeatJPerKgK": 1200,
-      "thermalExpansionPerK": 6.8e-05
+      "thermalExpansionPerK": 6.8e-05,
+      "serviceTemperatureCelsius": 115,
+      "values": [
+        {
+          "id": "A9000001-0000-4000-8000-00000000002D",
+          "property": "serviceTemperature",
+          "value": 115,
+          "basis": "estimated",
+          "source": "Guide value for long-term use; the data sheet of the grade decides",
+          "isActive": true
+        }
+      ]
     },
     {
       "catalogID": "plastic.pmma",
@@ -380,7 +852,18 @@
       "elongationAtBreakPercent": 4,
       "thermalConductivityWPerMK": 0.19,
       "specificHeatJPerKgK": 1470,
-      "thermalExpansionPerK": 7e-05
+      "thermalExpansionPerK": 7e-05,
+      "serviceTemperatureCelsius": 70,
+      "values": [
+        {
+          "id": "A9000001-0000-4000-8000-00000000002E",
+          "property": "serviceTemperature",
+          "value": 70,
+          "basis": "estimated",
+          "source": "Guide value for long-term use; the data sheet of the grade decides",
+          "isActive": true
+        }
+      ]
     },
     {
       "catalogID": "plastic.pa6",
@@ -399,7 +882,18 @@
       "elongationAtBreakPercent": 50,
       "thermalConductivityWPerMK": 0.25,
       "specificHeatJPerKgK": 1700,
-      "thermalExpansionPerK": 8.5e-05
+      "thermalExpansionPerK": 8.5e-05,
+      "serviceTemperatureCelsius": 85,
+      "values": [
+        {
+          "id": "A9000001-0000-4000-8000-00000000002F",
+          "property": "serviceTemperature",
+          "value": 85,
+          "basis": "estimated",
+          "source": "Guide value for long-term use; the data sheet of the grade decides",
+          "isActive": true
+        }
+      ]
     },
     {
       "catalogID": "plastic.pom",
@@ -418,7 +912,47 @@
       "elongationAtBreakPercent": 30,
       "thermalConductivityWPerMK": 0.31,
       "specificHeatJPerKgK": 1460,
-      "thermalExpansionPerK": 0.00011
+      "thermalExpansionPerK": 0.00011,
+      "serviceTemperatureCelsius": 90,
+      "values": [
+        {
+          "id": "A9000001-0000-4000-8000-000000000030",
+          "property": "serviceTemperature",
+          "value": 90,
+          "basis": "estimated",
+          "source": "Guide value for long-term use; the data sheet of the grade decides",
+          "isActive": true
+        }
+      ]
+    },
+    {
+      "catalogID": "plastic.peek",
+      "id": "A2000001-0000-4000-8000-000000000041",
+      "name": "PEEK, unfilled",
+      "category": "plasticsConventional",
+      "family": "Conventional",
+      "densityKgM3": 1300,
+      "youngsModulusPa": 4000000000.0,
+      "poissonsRatio": 0.38,
+      "yieldStrengthPa": 98000000.0,
+      "ultimateTensileStrengthPa": 98000000.0,
+      "elongationAtBreakPercent": 45,
+      "isAnisotropic": false,
+      "notes": "High-temperature thermoplastic. Strength falls well before the service temperature, above about 140 °C.",
+      "thermalConductivityWPerMK": 0.29,
+      "specificHeatJPerKgK": 2200,
+      "thermalExpansionPerK": 4.5e-05,
+      "serviceTemperatureCelsius": 240,
+      "values": [
+        {
+          "id": "A9000001-0000-4000-8000-000000000043",
+          "property": "serviceTemperature",
+          "value": 240,
+          "basis": "estimated",
+          "source": "Guide value for long-term use; the data sheet of the grade decides",
+          "isActive": true
+        }
+      ]
     },
     {
       "catalogID": "fff.pla",
@@ -453,7 +987,18 @@
       "notes": "1/2 = XY in-plane · 3 = Z (build direction). Typical FDM mid values.",
       "thermalConductivityWPerMK": 0.13,
       "specificHeatJPerKgK": 1800,
-      "thermalExpansionPerK": 6.8e-05
+      "thermalExpansionPerK": 6.8e-05,
+      "serviceTemperatureCelsius": 50,
+      "values": [
+        {
+          "id": "A9000001-0000-4000-8000-000000000031",
+          "property": "serviceTemperature",
+          "value": 50,
+          "basis": "estimated",
+          "source": "Guide value for long-term use; the data sheet of the grade decides",
+          "isActive": true
+        }
+      ]
     },
     {
       "catalogID": "fff.petg",
@@ -487,7 +1032,18 @@
       },
       "thermalConductivityWPerMK": 0.2,
       "specificHeatJPerKgK": 1200,
-      "thermalExpansionPerK": 6e-05
+      "thermalExpansionPerK": 6e-05,
+      "serviceTemperatureCelsius": 65,
+      "values": [
+        {
+          "id": "A9000001-0000-4000-8000-000000000032",
+          "property": "serviceTemperature",
+          "value": 65,
+          "basis": "estimated",
+          "source": "Guide value for long-term use; the data sheet of the grade decides",
+          "isActive": true
+        }
+      ]
     },
     {
       "catalogID": "fff.asa",
@@ -521,7 +1077,18 @@
       },
       "thermalConductivityWPerMK": 0.17,
       "specificHeatJPerKgK": 1300,
-      "thermalExpansionPerK": 9e-05
+      "thermalExpansionPerK": 9e-05,
+      "serviceTemperatureCelsius": 85,
+      "values": [
+        {
+          "id": "A9000001-0000-4000-8000-000000000033",
+          "property": "serviceTemperature",
+          "value": 85,
+          "basis": "estimated",
+          "source": "Guide value for long-term use; the data sheet of the grade decides",
+          "isActive": true
+        }
+      ]
     },
     {
       "catalogID": "fff.abs",
@@ -555,7 +1122,18 @@
       },
       "thermalConductivityWPerMK": 0.17,
       "specificHeatJPerKgK": 1400,
-      "thermalExpansionPerK": 9e-05
+      "thermalExpansionPerK": 9e-05,
+      "serviceTemperatureCelsius": 80,
+      "values": [
+        {
+          "id": "A9000001-0000-4000-8000-000000000034",
+          "property": "serviceTemperature",
+          "value": 80,
+          "basis": "estimated",
+          "source": "Guide value for long-term use; the data sheet of the grade decides",
+          "isActive": true
+        }
+      ]
     },
     {
       "catalogID": "fff.pc-cf",
@@ -590,7 +1168,18 @@
       "notes": "Short carbon fibre filled PC — strongly print-orientation dependent",
       "thermalConductivityWPerMK": 0.3,
       "specificHeatJPerKgK": 1200,
-      "thermalExpansionPerK": 3e-05
+      "thermalExpansionPerK": 3e-05,
+      "serviceTemperatureCelsius": 110,
+      "values": [
+        {
+          "id": "A9000001-0000-4000-8000-000000000035",
+          "property": "serviceTemperature",
+          "value": 110,
+          "basis": "estimated",
+          "source": "Guide value for long-term use; the data sheet of the grade decides",
+          "isActive": true
+        }
+      ]
     },
     {
       "catalogID": "fff.pp-cf",
@@ -624,7 +1213,18 @@
       },
       "thermalConductivityWPerMK": 0.3,
       "specificHeatJPerKgK": 1700,
-      "thermalExpansionPerK": 4e-05
+      "thermalExpansionPerK": 4e-05,
+      "serviceTemperatureCelsius": 90,
+      "values": [
+        {
+          "id": "A9000001-0000-4000-8000-000000000037",
+          "property": "serviceTemperature",
+          "value": 90,
+          "basis": "estimated",
+          "source": "Guide value for long-term use; the data sheet of the grade decides",
+          "isActive": true
+        }
+      ]
     },
     {
       "catalogID": "fff.pp",
@@ -658,7 +1258,18 @@
       },
       "thermalConductivityWPerMK": 0.2,
       "specificHeatJPerKgK": 1900,
-      "thermalExpansionPerK": 0.00012
+      "thermalExpansionPerK": 0.00012,
+      "serviceTemperatureCelsius": 80,
+      "values": [
+        {
+          "id": "A9000001-0000-4000-8000-000000000036",
+          "property": "serviceTemperature",
+          "value": 80,
+          "basis": "estimated",
+          "source": "Guide value for long-term use; the data sheet of the grade decides",
+          "isActive": true
+        }
+      ]
     },
     {
       "catalogID": "fff.pa6",
@@ -693,7 +1304,18 @@
       "notes": "Hygroscopic — properties depend on moisture conditioning",
       "thermalConductivityWPerMK": 0.25,
       "specificHeatJPerKgK": 1700,
-      "thermalExpansionPerK": 8.5e-05
+      "thermalExpansionPerK": 8.5e-05,
+      "serviceTemperatureCelsius": 80,
+      "values": [
+        {
+          "id": "A9000001-0000-4000-8000-000000000038",
+          "property": "serviceTemperature",
+          "value": 80,
+          "basis": "estimated",
+          "source": "Guide value for long-term use; the data sheet of the grade decides",
+          "isActive": true
+        }
+      ]
     },
     {
       "catalogID": "fff.tpu95a",
@@ -728,7 +1350,18 @@
       "notes": "Elastomer — E is small-strain modulus; large-strain behaviour is hyperelastic",
       "thermalConductivityWPerMK": 0.2,
       "specificHeatJPerKgK": 1800,
-      "thermalExpansionPerK": 0.00015
+      "thermalExpansionPerK": 0.00015,
+      "serviceTemperatureCelsius": 70,
+      "values": [
+        {
+          "id": "A9000001-0000-4000-8000-000000000039",
+          "property": "serviceTemperature",
+          "value": 70,
+          "basis": "estimated",
+          "source": "Guide value for long-term use; the data sheet of the grade decides",
+          "isActive": true
+        }
+      ]
     },
     {
       "catalogID": "composite.cfrp.ud",
@@ -763,7 +1396,28 @@
       "notes": "1 = fibre · 2/3 = transverse. Quasi-isotropic laminates differ strongly.",
       "thermalConductivityWPerMK": 5.0,
       "specificHeatJPerKgK": 900,
-      "thermalExpansionPerK": 1e-06
+      "thermalExpansionPerK": 1e-06,
+      "shearStrengthPa": 70000000.0,
+      "values": [
+        {
+          "id": "A9000001-0000-4000-8000-00000000003A",
+          "property": "shearStrength",
+          "value": 70000000.0,
+          "basis": "typical",
+          "source": "Textbook range for 60 % fibre volume",
+          "isActive": true
+        }
+      ],
+      "shearModulusDirectionalPa": {
+        "v1": 5000000000.0,
+        "v2": 5000000000.0,
+        "v3": 3500000000.0
+      },
+      "poissonsRatioDirectional": {
+        "v1": 0.3,
+        "v2": 0.3,
+        "v3": 0.4
+      }
     },
     {
       "catalogID": "composite.cfrp.qi",
@@ -818,7 +1472,28 @@
       "notes": "1 = fibre · 2/3 = transverse",
       "thermalConductivityWPerMK": 0.45,
       "specificHeatJPerKgK": 1000,
-      "thermalExpansionPerK": 8e-06
+      "thermalExpansionPerK": 8e-06,
+      "shearStrengthPa": 60000000.0,
+      "values": [
+        {
+          "id": "A9000001-0000-4000-8000-00000000003B",
+          "property": "shearStrength",
+          "value": 60000000.0,
+          "basis": "typical",
+          "source": "Textbook range for 60 % fibre volume",
+          "isActive": true
+        }
+      ],
+      "shearModulusDirectionalPa": {
+        "v1": 4000000000.0,
+        "v2": 4000000000.0,
+        "v3": 3500000000.0
+      },
+      "poissonsRatioDirectional": {
+        "v1": 0.28,
+        "v2": 0.28,
+        "v3": 0.4
+      }
     },
     {
       "catalogID": "composite.gfrp.mat",

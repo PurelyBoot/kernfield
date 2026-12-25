@@ -15,6 +15,9 @@ enum KernfieldUITesting {
         ProcessInfo.processInfo.arguments.contains(launchArgument)
     }
 
+    /// UI or unit tests.
+    static var isTesting: Bool { isEnabled || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil }
+
     /// Tests run inside the app and share its preferences domain. Choices they
     /// make must not replace the user's own.
     static let preferences: UserDefaults = {

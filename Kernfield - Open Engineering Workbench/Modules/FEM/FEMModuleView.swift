@@ -787,6 +787,7 @@ struct FEMModuleView: View {
                             Text(material.strengthSummary)
                                 .font(.callout.monospaced())
                                 .foregroundStyle(.secondary)
+                            if let hint = material.strengthBasisHint { Label(hint, systemImage: "info.circle").font(.caption).foregroundStyle(.secondary) }
                             Button("Open Materials library", systemImage: "cylinder.split.1x2") {
                                 model.selection = .materials
                             }

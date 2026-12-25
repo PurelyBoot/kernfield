@@ -52,7 +52,7 @@ struct FEMNonlinearSettings: Codable, Equatable, Sendable {
         }
         if directionalStiffness {
             if primaryAxis == normalAxis { return L("Direction 1 and direction 3 of the material must differ.") }
-            if FEMMaterialCards.orthotropicConstants(material) == nil { return L("This material has no direction-dependent stiffness values. Choose an anisotropic material or switch the option off.") }
+            if FEMMaterialCards.orthotropicConstants(material) == nil { return L("This material has no usable direction-dependent stiffness values. Choose an anisotropic material or switch the option off.") }
         }
         return nil
     }
@@ -61,6 +61,14 @@ struct FEMNonlinearSettings: Codable, Equatable, Sendable {
 enum FEMMaterialCards {
     struct Orthotropic: Equatable, Sendable {
         var e1, e2, e3, nu12, nu13, nu23, g12, g13, g23: Double
+
+        /// Positive strain energy for every load (positive definite compliance).
+        var isStable: Bool {
+            guard [e1, e2, e3, g12, g13, g23].allSatisfy({ $0 > 0 && $0.isFinite }) else { return false }
+            let nu21 = nu12 * e2 / e1, nu31 = nu13 * e3 / e1, nu32 = nu23 * e3 / e2
+            return nu12 * nu21 < 1 && nu13 * nu31 < 1 && nu23 * nu32 < 1
+                && 1 - nu12 * nu21 - nu23 * nu32 - nu13 * nu31 - 2 * nu21 * nu32 * nu13 > 1e-9
+        }
     }
 
     /// Engineering constants from the directional moduli. The catalog holds one
@@ -72,12 +80,24 @@ enum FEMMaterialCards {
         let e1 = moduli.v1 ?? material.youngsModulusPa
         let e2 = moduli.v2 ?? e1, e3 = moduli.v3 ?? e2
         guard e1 > 0, e2 > 0, e3 > 0 else { return nil }
+        if material.poissonsRatioDirectional?.hasAny == true || material.shearModulusDirectionalPa?.hasAny == true { return complete(material, e1: e1, e2: e2, e3: e3) }
         let nu = min(max(material.poissonsRatio, 0), 0.49)
         func ratio(_ a: Double, _ b: Double) -> Double { a >= b ? nu : nu * a / b }
         func shear(_ a: Double, _ b: Double) -> Double { (a * b).squareRoot() / (2 * (1 + nu)) }
         let g12 = material.shearModulusPa ?? shear(e1, e2)
         return Orthotropic(e1: e1, e2: e2, e3: e3, nu12: ratio(e1, e2), nu13: ratio(e1, e3), nu23: ratio(e2, e3),
                            g12: g12, g13: min(g12, shear(e1, e3)), g23: min(g12, shear(e2, e3)))
+    }
+
+    /// With own values per direction; a gap is estimated as in the simple case. nil if no material can be like that.
+    private static func complete(_ m: EngineeringMaterial, e1: Double, e2: Double, e3: Double) -> Orthotropic? {
+        let nu = min(max(m.poissonsRatio, 0), 0.49)
+        func ratio(_ own: Double?, _ a: Double, _ b: Double) -> Double { own ?? (a >= b ? nu : nu * a / b) }
+        func shear(_ own: Double?, _ a: Double, _ b: Double) -> Double { own ?? (a * b).squareRoot() / (2 * (1 + nu)) }
+        let g = m.shearModulusDirectionalPa, n = m.poissonsRatioDirectional
+        let c = Orthotropic(e1: e1, e2: e2, e3: e3, nu12: ratio(n?.v1, e1, e2), nu13: ratio(n?.v2, e1, e3), nu23: ratio(n?.v3, e2, e3),
+                            g12: shear(g?.v1 ?? m.shearModulusPa, e1, e2), g13: shear(g?.v2, e1, e3), g23: shear(g?.v3, e2, e3))
+        return c.isStable ? c : nil
     }
 
     /// (true stress, equivalent plastic strain) with strictly rising strain,

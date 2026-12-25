@@ -133,6 +133,20 @@ private struct AeroVariantsModuleView: View {
             }
             HStack {
                 numeric(L("Material density kg/m³"), keyPath: \.densityKgM3)
+                Menu(L("From Materials")) {
+                    ForEach(MaterialCategory.allCases) { category in
+                        Menu(category.title) {
+                            ForEach(model.availableMaterials.filter { $0.category == category }) { material in
+                                Button(material.name) {
+                                    model.aeroVariantStudy?.densityKgM3 = material.densityKgM3
+                                    model.aeroVariantStudy?.results = []
+                                    persist()
+                                }
+                            }
+                        }
+                    }
+                }
+                .fixedSize()
                 numeric(L("Flow m/s"), keyPath: \.flowVelocityMps)
                 numeric(L("Air density kg/m³"), keyPath: \.flowDensityKgM3)
                 numeric(L("Angle of attack °"), keyPath: \.angleOfAttackDegrees)

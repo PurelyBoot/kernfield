@@ -71,6 +71,7 @@ struct MaterialReferenceCurve: Codable, Equatable, Sendable {
     var state: String
     var source: String
     var points: [Point]
+    var basis: MaterialValueBasis? = nil
 
     func isUsable(kind: Kind) -> Bool {
         guard !state.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -132,6 +133,29 @@ struct EngineeringMaterial: Codable, Equatable, Identifiable, Sendable {
     var stressStrainReference: MaterialReferenceCurve?
     /// x = cycles N, y = fully reversed stress amplitude [Pa], R = -1.
     var stressLifeReference: MaterialReferenceCurve?
+    /// In-plane shear strength [Pa].
+    var shearStrengthPa: Double?
+    var hardnessHV: Double?
+    /// Gear endurance limits σHlim and σFlim after ISO 6336-5 [Pa].
+    var gearContactLimitPa: Double?
+    var gearBendingLimitPa: Double?
+    /// Highest temperature for continuous use [°C].
+    var serviceTemperatureCelsius: Double?
+    /// Price [€/kg].
+    var pricePerKg: Double?
+    /// G₁₂, G₁₃, G₂₃ [Pa].
+    var shearModulusDirectionalPa: DirectionalScalars?
+    /// ν₁₂, ν₁₃, ν₂₃ (strain in the second direction under load in the first).
+    var poissonsRatioDirectional: DirectionalScalars?
+    /// Origin of the values, and further values of the same property.
+    var values: [MaterialValueRecord]?
+    var temperatureTable: [MaterialTemperaturePoint]?
+    /// Delivery conditions, heat treatments, thickness ranges.
+    var states: [MaterialState]?
+    /// Evaluated own tensile tests.
+    var tensileTests: [TensileTestResult]?
+    /// Set on a resolved state: the material it belongs to.
+    var baseMaterialID: UUID?
 
     init(
         id: UUID = UUID(),
@@ -160,7 +184,19 @@ struct EngineeringMaterial: Codable, Equatable, Identifiable, Sendable {
         fatigueStrengthPa: Double? = nil,
         fatigueStrengthCycles: Double? = nil,
         stressStrainReference: MaterialReferenceCurve? = nil,
-        stressLifeReference: MaterialReferenceCurve? = nil
+        stressLifeReference: MaterialReferenceCurve? = nil,
+        shearStrengthPa: Double? = nil,
+        hardnessHV: Double? = nil,
+        gearContactLimitPa: Double? = nil,
+        gearBendingLimitPa: Double? = nil,
+        serviceTemperatureCelsius: Double? = nil,
+        pricePerKg: Double? = nil,
+        shearModulusDirectionalPa: DirectionalScalars? = nil,
+        poissonsRatioDirectional: DirectionalScalars? = nil,
+        values: [MaterialValueRecord]? = nil,
+        temperatureTable: [MaterialTemperaturePoint]? = nil,
+        states: [MaterialState]? = nil,
+        tensileTests: [TensileTestResult]? = nil
     ) {
         self.id = id
         self.catalogID = catalogID
@@ -189,6 +225,18 @@ struct EngineeringMaterial: Codable, Equatable, Identifiable, Sendable {
         self.fatigueStrengthCycles = fatigueStrengthCycles
         self.stressStrainReference = stressStrainReference
         self.stressLifeReference = stressLifeReference
+        self.shearStrengthPa = shearStrengthPa
+        self.hardnessHV = hardnessHV
+        self.gearContactLimitPa = gearContactLimitPa
+        self.gearBendingLimitPa = gearBendingLimitPa
+        self.serviceTemperatureCelsius = serviceTemperatureCelsius
+        self.pricePerKg = pricePerKg
+        self.shearModulusDirectionalPa = shearModulusDirectionalPa
+        self.poissonsRatioDirectional = poissonsRatioDirectional
+        self.values = values
+        self.temperatureTable = temperatureTable
+        self.states = states
+        self.tensileTests = tensileTests
     }
 
     /// Tolerates older project JSON that only stored a name / E / ν / ρ placeholder.
@@ -221,6 +269,19 @@ struct EngineeringMaterial: Codable, Equatable, Identifiable, Sendable {
         fatigueStrengthCycles = try container.decodeIfPresent(Double.self, forKey: .fatigueStrengthCycles)
         stressStrainReference = try container.decodeIfPresent(MaterialReferenceCurve.self, forKey: .stressStrainReference)
         stressLifeReference = try container.decodeIfPresent(MaterialReferenceCurve.self, forKey: .stressLifeReference)
+        shearStrengthPa = try container.decodeIfPresent(Double.self, forKey: .shearStrengthPa)
+        hardnessHV = try container.decodeIfPresent(Double.self, forKey: .hardnessHV)
+        gearContactLimitPa = try container.decodeIfPresent(Double.self, forKey: .gearContactLimitPa)
+        gearBendingLimitPa = try container.decodeIfPresent(Double.self, forKey: .gearBendingLimitPa)
+        serviceTemperatureCelsius = try container.decodeIfPresent(Double.self, forKey: .serviceTemperatureCelsius)
+        pricePerKg = try container.decodeIfPresent(Double.self, forKey: .pricePerKg)
+        shearModulusDirectionalPa = try container.decodeIfPresent(DirectionalScalars.self, forKey: .shearModulusDirectionalPa)
+        poissonsRatioDirectional = try container.decodeIfPresent(DirectionalScalars.self, forKey: .poissonsRatioDirectional)
+        values = try container.decodeIfPresent([MaterialValueRecord].self, forKey: .values)
+        temperatureTable = try container.decodeIfPresent([MaterialTemperaturePoint].self, forKey: .temperatureTable)
+        states = try container.decodeIfPresent([MaterialState].self, forKey: .states)
+        tensileTests = try container.decodeIfPresent([TensileTestResult].self, forKey: .tensileTests)
+        baseMaterialID = try container.decodeIfPresent(UUID.self, forKey: .baseMaterialID)
     }
 
     var isCatalogEntry: Bool { catalogID != nil }
@@ -285,12 +346,15 @@ enum MaterialCatalog {
     /// (`Resources/Materials/catalog.json`). Values are typical handbook / datasheet midpoints.
     static let all: [EngineeringMaterial] = loadFromBundle()
 
+    /// The catalog with every delivery condition as a material of its own.
+    static let selectable: [EngineeringMaterial] = all.flatMap(\.withStates)
+
     static func material(id: UUID) -> EngineeringMaterial? {
-        all.first { $0.id == id }
+        selectable.first { $0.id == id }
     }
 
     static func material(catalogID: String) -> EngineeringMaterial? {
-        all.first { $0.catalogID == catalogID }
+        selectable.first { $0.catalogID == catalogID }
     }
 
     static var familiesByCategory: [(category: MaterialCategory, families: [String])] {
@@ -319,7 +383,14 @@ enum MaterialCatalog {
         guard !file.materials.isEmpty else {
             throw MaterialCatalogError.emptyCatalog
         }
-        return file.materials
+        // Every number shows what it is; entries without a source of their own are handbook midpoints.
+        return file.materials.map { material in
+            var material = material
+            for property in MaterialProperty.allCases where material[property] != nil && material.origin(property) == nil {
+                material.setOrigin(property, basis: .typical, source: L("Kernfield catalog, handbook midpoint"))
+            }
+            return material
+        }
     }
 
     /// Bundle lookup prefers the app module bundle (works under XCTest host).

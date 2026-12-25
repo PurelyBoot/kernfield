@@ -123,6 +123,8 @@ final class MaterialCatalogTests: XCTestCase {
             "metal.steel.1.4401",
             "metal.magnesium.az31b",
             "metal.magnesium.az91",
+            "metal.titanium.ti6al4v",
+            "plastic.peek",
             "plastic.abs",
             "plastic.pc",
             "plastic.pmma",

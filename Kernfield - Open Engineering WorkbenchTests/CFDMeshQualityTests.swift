@@ -7,43 +7,47 @@ import XCTest
 @testable import Kernfield___Open_Engineering_Workbench
 
 final class CFDMeshQualityTests: XCTestCase {
-    func testDictionarySelectsEveryCriterionAndTheirUnionAsFaces() {
-        let dict = OpenFOAMMeshQualityPipeline.topoSetDictText()
-        for criterion in OpenFOAMMeshQualityPipeline.criteria {
-            XCTAssertTrue(dict.contains("name \(criterion.setName); type cellSet; action new; source fieldToCell; field \(criterion.field);"), criterion.setName)
-            XCTAssertTrue(dict.contains("name kfBadCells; type cellSet; action") && dict.contains("field \(criterion.field)"))
+    /// Two unit cubes side by side, the second one stretched and sheared.
+    private func writeCase(length: Double, shear: Double) throws -> String {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("quality-\(UUID().uuidString)")
+        let folder = root.appendingPathComponent("constant/polyMesh")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        func write(_ name: String, _ body: String) throws {
+            try "/* banner */\nFoamFile\n{\n    format      ascii;\n    class       x;\n}\n// * * * //\n\n\(body)\n".write(to: folder.appendingPathComponent(name), atomically: true, encoding: .utf8)
         }
-        XCTAssertTrue(dict.contains("name kfBadCells; type cellSet; action new; source fieldToCell; field skewness;"))
-        XCTAssertTrue(dict.contains("name kfBadCells; type cellSet; action add; source fieldToCell; field aspectRatio;"))
-        XCTAssertTrue(dict.contains("name kfBadFaces; type faceSet; action new; source cellToFace; set kfBadCells; option all;"))
+        var points: [String] = []
+        for (x, dy) in [(0.0, 0.0), (1, 0), (1 + length, shear)] { for (y, z) in [(0.0, 0.0), (1, 0), (1, 1), (0, 1)] { points.append("(\(x) \(y + dy) \(z))") } }
+        try write("points", "12\n(\n\(points.joined(separator: "\n"))\n)")
+        let faces = [[4, 5, 6, 7], [0, 3, 2, 1], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7], [8, 9, 10, 11], [4, 5, 9, 8], [5, 6, 10, 9], [6, 7, 11, 10], [7, 4, 8, 11]]
+        // Points run so that every normal leaves the owner.
+        try write("faces", "11\n(\n" + faces.map { "4(" + $0.map(String.init).joined(separator: " ") + ")" }.joined(separator: "\n") + "\n)")
+        try write("owner", "11(0 0 0 0 0 0 1 1 1 1 1)")
+        try write("neighbour", "1{1}")
+        try write("boundary", "2\n(\n    vehicle_a\n    {\n        type wall;\n        nFaces 5;\n        startFace 1;\n    }\n    xmax\n    {\n        type patch;\n        nFaces 5;\n        startFace 6;\n    }\n)")
+        return root.path
     }
 
-    func testCommandRemovesQualityFieldsFromTheInitialTime() {
-        let command = OpenFOAMMeshQualityPipeline.remoteCommand(bootstrap: "true", remoteCase: "/cases/a")
-        XCTAssertTrue(command.contains("checkMesh -time 0 -writeFields '(skewness nonOrthoAngle aspectRatio cellVolumeRatio)'"))
-        XCTAssertTrue(command.contains("foamToVTK -time 0 -noFunctionObjects -faceSet kfBadFaces"))
-        XCTAssertTrue(command.contains("rm -f 0/skewness 0/nonOrthoAngle 0/aspectRatio 0/cellVolumeRatio"))
-        XCTAssertTrue(command.contains("postProcessing/meshQualityKernfield/badFaces.vtk"))
-    }
+    func testQualityOfTwoCells() throws {
+        let good = try OpenFOAMPolyMesh.read(casePath: writeCase(length: 1, shear: 0))
+        XCTAssertEqual(good.patches.map(\.name), ["vehicle_a", "xmax"])
+        let q = good.quality()
+        XCTAssertEqual(q.nonOrthogonality[0], 0, accuracy: 1e-9); XCTAssertEqual(q.skewness[0], 0, accuracy: 1e-9)
+        XCTAssertEqual(q.aspectRatio[1], 1, accuracy: 1e-9); XCTAssertEqual(q.volumeRatio[0], 1, accuracy: 1e-9)
+        XCTAssertTrue(OpenFOAMMeshQualityPipeline.evaluate(q).report.isClean)
 
-    func testReportReadsTopoSetCounts() throws {
-        let log = """
-            cellSet kfSkew now size 0
-            cellSet kfNonOrtho now size 12
-            cellSet kfAspect now size 380
-            cellSet kfVolumeJump now size 7
-            cellSet kfBadCells now size 0
-            cellSet kfBadCells now size 12
-            cellSet kfBadCells now size 392
-            cellSet kfBadCells now size 395
-            faceSet kfBadFaces now size 2370
-        """
-        let report = try XCTUnwrap(OpenFOAMMeshQualityPipeline.report(fromLog: log))
-        XCTAssertEqual(report.counts, [0, 12, 380, 7])
-        XCTAssertEqual(report.totalBadCells, 395)
-        XCTAssertFalse(report.isClean)
-        XCTAssertTrue(report.summary.contains("395"), report.summary)
-        XCTAssertNil(OpenFOAMMeshQualityPipeline.report(fromLog: "checkMesh failed"))
+        // Centres (0.5, 0.5) and (1.05, 0.5 + s/2): the angle is known.
+        let sheared = try OpenFOAMPolyMesh.read(casePath: writeCase(length: 0.1, shear: 2)).quality()
+        XCTAssertEqual(sheared.nonOrthogonality[1], atan(1 / 0.55) * 180 / .pi, accuracy: 1e-6)
+        XCTAssertEqual(sheared.volumeRatio[0], 0.1, accuracy: 1e-9)
+
+        let (report, preview) = try OpenFOAMMeshQualityPipeline.run(casePath: writeCase(length: 0.004, shear: 0))
+        XCTAssertEqual(report.counts, [0, 0, 1, 2])
+        XCTAssertEqual(report.totalBadCells, 2)
+        XCTAssertTrue(report.summary.contains("2"))
+        XCTAssertEqual(preview?.indices.count, 5 * 6)
+        XCTAssertEqual(preview?.overlayMeshes.first?.indices.count, 10 * 6)
+        XCTAssertThrowsError(try OpenFOAMMeshQualityPipeline.run(casePath: "/nowhere"))
     }
 }
 

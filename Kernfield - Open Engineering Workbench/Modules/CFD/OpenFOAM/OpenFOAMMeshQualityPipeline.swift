@@ -12,37 +12,15 @@ import Foundation
 /// OK") and still diverged at step 13 from squeezed boundary-layer cells. The
 /// thresholds here are therefore stricter than checkMesh's own.
 ///
-/// Pipeline (all at time 0, nothing in the solve changes):
-/// checkMesh -writeFields → topoSet (one cellSet per criterion, merged, then
-/// turned into the faces of those cells) → foamToVTK of that faceSet and of
-/// the body patch.
-struct OpenFOAMMeshQualityPipeline {
-    var compute: any ComputeBackend
-    var settings: ComputeSettings
-
-    struct Criterion: Equatable, Sendable {
-        let setName: String
-        let field: String
-        let min: Double
-        let max: Double
-        let title: String
-    }
-
-    static let criteria: [Criterion] = [
-        Criterion(setName: "kfSkew", field: "skewness", min: 2, max: 1e30, title: L("Skewness > 2")),
-        Criterion(setName: "kfNonOrtho", field: "nonOrthoAngle", min: 60, max: 180, title: L("Non-orthogonality > 60°")),
-        Criterion(setName: "kfAspect", field: "aspectRatio", min: 200, max: 1e30, title: L("Aspect ratio > 200 (squeezed layers)")),
-        Criterion(setName: "kfVolumeJump", field: "cellVolumeRatio", min: 0, max: 0.02, title: L("Volume jump to a neighbour > 50×")),
+/// The mesh files are evaluated on the Mac: checkMesh of OpenFOAM 13 cannot
+/// write its quality measures per cell.
+enum OpenFOAMMeshQualityPipeline {
+    static let titles: [String] = [
+        L("Skewness > 2"), L("Non-orthogonality > 60°"), L("Aspect ratio > 200 (squeezed layers)"), L("Volume jump to a neighbour > 50×")
     ]
 
-    static let badCellSet = "kfBadCells"
-    static let badFaceSet = "kfBadFaces"
-    static let dictPath = "system/topoSetDict.kernfieldQuality"
-    static let logFileName = "log.kernfieldMeshQuality"
-    static let outputDirectory = "postProcessing/meshQualityKernfield"
-
     struct Report: Equatable, Sendable {
-        /// Cell count per criterion, in `criteria` order.
+        /// Cell count per criterion, in `titles` order.
         var counts: [Int]
         var totalBadCells: Int
 
@@ -50,118 +28,47 @@ struct OpenFOAMMeshQualityPipeline {
 
         var summary: String {
             if isClean { return L("No problem cells found.") }
-            let parts = zip(OpenFOAMMeshQualityPipeline.criteria, counts)
+            let parts = zip(OpenFOAMMeshQualityPipeline.titles, counts)
                 .filter { $0.1 > 0 }
-                .map { "\($0.0.title): \($0.1)" }
+                .map { "\($0.0): \($0.1)" }
             return L("\(totalBadCells) problem cells (\(parts.joined(separator: "; "))). They are marked red on the body.")
         }
     }
 
-    static func topoSetDictText() -> String {
-        func select(_ name: String, _ action: String, _ criterion: Criterion) -> String {
-            "{ name \(name); type cellSet; action \(action); source fieldToCell; field \(criterion.field); "
-                + "min \(OpenFOAMNumberFormatting.formatOpenFOAMNumber(criterion.min)); "
-                + "max \(OpenFOAMNumberFormatting.formatOpenFOAMNumber(criterion.max)); }"
+    static func run(casePath: String) throws -> (report: Report, preview: ResultsMeshData?) {
+        let mesh = try OpenFOAMPolyMesh.read(casePath: casePath)
+        let (report, bad) = evaluate(mesh.quality())
+        return (report, preview(mesh, bad: bad))
+    }
+
+    static func evaluate(_ q: OpenFOAMPolyMesh.Quality) -> (report: Report, bad: [Bool]) {
+        var counts = [0, 0, 0, 0], bad = [Bool](repeating: false, count: q.skewness.count)
+        for c in bad.indices {
+            let hits = [q.skewness[c] > 2, q.nonOrthogonality[c] > 60, q.aspectRatio[c] > 200, q.volumeRatio[c] < 0.02]
+            for i in 0..<4 where hits[i] { counts[i] += 1; bad[c] = true }
         }
-        // One set per criterion for the counts, and the union built the same way.
-        var actions = criteria.map { select($0.setName, "new", $0) }
-        actions += criteria.enumerated().map { select(badCellSet, $0.offset == 0 ? "new" : "add", $0.element) }
-        actions.append("{ name \(badFaceSet); type faceSet; action new; source cellToFace; set \(badCellSet); option all; }")
-        return "FoamFile { version 2.0; format ascii; class dictionary; object topoSetDict; } actions ( "
-            + actions.joined(separator: " ") + " );"
+        return (Report(counts: counts, totalBadCells: bad.count { $0 }), bad)
     }
 
-    /// The quality fields are written into 0/ and removed again afterwards, so
-    /// the solver never sees them. Both VTK files are moved out of VTK/, where
-    /// the surface preview would otherwise pick up the field-less body.
-    static func remoteCommand(bootstrap: String, remoteCase: String) -> String {
-        let fields = criteria.map(\.field)
-        let log = logFileName
-        return """
-        \(bootstrap); \
-        command -v checkMesh >/dev/null 2>&1 || { echo 'checkMesh not found'; exit 127; }; \
-        cd \(ShellQuoting.quote(remoteCase)) || exit 1; \
-        rm -rf \(outputDirectory) VTK/\(badFaceSet); mkdir -p \(outputDirectory); \
-        printf '%s\\n' \(ShellQuoting.quote(topoSetDictText())) >\(dictPath); \
-        checkMesh -time 0 -writeFields '(\(fields.joined(separator: " ")))' >\(log) 2>&1 \
-          && topoSet -time 0 -noFunctionObjects -dict \(dictPath) >>\(log) 2>&1 \
-          && foamToVTK -time 0 -noFunctionObjects -faceSet \(badFaceSet) -fields '()' >>\(log) 2>&1; \
-        status=$?; \
-        ex=$(sed -n 's/^    \\([A-Za-z_][^ ]*\\)$/\\1/p' constant/polyMesh/boundary 2>/dev/null | grep -vx vehicle | tr '\\n' ' '); \
-        foamToVTK -time 0 -noFunctionObjects -noInternal -fields '()' -excludePatches "($ex)" >>\(log) 2>&1 || true; \
-        rm -f \(fields.map { "0/\($0)" }.joined(separator: " ")); \
-        f=$(find VTK/\(badFaceSet) -name '*.vtk' 2>/dev/null | sort | tail -n 1); \
-        [ -n "$f" ] && mv "$f" \(outputDirectory)/badFaces.vtk; \
-        b=$(find VTK/vehicle -name 'vehicle_0.vtk' 2>/dev/null | head -n 1); \
-        [ -n "$b" ] && mv "$b" \(outputDirectory)/body.vtk; \
-        rm -rf VTK/\(badFaceSet); \
-        echo "__KERNFIELD_EXIT__${status}"; \
-        tail -n 20 \(log) 2>/dev/null || true; \
-        exit $status
-        """
-    }
-
-    /// topoSet prints "cellSet <name> now size <n>" after every action.
-    nonisolated static func report(fromLog text: String) -> Report? {
-        guard let regex = try? NSRegularExpression(pattern: #"cellSet\s+(\w+)\s+now size\s+(\d+)"#) else { return nil }
-        let ns = text as NSString
-        var sizes: [String: Int] = [:]
-        for match in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
-            sizes[ns.substring(with: match.range(at: 1))] = Int(ns.substring(with: match.range(at: 2)))
-        }
-        guard let total = sizes[badCellSet] else { return nil }
-        return Report(counts: criteria.map { sizes[$0.setName] ?? 0 }, totalBadCells: total)
-    }
-
-    /// Body as a translucent clay shell with the problem faces as a red overlay.
-    nonisolated static func readPreview(casePath: String) -> ResultsMeshData? {
-        let root = URL(fileURLWithPath: casePath).appendingPathComponent(outputDirectory, isDirectory: true)
-        let reader = VTKLegacyPolyDataReader()
+    /// Body as a translucent clay shell with the problem cells as a red overlay.
+    static func preview(_ mesh: OpenFOAMPolyMesh, bad: [Bool]) -> ResultsMeshData? {
         let label = L("Problem cells")
-        var body = (try? reader.read(from: root.appendingPathComponent("body.vtk")))
-            .map { $0.meshData(preferredScalar: .pressure) } ?? .empty(label: label)
+        func surface(_ faces: some Sequence<Int>, value: Float) -> ResultsMeshData {
+            let s = mesh.surface(of: faces)
+            return ResultsMeshData(vertices: s.vertices, displacements: nil, scalars: Array(repeating: value, count: s.vertices.count), indices: s.indices,
+                                   scalarLabel: label, scalarUnit: "", minScalar: 0, maxScalar: 1)
+        }
+        var body = surface(mesh.patches.filter { $0.name.hasPrefix("vehicle") }.flatMap { $0.start..<($0.start + $0.count) }, value: 0)
         body.claySurface = true
         body.shellOpacity = 0.35
-        guard var bad = try? reader.read(from: root.appendingPathComponent("badFaces.vtk")).meshData(preferredScalar: .pressure) else {
-            return body.vertices.isEmpty ? nil : body
-        }
-        bad.scalars = Array(repeating: 1, count: bad.vertices.count)
-        bad.minScalar = 0
-        bad.maxScalar = 1
-        bad.scalarLabel = label
-        bad.scalarUnit = ""
-        if body.vertices.isEmpty { return bad }
-        body.overlayMeshes = [bad]
+        // Faces between two problem cells are hidden inside.
+        let red = surface((0..<mesh.faceCount).lazy.filter { f in
+            let a = bad[Int(mesh.owner[f])]
+            return f < mesh.neighbour.count ? a != bad[Int(mesh.neighbour[f])] : a
+        }, value: 1)
+        if red.vertices.isEmpty { return body.vertices.isEmpty ? nil : body }
+        if body.vertices.isEmpty { return red }
+        body.overlayMeshes = [red]
         return body
-    }
-
-    func run(
-        casePath: String,
-        onProgress: @escaping @MainActor (String, Double) -> Void
-    ) async throws -> Report? {
-        guard let mapping = compute.pathMapping ?? settings.pathMapping else {
-            throw ComputeBackendError.notReady(L("Mac/remote mount paths are not configured."))
-        }
-        guard let remoteCase = mapping.remotePath(forMacPath: casePath)
-                ?? mapping.remotePath(forMacPath: casePath.hasSuffix("/") ? String(casePath.dropLast()) : casePath + "/") else {
-            throw ComputeBackendError.notReady(L("Case is not under the configured Mac mount path (\(mapping.macRoot))."))
-        }
-        let bootstrapPath = settings.environmentBootstrapPath.isEmpty
-            ? ComputeSettings.defaultEnvironmentBootstrapPath
-            : settings.environmentBootstrapPath
-        await onProgress(L("Checking cell quality (checkMesh, topoSet)…"), 0.2)
-        let result = try await compute.exec(
-            Self.remoteCommand(bootstrap: "source \(ShellQuoting.quote(bootstrapPath))", remoteCase: remoteCase),
-            workingDirectory: nil
-        )
-        let logURL = URL(fileURLWithPath: casePath).appendingPathComponent(Self.logFileName)
-        let log = (try? String(contentsOf: logURL, encoding: .utf8)) ?? result.standardOutput
-        guard result.succeeded else {
-            throw ComputeBackendError.executionFailed(
-                L("Mesh quality check failed.") + "\n" + OpenFOAMMeshPipeline.compactFailureOutput(log)
-            )
-        }
-        await onProgress(L("Mesh quality ready."), 1)
-        return Self.report(fromLog: log)
     }
 }

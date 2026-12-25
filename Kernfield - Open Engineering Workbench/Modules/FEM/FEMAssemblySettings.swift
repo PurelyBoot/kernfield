@@ -226,6 +226,8 @@ enum FEMTemperatureSource: String, CaseIterable, Identifiable, Codable, Sendable
     case constant
     /// Reduction factors of EN 1993-1-2 (steel) and EN 1999-1-2 (aluminium).
     case eurocode
+    /// Temperature table stored with the material.
+    case material
     case table
 
     var id: String { rawValue }
@@ -233,6 +235,7 @@ enum FEMTemperatureSource: String, CaseIterable, Identifiable, Codable, Sendable
         switch self {
         case .constant: return L("Constant (room temperature values)")
         case .eurocode: return L("Eurocode reduction factors")
+        case .material: return L("Table of the material")
         case .table: return L("Own table")
         }
     }
@@ -249,7 +252,9 @@ struct FEMTemperatureSettings: Codable, Equatable, Sendable {
     /// Properties over temperature, ascending; empty when none are known.
     func points(for material: EngineeringMaterial, usesTable: Bool = true) -> [FEMTemperaturePoint] {
         if source == .table, usesTable, !table.isEmpty { return table.sorted { $0.celsius < $1.celsius } }
-        if source != .constant, let curve = Self.eurocode(material) {
+        // Parts keep their own table when the main material uses the one entered here.
+        if source == .material || (source == .table && !usesTable), let own = Self.ownTable(material) { return own }
+        if source == .eurocode || (source == .table && !usesTable), let curve = Self.eurocode(material) {
             return curve.map { row in
                 FEMTemperaturePoint(celsius: row.t, youngsModulusPa: material.youngsModulusPa * row.e,
                                     yieldStrengthPa: material.yieldStrengthPa.map { $0 * row.y },
@@ -309,6 +314,18 @@ struct FEMTemperatureSettings: Codable, Equatable, Sendable {
         let rows = points(for: material)
         guard isEnabled, rows.count > 1, let first = rows.first, let last = rows.last else { return false }
         return operatingCelsius < first.celsius || operatingCelsius > last.celsius
+    }
+
+    /// Rows of the material's table; gaps are filled from the neighbouring temperatures, columns without any value from room temperature.
+    static func ownTable(_ material: EngineeringMaterial) -> [FEMTemperaturePoint]? {
+        let rows = (material.temperatureTable ?? []).filter { $0.youngsModulusPa != nil || $0.yieldStrengthPa != nil || $0.expansionPerK != nil }
+        guard !rows.isEmpty else { return nil }
+        return rows.sorted { $0.celsius < $1.celsius }.map { row in
+            FEMTemperaturePoint(celsius: row.celsius,
+                                youngsModulusPa: material.tabulated(.youngsModulus, at: row.celsius) ?? material.youngsModulusPa,
+                                yieldStrengthPa: material.tabulated(.yieldStrength, at: row.celsius) ?? material.yieldStrengthPa,
+                                thermalExpansionPerK: material.tabulated(.expansion, at: row.celsius) ?? material.thermalExpansionPerK)
+        }
     }
 
     /// Factors on E and on the yield / proof strength.

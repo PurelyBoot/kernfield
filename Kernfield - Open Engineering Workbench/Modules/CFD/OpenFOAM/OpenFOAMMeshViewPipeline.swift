@@ -76,9 +76,9 @@ enum OpenFOAMMeshViewPipeline {
           [ -n "$f" ] && mv "$f" \(outputDirectory)/"$s".vtk; \
         done; \
         rm -rf postProcessing/\(functionName); \
-        ex=$(sed -n 's/^    \\([A-Za-z_][^ ]*\\)$/\\1/p' constant/polyMesh/boundary 2>/dev/null | grep -vx vehicle | tr '\\n' ' '); \
-        foamToVTK -time 0 -noFunctionObjects -noInternal -fields '()' -excludePatches "($ex)" >>\(log) 2>&1 || true; \
-        b=$(find VTK/vehicle -name 'vehicle_0.vtk' 2>/dev/null | head -n 1); \
+        ex=$(sed -n 's/^    \\([A-Za-z_][^ ]*\\)$/\\1/p' constant/polyMesh/boundary 2>/dev/null | grep -v '^vehicle' | tr '\\n' ' '); \
+        foamToVTK -time 0 -noFunctionObjects -noInternal -allPatches -fields '()' -excludePatches "($ex)" >>\(log) 2>&1 || true; \
+        b=$(find VTK/allPatches -name 'allPatches_0.vtk' 2>/dev/null | head -n 1); \
         [ -n "$b" ] && mv "$b" \(outputDirectory)/body.vtk; \
         echo "__KERNFIELD_EXIT__${status}"; tail -n 20 \(log) 2>/dev/null || true; exit $status
         """

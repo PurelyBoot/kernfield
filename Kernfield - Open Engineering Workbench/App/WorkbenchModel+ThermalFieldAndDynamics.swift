@@ -65,8 +65,7 @@ extension WorkbenchModel {
     // MARK: Thermal field
 
     var selectedThermalFieldMaterial: EngineeringMaterial? {
-        guard let id = thermalSettings.field.materialID else { return nil }
-        return availableMaterials.first { $0.id == id }
+        material(id: thermalSettings.field.materialID)
     }
 
     func refreshThermalFieldMesh() {
@@ -125,7 +124,7 @@ extension WorkbenchModel {
                 self?.computeProgress = progress
             }
             struct FieldInputs: Encodable { let settings: ThermalAnalysisSettings; let material: EngineeringMaterial }
-            recordLocalRun("thermal.field", settings: FieldInputs(settings: inputs, material: material),
+            recordLocalRun("thermal.field", settings: FieldInputs(settings: inputs, material: material.solverInputs),
                            metrics: ["T min [°C]": result.minimumCelsius, "T max [°C]": result.maximumCelsius],
                            note: result.notes, ccxCase: folder)
             thermalFieldResult = result

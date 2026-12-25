@@ -112,6 +112,45 @@ final class CFDRotatingPartsTests: XCTestCase {
         XCTAssertTrue(control.contains("shaftTorque_vehicle_rotor1"))
     }
 
+    /// The cylinder takes the whole body: no region `vehicle` in the STL, so none in the dictionary.
+    func testCylinderAroundTheWholeBodyLeavesNoStationaryRegion() throws {
+        var part = wheelPart()
+        part.usesBodyCentre = true
+        part.radiusMillimetres = 5000; part.lengthMillimetres = 5000
+        var settings = CFDAnalysisSettings.standard
+        settings.rotatingParts = [part]
+        let root = try temporaryFolder(), stl = root.appendingPathComponent("rotor.stl")
+        try CFDSymmetryAndRichardsonTests.boxSTL(body).write(to: stl, atomically: true, encoding: .utf8)
+        let domain = DomainCalculator.calculate(for: body, flowDirection: .plusX, groundMode: .freeFlow)
+        let caseURL = try CaseBuilder().createCase(caseName: "rotor", macOpenFOAMPath: root.path, stlPath: stl.path,
+                                                   settings: settings.asSimulationSettings(), domain: domain, boundingBox: body)
+        let dict = caseURL.appendingPathComponent("system/snappyHexMeshDict")
+        func text() throws -> String { try String(contentsOf: dict, encoding: .utf8) }
+        XCTAssertFalse(try text().contains("vehicle { name vehicle; }"))
+        XCTAssertTrue(try text().contains("rotor1 { name vehicle_rotor1; }"))
+        // The mesh step writes the dictionary again.
+        try CaseBuilder().refreshSnappyHexMeshDict(casePath: caseURL.path, settings: settings.asSimulationSettings(), domain: domain)
+        XCTAssertFalse(try text().contains("vehicle { name vehicle; }"))
+        // A finer tessellation may leave something outside the cylinder, and the other way round.
+        let other = root.appendingPathComponent("other.stl")
+        try "solid vehicle\nendsolid vehicle\nsolid rotor1\nendsolid rotor1\n".write(to: other, atomically: true, encoding: .utf8)
+        try CFDRotationCaseRecord.syncStationaryRegion(caseURL: caseURL, stl: other)
+        try CFDRotationCaseRecord.syncStationaryRegion(caseURL: caseURL, stl: other)
+        XCTAssertEqual(try text().components(separatedBy: "vehicle { name vehicle; }").count, 2)
+        try "solid rotor1\nendsolid rotor1\n".write(to: other, atomically: true, encoding: .utf8)
+        try CFDRotationCaseRecord.syncStationaryRegion(caseURL: caseURL, stl: other)
+        XCTAssertFalse(try text().contains("vehicle { name vehicle; }"))
+
+        // The surface view finds the other rotors when a rotor is the first file.
+        for name in ["vehicle_rotor1", "vehicle_rotor2"] {
+            let folder = root.appendingPathComponent("VTK/\(name)")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data().write(to: folder.appendingPathComponent("\(name)_10.vtk"))
+        }
+        let others = OpenFOAMSurfacePreviewPipeline.rotatingPartSurfaceVTKs(besides: root.appendingPathComponent("VTK/vehicle_rotor1/vehicle_rotor1_10.vtk"))
+        XCTAssertEqual(others.map(\.lastPathComponent), ["vehicle_rotor2_10.vtk"])
+    }
+
     func testPartMissingTheBodyIsRejected() throws {
         var part = wheelPart()
         part.originX = 5000

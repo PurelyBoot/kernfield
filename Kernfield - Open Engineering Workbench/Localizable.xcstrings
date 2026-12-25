@@ -69820,6 +69820,1896 @@
           }
         }
       }
+    },
+    "%@ (copy)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (Kopie)"
+          }
+        }
+      }
+    },
+    "%@ is not a guaranteed minimum" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: kein garantierter Mindestwert"
+          }
+        }
+      }
+    },
+    "%@ is not known" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ist nicht bekannt"
+          }
+        }
+      }
+    },
+    "%@ must be greater than zero." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ muss größer als null sein."
+          }
+        }
+      }
+    },
+    "%@ over %@, %lld materials" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ über %@, %lld Werkstoffe"
+          }
+        }
+      }
+    },
+    "%@: not a guaranteed minimum" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: kein garantierter Mindestwert"
+          }
+        }
+      }
+    },
+    "%@: room temperature value" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: Wert bei Raumtemperatur"
+          }
+        }
+      }
+    },
+    "%lld lines are not two numbers." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Zeilen enthalten nicht genau zwei Zahlen."
+          }
+        }
+      }
+    },
+    "%lld materials are deleted with it. Projects keep the copies of the materials they use." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Werkstoffe werden mitgelöscht. Projekte behalten die Kopien der Werkstoffe, die sie verwenden."
+          }
+        }
+      }
+    },
+    "%lld materials have no value for one of the axes." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Werkstoffe haben für eine der Achsen keinen Wert."
+          }
+        }
+      }
+    },
+    "1 = fibre or print path, 2 = across it, 3 = build direction or thickness. Empty fields are estimated from E and the single Poisson ratio. ν12 is the contraction along 2 under tension along 1." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 = Faser oder Druckbahn, 2 = quer dazu, 3 = Aufbaurichtung oder Dicke. Leere Felder werden aus E und der einzelnen Querkontraktionszahl geschätzt. ν12 ist die Querkontraktion in Richtung 2 bei Zug in Richtung 1."
+          }
+        }
+      }
+    },
+    "5 % fractile" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5-%-Fraktil"
+          }
+        }
+      }
+    },
+    "A state lists only what differs from the base material, for example after heat treatment, for a thickness range or for another print setting. It can be chosen in every module like a material of its own." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Zustand enthält nur, was vom Grundwerkstoff abweicht, etwa nach einer Wärmebehandlung, für einen Dickenbereich oder eine andere Druckeinstellung. Er ist in jedem Modul wie ein eigener Werkstoff wählbar."
+          }
+        }
+      }
+    },
+    "Accepts minimum values and 5 % fractiles only. Typical and mean values are left out." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lässt nur Mindestwerte und 5-%-Fraktile zu. Typische Werte und Mittelwerte entfallen."
+          }
+        }
+      }
+    },
+    "Add requirement" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anforderung hinzufügen"
+          }
+        }
+      }
+    },
+    "Add state" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zustand hinzufügen"
+          }
+        }
+      }
+    },
+    "Add temperature" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temperatur hinzufügen"
+          }
+        }
+      }
+    },
+    "Add tensile tests…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugversuche hinzufügen …"
+          }
+        }
+      }
+    },
+    "Add value" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wert hinzufügen"
+          }
+        }
+      }
+    },
+    "Adds the material to the list above, or updates it. It needs stiffness and strength in directions 1 and 2 and a shear strength." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fügt den Werkstoff der Liste oben hinzu oder aktualisiert ihn. Er braucht Steifigkeit und Festigkeit in Richtung 1 und 2 sowie eine Schubfestigkeit."
+          }
+        }
+      }
+    },
+    "Area [mm²]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fläche [mm²]"
+          }
+        }
+      }
+    },
+    "As listed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wie aufgeführt"
+          }
+        }
+      }
+    },
+    "Axes for the goal" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Achsen passend zum Ziel"
+          }
+        }
+      }
+    },
+    "Blue: curve used by the FEM. Grey: single specimens." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blau: Kurve für die FEM. Grau: einzelne Proben."
+          }
+        }
+      }
+    },
+    "CSV or text export of the testing machine, one file per specimen. Kernfield finds separator, decimal sign and header by itself." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CSV- oder Textexport der Prüfmaschine, eine Datei je Probe. Kernfield erkennt Trennzeichen, Dezimalzeichen und Kopfzeile selbst."
+          }
+        }
+      }
+    },
+    "Calculate with the 5 % fractile" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit dem 5-%-Fraktil rechnen"
+          }
+        }
+      }
+    },
+    "Calculate with this value" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit diesem Wert rechnen"
+          }
+        }
+      }
+    },
+    "Cheap and strong: rod in tension" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Günstig und fest: Zugstab"
+          }
+        }
+      }
+    },
+    "Choose files…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dateien wählen …"
+          }
+        }
+      }
+    },
+    "Choose two different columns and enter cross-section and gauge length greater than zero." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle zwei verschiedene Spalten und gib Querschnitt und Messlänge größer als null ein."
+          }
+        }
+      }
+    },
+    "Class" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Klasse"
+          }
+        }
+      }
+    },
+    "Collection" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sammlung"
+          }
+        }
+      }
+    },
+    "Collections" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sammlungen"
+          }
+        }
+      }
+    },
+    "Collections belong to this Mac and are available in every project. Export one to pass it on." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sammlungen gehören zu diesem Mac und stehen in jedem Projekt bereit. Zum Weitergeben exportierst du eine Sammlung."
+          }
+        }
+      }
+    },
+    "Column" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spalte"
+          }
+        }
+      }
+    },
+    "Compare and select" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vergleichen und auswählen"
+          }
+        }
+      }
+    },
+    "Compressive strength" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Druckfestigkeit"
+          }
+        }
+      }
+    },
+    "Compressive strength [MPa]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Druckfestigkeit [MPa]"
+          }
+        }
+      }
+    },
+    "Compressive yield strength" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Druckfließgrenze"
+          }
+        }
+      }
+    },
+    "Continuous use only up to %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dauereinsatz nur bis %@"
+          }
+        }
+      }
+    },
+    "Copy to" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopieren nach"
+          }
+        }
+      }
+    },
+    "Cost" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kosten"
+          }
+        }
+      }
+    },
+    "Create one, import a tensile test, or copy a catalog entry with “Copy to”." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lege einen Werkstoff an, importiere einen Zugversuch oder kopiere einen Katalogeintrag mit „Kopieren nach“."
+          }
+        }
+      }
+    },
+    "Crosshead travel [mm]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Traversenweg [mm]"
+          }
+        }
+      }
+    },
+    "Crosshead travel includes the give of machine and grips. The modulus is therefore not taken over; strain values are too large." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Traversenweg enthält die Nachgiebigkeit von Maschine und Einspannung. Der E-Modul wird deshalb nicht übernommen, und die Dehnungen sind zu groß."
+          }
+        }
+      }
+    },
+    "Cycles to failure" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schwingspiele bis zum Bruch"
+          }
+        }
+      }
+    },
+    "Dashed: equally good for “%@”. Better materials lie on the upper side." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gestrichelt: gleich gut für „%@“. Bessere Werkstoffe liegen darüber."
+          }
+        }
+      }
+    },
+    "Data sheet, standard, test report" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datenblatt, Norm, Prüfbericht"
+          }
+        }
+      }
+    },
+    "Delete the collection “%@”?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sammlung „%@“ löschen?"
+          }
+        }
+      }
+    },
+    "Delete “%@”?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ löschen?"
+          }
+        }
+      }
+    },
+    "Delete “%@”…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ löschen …"
+          }
+        }
+      }
+    },
+    "Delete…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Löschen …"
+          }
+        }
+      }
+    },
+    "Direction-dependent (printed part, laminate, wood)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Richtungsabhängig (Druckteil, Laminat, Holz)"
+          }
+        }
+      }
+    },
+    "Direction-dependent values" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Richtungsabhängige Werte"
+          }
+        }
+      }
+    },
+    "Direction-dependent: values hold along direction 1 only" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Richtungsabhängig: Werte gelten nur in Richtung 1"
+          }
+        }
+      }
+    },
+    "Edit material" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Werkstoff bearbeiten"
+          }
+        }
+      }
+    },
+    "Edit…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bearbeiten …"
+          }
+        }
+      }
+    },
+    "Empty cells are filled in between the known temperatures. FEM uses E, Rp and α, heat conduction uses k and c." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leere Felder werden zwischen den bekannten Temperaturen ergänzt. Die FEM nutzt E, Rp und α, die Wärmeleitung k und c."
+          }
+        }
+      }
+    },
+    "Engineering strain [%]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Technische Dehnung [%]"
+          }
+        }
+      }
+    },
+    "Enter" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eintragen"
+          }
+        }
+      }
+    },
+    "Estimate" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schätzwert"
+          }
+        }
+      }
+    },
+    "Export “%@”…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ exportieren …"
+          }
+        }
+      }
+    },
+    "Extension, extensometer [mm]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verlängerung, Extensometer [mm]"
+          }
+        }
+      }
+    },
+    "Fatigue and gears" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ermüdung und Zahnräder"
+          }
+        }
+      }
+    },
+    "Flow heat transfer (CFD)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wärmeübergang in der Strömung (CFD)"
+          }
+        }
+      }
+    },
+    "Force [kN]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kraft [kN]"
+          }
+        }
+      }
+    },
+    "From Materials" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus Materialien"
+          }
+        }
+      }
+    },
+    "Further values on record" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weitere hinterlegte Werte"
+          }
+        }
+      }
+    },
+    "Gauge length L₀ [mm]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Messlänge L₀ [mm]"
+          }
+        }
+      }
+    },
+    "Gear flank limit σHlim" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zahnflankenfestigkeit σHlim"
+          }
+        }
+      }
+    },
+    "Gear root limit σFlim" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zahnfußfestigkeit σFlim"
+          }
+        }
+      }
+    },
+    "Heat conduction" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wärmeleitung"
+          }
+        }
+      }
+    },
+    "Heat sink: conducts heat, light" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kühlkörper: leitet Wärme, leicht"
+          }
+        }
+      }
+    },
+    "Highest service temperature not known" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Höchste Einsatztemperatur nicht bekannt"
+          }
+        }
+      }
+    },
+    "ISO 6336-5, quality MQ" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ISO 6336-5, Qualität MQ"
+          }
+        }
+      }
+    },
+    "If a state changes the strength, fatigue strength, curves and hot strength of the base material are not taken over." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ändert ein Zustand die Festigkeit, werden Dauerfestigkeit, Kurven und Warmfestigkeit des Grundwerkstoffs nicht übernommen."
+          }
+        }
+      }
+    },
+    "Import collection…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sammlung importieren …"
+          }
+        }
+      }
+    },
+    "Import tensile tests" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugversuche importieren"
+          }
+        }
+      }
+    },
+    "Import tensile test…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugversuch importieren …"
+          }
+        }
+      }
+    },
+    "In use: %@. These modules then need another material. This cannot be undone in the library." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Verwendung: %@. Diese Module brauchen danach einen anderen Werkstoff. In der Bibliothek lässt sich das nicht rückgängig machen."
+          }
+        }
+      }
+    },
+    "Index" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kennzahl"
+          }
+        }
+      }
+    },
+    "Kernfield catalog, handbook midpoint" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kernfield-Katalog, mittlerer Handbuchwert"
+          }
+        }
+      }
+    },
+    "Kind of value" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Art des Werts"
+          }
+        }
+      }
+    },
+    "Library" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bibliothek"
+          }
+        }
+      }
+    },
+    "Light and stiff: beam in bending" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leicht und steif: Biegebalken"
+          }
+        }
+      }
+    },
+    "Light and stiff: plate in bending" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leicht und steif: Platte unter Biegung"
+          }
+        }
+      }
+    },
+    "Light and stiff: rod in tension" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leicht und steif: Zugstab"
+          }
+        }
+      }
+    },
+    "Light and strong: beam in bending" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leicht und fest: Biegebalken"
+          }
+        }
+      }
+    },
+    "Light and strong: plate in bending" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leicht und fest: Platte unter Biegung"
+          }
+        }
+      }
+    },
+    "Light and strong: rod in tension" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leicht und fest: Zugstab"
+          }
+        }
+      }
+    },
+    "Little distortion from heat" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenig Verzug durch Wärme"
+          }
+        }
+      }
+    },
+    "Load column" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spalte der Last"
+          }
+        }
+      }
+    },
+    "L₀" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L₀"
+          }
+        }
+      }
+    },
+    "Metal (ISO 6892-1)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metall (ISO 6892-1)"
+          }
+        }
+      }
+    },
+    "Minimum value" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mindestwert"
+          }
+        }
+      }
+    },
+    "New collection…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neue Sammlung …"
+          }
+        }
+      }
+    },
+    "New material" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neuer Werkstoff"
+          }
+        }
+      }
+    },
+    "New material…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neuer Werkstoff …"
+          }
+        }
+      }
+    },
+    "No files yet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch keine Dateien"
+          }
+        }
+      }
+    },
+    "No material has both properties." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Werkstoff hat beide Kennwerte."
+          }
+        }
+      }
+    },
+    "No material meets all requirements. The reasons are listed below." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Werkstoff erfüllt alle Anforderungen. Die Gründe stehen unten."
+          }
+        }
+      }
+    },
+    "No materials here" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hier sind keine Werkstoffe"
+          }
+        }
+      }
+    },
+    "No straight elastic range was found. Check columns and units." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es wurde kein gerader elastischer Bereich gefunden. Prüfe Spalten und Einheiten."
+          }
+        }
+      }
+    },
+    "No values" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Werte"
+          }
+        }
+      }
+    },
+    "Not recorded" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht angegeben"
+          }
+        }
+      }
+    },
+    "Not suitable or values missing: %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ungeeignet oder ohne nötige Werte: %lld"
+          }
+        }
+      }
+    },
+    "One library for FEM, optimisation, heat, CFD, gears and laminates" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Bibliothek für FEM, Optimierung, Wärme, CFD, Zahnräder und Laminate"
+          }
+        }
+      }
+    },
+    "One point per line: cycles to failure, stress amplitude in MPa. The fatigue check follows this curve instead of the line estimated from Rm." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Punkt je Zeile: Schwingspiele bis zum Bruch, Spannungsamplitude in MPa. Der Ermüdungsnachweis folgt dieser Kurve statt der aus Rm geschätzten Linie."
+          }
+        }
+      }
+    },
+    "One point per line: engineering strain in %, stress in MPa. The FEM uses the curve for plastic calculations." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Punkt je Zeile: technische Dehnung in %, Spannung in MPa. Die FEM nutzt die Kurve für plastische Berechnungen."
+          }
+        }
+      }
+    },
+    "Only guaranteed strength values" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur garantierte Festigkeitswerte"
+          }
+        }
+      }
+    },
+    "Operating temperature" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Betriebstemperatur"
+          }
+        }
+      }
+    },
+    "Origin not recorded" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herkunft nicht angegeben"
+          }
+        }
+      }
+    },
+    "Own" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eigene"
+          }
+        }
+      }
+    },
+    "Own materials" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eigene Werkstoffe"
+          }
+        }
+      }
+    },
+    "Own materials appear here once they have σHlim and σFlim in Materials." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eigene Werkstoffe erscheinen hier, sobald unter Materialien σHlim und σFlim eingetragen sind."
+          }
+        }
+      }
+    },
+    "Own measurement" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eigener Messwert"
+          }
+        }
+      }
+    },
+    "Plastic (ISO 527)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kunststoff (ISO 527)"
+          }
+        }
+      }
+    },
+    "Ply material from Materials" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lagenwerkstoff aus Materialien"
+          }
+        }
+      }
+    },
+    "Poisson’s ratio must be below 0.5." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Querkontraktionszahl muss unter 0,5 liegen."
+          }
+        }
+      }
+    },
+    "Price" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preis"
+          }
+        }
+      }
+    },
+    "Property" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kennwert"
+          }
+        }
+      }
+    },
+    "Property map (Ashby)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Werkstoffkarte (Ashby)"
+          }
+        }
+      }
+    },
+    "Rename “%@”…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ umbenennen …"
+          }
+        }
+      }
+    },
+    "Requirements" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anforderungen"
+          }
+        }
+      }
+    },
+    "Saved after you check the values in the editor." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gespeichert wird erst, nachdem du die Werte im Editor geprüft hast."
+          }
+        }
+      }
+    },
+    "Scatter s" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streuung s"
+          }
+        }
+      }
+    },
+    "Search all materials" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Werkstoffe durchsuchen"
+          }
+        }
+      }
+    },
+    "Service temperature, long-term" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dauereinsatztemperatur"
+          }
+        }
+      }
+    },
+    "Shear strength" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schubfestigkeit"
+          }
+        }
+      }
+    },
+    "Smallest" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kleinster"
+          }
+        }
+      }
+    },
+    "Source for all values without one" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quelle für alle Werte ohne Angabe"
+          }
+        }
+      }
+    },
+    "Specimen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Probe"
+          }
+        }
+      }
+    },
+    "Spring: most energy per mass" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feder: meiste Energie je Masse"
+          }
+        }
+      }
+    },
+    "State %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zustand %lld"
+          }
+        }
+      }
+    },
+    "States" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zustände"
+          }
+        }
+      }
+    },
+    "Stored in" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ablage"
+          }
+        }
+      }
+    },
+    "Strain [%]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dehnung [%]"
+          }
+        }
+      }
+    },
+    "Strain [mm/mm]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dehnung [mm/mm]"
+          }
+        }
+      }
+    },
+    "Strain column" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spalte der Dehnung"
+          }
+        }
+      }
+    },
+    "Stress [MPa]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spannung [MPa]"
+          }
+        }
+      }
+    },
+    "Stress–strain curve" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spannungs-Dehnungs-Kurve"
+          }
+        }
+      }
+    },
+    "Suitable materials: %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geeignete Werkstoffe: %lld"
+          }
+        }
+      }
+    },
+    "S–N curve (R = −1)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wöhlerlinie (R = −1)"
+          }
+        }
+      }
+    },
+    "S–N curve of the material: %@, %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wöhlerlinie des Werkstoffs: %@, %@."
+          }
+        }
+      }
+    },
+    "Table of the material" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tabelle des Werkstoffs"
+          }
+        }
+      }
+    },
+    "Take over from the FEM result" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus dem FEM-Ergebnis übernehmen"
+          }
+        }
+      }
+    },
+    "Take over values" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Werte übernehmen"
+          }
+        }
+      }
+    },
+    "Tensile strength Rm" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugfestigkeit Rm"
+          }
+        }
+      }
+    },
+    "Tensile strength [MPa]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugfestigkeit [MPa]"
+          }
+        }
+      }
+    },
+    "Tensile tests" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugversuche"
+          }
+        }
+      }
+    },
+    "Test report, date, machine" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prüfbericht, Datum, Maschine"
+          }
+        }
+      }
+    },
+    "The S–N curve is not marked as a lower bound. With a mean curve about half of all parts fail earlier." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Wöhlerlinie ist nicht als untere Grenze gekennzeichnet. Bei einer Mittelwertkurve versagt etwa die Hälfte der Teile früher."
+          }
+        }
+      }
+    },
+    "The S–N curve needs state, source and at least two points with rising cycle numbers." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Wöhlerlinie braucht Zustand, Quelle und mindestens zwei Punkte mit steigender Schwingspielzahl."
+          }
+        }
+      }
+    },
+    "The curve contains no tensile load. Check the column and its sign." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Kurve enthält keine Zuglast. Prüfe die Spalte und ihr Vorzeichen."
+          }
+        }
+      }
+    },
+    "The file contains no materials." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Datei enthält keine Werkstoffe."
+          }
+        }
+      }
+    },
+    "The file contains no table with at least two number columns and ten rows." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Datei enthält keine Tabelle mit mindestens zwei Zahlenspalten und zehn Zeilen."
+          }
+        }
+      }
+    },
+    "The file was written by a newer Kernfield version." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Datei stammt aus einer neueren Kernfield-Version."
+          }
+        }
+      }
+    },
+    "The fractile needs at least three specimens. Until then the mean value is used." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Fraktil braucht mindestens drei Proben. Bis dahin gilt der Mittelwert."
+          }
+        }
+      }
+    },
+    "The material library cannot be read: %@ Kernfield leaves the file untouched and does not save changes to it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Werkstoffbibliothek lässt sich nicht lesen: %@ Kernfield lässt die Datei unverändert und speichert keine Änderungen darin."
+          }
+        }
+      }
+    },
+    "The material library could not be saved: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Werkstoffbibliothek konnte nicht gespeichert werden: %@"
+          }
+        }
+      }
+    },
+    "The material needs a name." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Werkstoff braucht einen Namen."
+          }
+        }
+      }
+    },
+    "The origin of the yield strength is not recorded. Check it before release." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Herkunft der Streckgrenze ist nicht angegeben. Prüfe sie vor der Freigabe."
+          }
+        }
+      }
+    },
+    "The ranking compares material values only. Shape, joining, corrosion, manufacture and availability are not part of it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Rangfolge vergleicht nur Werkstoffkennwerte. Form, Fügen, Korrosion, Fertigung und Verfügbarkeit sind nicht enthalten."
+          }
+        }
+      }
+    },
+    "The stress–strain curve needs state, source and at least two points with rising strain." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Spannungs-Dehnungs-Kurve braucht Zustand, Quelle und mindestens zwei Punkte mit steigender Dehnung."
+          }
+        }
+      }
+    },
+    "The yield strength is above the tensile strength." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Streckgrenze liegt über der Zugfestigkeit."
+          }
+        }
+      }
+    },
+    "These direction-dependent values contradict each other: no material can have this stiffness. Check the Poisson ratios." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese richtungsabhängigen Werte widersprechen sich: Kein Werkstoff kann diese Steifigkeit haben. Prüfe die Querkontraktionszahlen."
+          }
+        }
+      }
+    },
+    "This cannot be undone in the library." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In der Bibliothek lässt sich das nicht rückgängig machen."
+          }
+        }
+      }
+    },
+    "This material has no temperature table yet, so its room temperature values are used. Enter one in Materials." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Werkstoff hat noch keine Temperaturtabelle, deshalb gelten seine Werte bei Raumtemperatur. Trage eine unter Materialien ein."
+          }
+        }
+      }
+    },
+    "This material has no usable direction-dependent stiffness values. Choose an anisotropic material or switch the option off." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Werkstoff hat keine brauchbaren richtungsabhängigen Steifigkeiten. Wähle einen anisotropen Werkstoff oder schalte die Option aus."
+          }
+        }
+      }
+    },
+    "This project" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Projekt"
+          }
+        }
+      }
+    },
+    "This project only" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur dieses Projekt"
+          }
+        }
+      }
+    },
+    "Treatment or process" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Behandlung oder Verfahren"
+          }
+        }
+      }
+    },
+    "Typical value" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Typischer Wert"
+          }
+        }
+      }
+    },
+    "Use in" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verwenden in"
+          }
+        }
+      }
+    },
+    "Values over temperature" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Werte über der Temperatur"
+          }
+        }
+      }
+    },
+    "Vickers hardness" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vickershärte"
+          }
+        }
+      }
+    },
+    "Yield strength Rp0.2" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streckgrenze Rp0,2"
+          }
+        }
+      }
+    },
+    "Yield strength at least %@: highest stress times safety factor. Also takes the operating temperature." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streckgrenze mindestens %@: höchste Spannung mal Sicherheitsfaktor. Übernimmt auch die Betriebstemperatur."
+          }
+        }
+      }
+    },
+    "Yield strength: %@. This is not a guaranteed minimum, real parts can be weaker." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streckgrenze: %@. Das ist kein garantierter Mindestwert, reale Teile können schwächer sein."
+          }
+        }
+      }
+    },
+    "at cycles N" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "bei Schwingspielzahl N"
+          }
+        }
+      }
+    },
+    "e.g. +QT, 16–40 mm" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "z. B. +QT, 16–40 mm"
+          }
+        }
+      }
+    },
+    "e.g. printed flat, 100 % infill" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "z. B. liegend gedruckt, 100 % Füllung"
+          }
+        }
+      }
+    },
+    "°C" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "°C"
+          }
+        }
+      }
+    },
+    "“Steel” and “Aluminium” select the Eurocode factors for high temperature and the fatigue estimate." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Steel“ und „Aluminium“ wählen die Eurocode-Faktoren für hohe Temperatur und die Ermüdungsschätzung."
+          }
+        }
+      }
+    },
+    "States: %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zustände: %lld"
+          }
+        }
+      }
+    },
+    "Checking cell quality…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zellqualität wird geprüft …"
+          }
+        }
+      }
+    },
+    "The mesh file %@ cannot be read. Generate the mesh again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Netzdatei %@ lässt sich nicht lesen. Erzeuge das Netz neu."
+          }
+        }
+      }
+    },
+    "Material state" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zustand"
+          }
+        }
+      }
+    },
+    "Enter state and source to continue." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gib Zustand und Quelle ein, um fortzufahren."
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

@@ -6,7 +6,7 @@ simple part), set up CFD or FEM, run OpenFOAM or CalculiX in a managed Linux
 environment, inspect the results in the app and keep a traceable record of
 which geometry and settings produced them.
 
-[Version 1.15 · Heat transfer between flow and part](docs/Release-1.15.md)
+[Version 1.15.1 · Materials database](docs/Release-1.15.1.md)
 
 > **Status: test version.** CFD, FEM and Thermal are **stable**: their
 > reference cases run end-to-end with the real solvers from Settings →
@@ -29,6 +29,7 @@ which geometry and settings produced them.
 | CAD studio | beta | Parametric constraint sketches (lines, circles, arcs, splines), airfoil generator (NACA 4/5/6, Joukowski, CST, PARSEC, 15 bundled profiles, .dat), wing loft, feature-based parts, assemblies, STEP import/export |
 | Optimization | beta | CAD parameters as design variables (grid or Latin hypercube), mass, CFD and FEM per design, constraints and the Pareto front |
 | Results | beta | Finished CFD and FEM cases side by side with linked cameras and one colour scale, differences, free sections, iso-surfaces, probes, line plots; charts as SVG/PDF |
+| Materials | beta | Catalog, own collections and project materials for all modules: source and kind of every value, delivery conditions, values over temperature, stress–strain and S–N curves, tensile test import, property maps (Ashby) and selection by requirements |
 | Your own modules | — | Script modules (`.kfmodule`) that you add without rebuilding Kernfield, shared through a gallery — see [docs/MODULES.md](docs/MODULES.md) |
 
 The interface is available in **English and German** (Settings → Language).

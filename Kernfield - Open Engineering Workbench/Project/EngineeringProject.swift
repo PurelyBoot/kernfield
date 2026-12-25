@@ -20,6 +20,8 @@ struct EngineeringProject: Codable, Equatable, Identifiable, Sendable {
     var geometryReferences: [GeometryReference]
     /// User-defined materials (catalog entries live in `MaterialCatalog`).
     var customMaterials: [EngineeringMaterial]
+    /// Copies of the library materials this project uses, so it opens the same on another Mac.
+    var linkedMaterials: [EngineeringMaterial] = []
     var runs: [SimulationRun] = []
     var analyses: [AnalysisRecord]
     var assemblies: [EngineeringAssembly]
@@ -46,7 +48,7 @@ struct EngineeringProject: Codable, Equatable, Identifiable, Sendable {
 
     /// Catalog + project customs for pickers and overview counts.
     var materials: [EngineeringMaterial] {
-        MaterialCatalog.all + customMaterials
+        MaterialCatalog.selectable + customMaterials.flatMap(\.withStates)
     }
 
     static func blank(named name: String) -> EngineeringProject {
@@ -54,7 +56,7 @@ struct EngineeringProject: Codable, Equatable, Identifiable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, createdAt, modifiedAt, geometryReferences, customMaterials, materials, analyses, runs
+        case id, name, createdAt, modifiedAt, geometryReferences, customMaterials, linkedMaterials, materials, analyses, runs
         case schemaVersion, moduleConfigurations, activeGeometryID, cfdGeometryID, femGeometryID, assemblies
     }
 
@@ -74,6 +76,7 @@ struct EngineeringProject: Codable, Equatable, Identifiable, Sendable {
         createdAt = try container.decode(Date.self, forKey: .createdAt)
         modifiedAt = try container.decode(Date.self, forKey: .modifiedAt)
         geometryReferences = try container.decodeIfPresent([GeometryReference].self, forKey: .geometryReferences) ?? []
+        linkedMaterials = try container.decodeIfPresent([EngineeringMaterial].self, forKey: .linkedMaterials) ?? []
         runs = try container.decodeIfPresent([SimulationRun].self, forKey: .runs) ?? []
         analyses = try container.decodeIfPresent([AnalysisRecord].self, forKey: .analyses) ?? []
         assemblies = try container.decodeIfPresent([EngineeringAssembly].self, forKey: .assemblies) ?? []
@@ -107,6 +110,7 @@ struct EngineeringProject: Codable, Equatable, Identifiable, Sendable {
         try container.encode(modifiedAt, forKey: .modifiedAt)
         try container.encode(geometryReferences, forKey: .geometryReferences)
         try container.encode(customMaterials, forKey: .customMaterials)
+        if !linkedMaterials.isEmpty { try container.encode(linkedMaterials, forKey: .linkedMaterials) }
         try container.encode(runs, forKey: .runs)
         try container.encode(analyses, forKey: .analyses)
         try container.encode(assemblies, forKey: .assemblies)

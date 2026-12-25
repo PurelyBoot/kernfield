@@ -66,6 +66,7 @@ struct WorkbenchProjectSettings {
 
 extension WorkbenchModel {
     func captureModuleConfigurations() throws {
+        linkUsedMaterials()
         var configurations = project.moduleConfigurations // Preserve unknown modules.
         configurations["cfd.openfoam"] = try configurationCache.configuration("cfd.openfoam", of: cfdSettings)
         configurations["fem.calculix"] = try configurationCache.configuration("fem.calculix", of: femSettings)

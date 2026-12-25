@@ -217,6 +217,20 @@ struct CFDRotationCaseRecord: Codable, Equatable, Sendable {
         return Dictionary(uniqueKeysWithValues: solids.map { ($0.name, $0.triangles.count) })
     }
 
+    /// snappyHexMesh stops at a region the STL does not contain. The cylinders
+    /// can take the whole body, and a new tessellation can change that, so the
+    /// entry of the stationary rest follows the split STL.
+    static func syncStationaryRegion(caseURL: URL, stl: URL) throws {
+        guard load(caseURL: caseURL)?.hasRegions == true else { return }
+        let hasRest = try Data(contentsOf: stl, options: .mappedIfSafe).range(of: Data("solid vehicle\n".utf8)) != nil
+        let url = caseURL.appendingPathComponent("system/snappyHexMeshDict")
+        let text = try String(contentsOf: url, encoding: .utf8)
+        let entry = "            vehicle { name vehicle; }\n", start = "                regions\n                {\n"
+        var next = text.replacingOccurrences(of: start + entry, with: start)
+        if hasRest { next = next.replacingOccurrences(of: start, with: start + entry) }
+        if next != text { try next.write(to: url, atomically: true, encoding: .utf8) }
+    }
+
     /// STL solid name of a rotor patch: `vehicle_rotor1` → `rotor1`.
     static func solidName(forPatch patch: String) -> String {
         patch.hasPrefix("vehicle_") ? String(patch.dropFirst("vehicle_".count)) : patch

@@ -346,7 +346,7 @@ final class CFDAnalysisSettingsTests: XCTestCase {
         XCTAssertTrue(control.contains(OpenFOAMVortexPipeline.frameFunctionName))
         XCTAssertTrue(control.contains("zone        kernfieldVortexZone;"))
         let wallMask = try String(contentsOf: folder.appendingPathComponent(OpenFOAMVortexPipeline.wallMaskDictPath), encoding: .utf8)
-        XCTAssertTrue(wallMask.contains("patchDistanceToCell; patches (vehicle); distance 0.005;"), wallMask)
+        XCTAssertTrue(wallMask.contains("patchDistanceToCell; patches (\"vehicle.*\"); distance 0.005;"), wallMask)
         let dt = settings.timeStepSeconds
         func time(_ steps: Double) -> String { OpenFOAMNumberFormatting.formatOpenFOAMNumber(steps * dt) }
         // Frames follow physical time, since Δt adapts to the Courant limit.

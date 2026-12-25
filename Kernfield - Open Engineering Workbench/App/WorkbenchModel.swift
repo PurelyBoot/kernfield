@@ -489,6 +489,8 @@ final class WorkbenchModel {
     /// Open results stay loaded while other modules are shown.
     @ObservationIgnored lazy var resultsWorkspace = ResultsWorkspace()
     let projectStore: ProjectStore
+    /// Own materials of this Mac, shared by all projects.
+    let materialLibrary: MaterialLibrary
     private let workingRootOverride: URL?
     var caseWorkspace: ManagedCaseWorkspace {
         ManagedCaseWorkspace(archivePath: computeSettings.archivePath, workingRoot: workingRootOverride)
@@ -500,8 +502,10 @@ final class WorkbenchModel {
         experienceSettings: WorkbenchExperienceSettings = WorkbenchExperienceSettings(),
         projectStore: ProjectStore = ProjectStore(),
         workingRootOverride: URL? = nil,
-        computeBackend: (any ComputeBackend)? = nil
+        computeBackend: (any ComputeBackend)? = nil,
+        materialLibrary: MaterialLibrary? = nil
     ) {
+        self.materialLibrary = materialLibrary ?? MaterialLibrary(url: KernfieldUITesting.isTesting ? nil : MaterialLibrary.defaultURL)
         self.moduleRegistry = moduleRegistry
         self.computeSettings = computeSettings
         self.experienceSettings = experienceSettings
@@ -547,7 +551,7 @@ final class WorkbenchModel {
             SidebarRow(
                 item: .materials,
                 title: L("Materials"),
-                subtitle: L("\(MaterialCatalog.all.count) catalog · \(project.customMaterials.count) custom"),
+                subtitle: L("\(MaterialCatalog.all.count) catalog · \(project.customMaterials.count + materialLibrary.materials.count) custom"),
                 systemImage: "cylinder.split.1x2",
                 isEnabled: true
             )
@@ -1818,14 +1822,8 @@ final class WorkbenchModel {
         }
     }
 
-    /// Built-in catalog plus project-specific customs.
-    var availableMaterials: [EngineeringMaterial] {
-        project.materials
-    }
-
     var selectedFEMMaterial: EngineeringMaterial? {
-        guard let materialID = femSettings.materialID else { return nil }
-        return availableMaterials.first { $0.id == materialID }
+        material(id: femSettings.materialID)
     }
 
     func ensureFEMMaterialSelection() {
@@ -1852,12 +1850,13 @@ final class WorkbenchModel {
         try? persistProjectIfPossible()
     }
 
-    func removeCustomMaterial(id: UUID) {
+    /// - Parameter keepsSelection: the material only moved to another place.
+    func removeCustomMaterial(id: UUID, keepsSelection: Bool = false) {
         var next = project
         next.customMaterials.removeAll { $0.id == id }
         next.modifiedAt = Date()
         project = next
-        if femSettings.materialID == id {
+        if !keepsSelection {
             ensureFEMMaterialSelection()
         }
         try? persistProjectIfPossible()
@@ -3979,26 +3978,19 @@ final class WorkbenchModel {
         guard await stageCaseForCompute(moduleID: "cfd.openfoam") else { return }
         isComputeBusy = true
         computeProgress = 0.05
-        computeDetail = L("Checking cell quality (checkMesh, topoSet)…")
+        computeDetail = L("Checking cell quality…")
         defer {
             isComputeBusy = false
             computeProgress = 0
         }
         let casePath = openFOAMCasePath
         do {
-            let pipeline = OpenFOAMMeshQualityPipeline(compute: computeBackend, settings: computeSettings)
-            let report = try await pipeline.run(casePath: casePath) { message, progress in
-                self.computeDetail = message
-                self.computeProgress = progress
-            }
-            cfdMeshQualityReport = report
-            cfdMeshQualityPreview = await Task.detached(priority: .userInitiated) {
-                OpenFOAMMeshQualityPipeline.readPreview(casePath: casePath)
-            }.value
-            statusMessage = report?.summary ?? L("Mesh quality checked; topoSet reported no cell counts (see \(OpenFOAMMeshQualityPipeline.logFileName)).")
+            let result = try await Task.detached(priority: .userInitiated) { try OpenFOAMMeshQualityPipeline.run(casePath: casePath) }.value
+            cfdMeshQualityReport = result.report
+            cfdMeshQualityPreview = result.preview
+            statusMessage = result.report.summary
         } catch {
             statusMessage = error.localizedDescription
-            presentToolchainFailure(error)
         }
     }
 

@@ -70,7 +70,7 @@ extension WorkbenchModel {
             // Fatigue is post-processing of the solved field and does not make the solve stale.
             var solved = femSettings.comparableForSolve
             solved.fatigue = .standard
-            return try configurationCache.configuration("inputs.fem", of: FEMCaseInputs(settings: solved, material: selectedFEMMaterial))
+            return try configurationCache.configuration("inputs.fem", of: FEMCaseInputs(settings: solved, material: selectedFEMMaterial?.solverInputs))
         }
         return try configurationCache.configuration("cfd.openfoam", of: cfdSettings)
     }

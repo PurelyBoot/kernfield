@@ -4,439 +4,436 @@
 //
 
 import SwiftUI
+import UniformTypeIdentifiers
 
-/// Categorized material library (catalog + project customs).
+/// Material library: catalog, own collections, project materials, comparison and selection.
 struct MaterialsWorkbenchView: View {
     @Environment(WorkbenchModel.self) private var model
 
-    @State private var selectedCategory: MaterialCategory = .metals
-    @State private var selectedFamily: String?
-    @State private var selectedMaterialID: UUID?
+    private enum Page: Hashable { case library, selection }
+    private enum Folder: Hashable {
+        case own(MaterialPlace)
+        case family(MaterialCategory, String)
+    }
+
+    @State private var page = Page.library
+    @State private var folder: Folder? = .family(.metals, "Aluminium")
+    @State private var selectedID: UUID?
+    @State private var stateID: UUID?
     @State private var searchText = ""
-    @State private var materialEditor: CustomMaterialEditorState?
-
-    private var families: [String] {
-        Array(Set(filteredByCategory.map(\.family))).sorted()
-    }
-
-    private var filteredByCategory: [EngineeringMaterial] {
-        model.availableMaterials.filter { $0.category == selectedCategory }
-    }
-
-    private var listedMaterials: [EngineeringMaterial] {
-        let base: [EngineeringMaterial]
-        if let selectedFamily {
-            base = filteredByCategory.filter { $0.family == selectedFamily }
-        } else {
-            base = filteredByCategory
-        }
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else {
-            return base.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-        }
-        return base.filter {
-            $0.name.localizedCaseInsensitiveContains(query)
-                || $0.family.localizedCaseInsensitiveContains(query)
-                || ($0.notes?.localizedCaseInsensitiveContains(query) ?? false)
-        }
-        .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-    }
-
-    private var selectedMaterial: EngineeringMaterial? {
-        guard let selectedMaterialID else { return listedMaterials.first }
-        return model.availableMaterials.first { $0.id == selectedMaterialID } ?? listedMaterials.first
-    }
+    @State private var editor: MaterialEditorRequest?
+    @State private var tensileImport: MaterialEditorRequest?
+    @State private var selection = MaterialSelection()
+    @State private var pendingDeletion: EngineeringMaterial?
+    @State private var pendingCollection: MaterialCollection?
+    @State private var renaming: MaterialCollection?
+    @State private var message: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            header
-                .padding(.horizontal, 28)
-                .padding(.top, 24)
-                .padding(.bottom, 16)
-
+            header.padding(.horizontal, 28).padding(.top, 24).padding(.bottom, 16)
             Divider()
-
-            HStack(spacing: 0) {
-                categorySidebar
-                    .frame(width: 220)
-                Divider()
-                materialList
-                    .frame(width: 280)
-                Divider()
-                materialDetail
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            switch page {
+            case .library:
+                HStack(spacing: 0) {
+                    folders.frame(width: 230)
+                    Divider()
+                    list.frame(width: 290)
+                    Divider()
+                    detail.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
+            case .selection:
+                MaterialSelectionView(selection: $selection, selected: $selectedID) { open($0) }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .onAppear {
-            if selectedFamily == nil {
-                selectedFamily = families.first
-            }
-            if selectedMaterialID == nil {
-                selectedMaterialID = listedMaterials.first?.id
+        .onChange(of: selectedID) { _, _ in stateID = nil }
+        .sheet(item: $editor) { request in
+            MaterialEditorSheet(request: request, places: places) { material, place in
+                model.saveMaterial(material, in: place)
+                show(material.id, in: .own(place))
             }
         }
-        .onChange(of: selectedCategory) { _, _ in
-            selectedFamily = families.first
-            selectedMaterialID = listedMaterials.first?.id
-        }
-        .onChange(of: selectedFamily) { _, _ in
-            selectedMaterialID = listedMaterials.first?.id
-        }
-        .sheet(item: $materialEditor) { state in
-            CustomMaterialEditorSheet(state: state) { material in
-                model.upsertCustomMaterial(material)
-                selectedCategory = material.category
-                selectedFamily = material.family
-                selectedMaterialID = material.id
-                materialEditor = nil
-            } onCancel: {
-                materialEditor = nil
+        .sheet(item: $tensileImport) { request in
+            TensileTestImportSheet(material: request.material) { material in
+                tensileImport = nil
+                // The editor shows the evaluated values before anything is saved.
+                editor = MaterialEditorRequest(material: material, place: request.place, isNew: request.isNew)
             }
+        }
+        .sheet(item: $renaming) { collection in CollectionSheet(collection: collection) }
+        .confirmationDialog(L("Delete “\(pendingDeletion?.name ?? "")”?"), isPresented: Binding(get: { pendingDeletion != nil }, set: { if !$0 { pendingDeletion = nil } }), presenting: pendingDeletion) { material in
+            Button("Delete", role: .destructive) { model.deleteMaterial(material.id); selectedID = nil }
+        } message: { material in
+            let uses = model.usesOfMaterial(material)
+            Text(uses.isEmpty ? L("This cannot be undone in the library.") : L("In use: \(uses.joined(separator: ", ")). These modules then need another material. This cannot be undone in the library."))
+        }
+        .confirmationDialog(L("Delete the collection “\(pendingCollection?.name ?? "")”?"), isPresented: Binding(get: { pendingCollection != nil }, set: { if !$0 { pendingCollection = nil } }), presenting: pendingCollection) { collection in
+            Button("Delete", role: .destructive) { model.materialLibrary.removeCollection(collection.id); folder = .own(.project); selectedID = nil }
+        } message: { collection in
+            Text("\(collection.materials.count) materials are deleted with it. Projects keep the copies of the materials they use.")
         }
     }
+
+    // MARK: Header
 
     private var header: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Materials")
-                    .font(.largeTitle.weight(.semibold))
-                Text("Catalog by category · FEM picks a material; customs are stored in the project")
-                    .font(.title3)
-                    .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Materials").font(.largeTitle.weight(.semibold))
+                    Text("One library for FEM, optimisation, heat, CFD, gears and laminates").font(.title3).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Menu("Collections", systemImage: "folder") {
+                    Button("New collection…") { renaming = MaterialCollection(name: "") }
+                    Button("Import collection…") { importCollection() }
+                    if case .own(.collection(let id)) = folder, let collection = model.materialLibrary.collections.first(where: { $0.id == id }) {
+                        Divider()
+                        Button("Rename “\(collection.name)”…") { renaming = collection }
+                        Button("Export “\(collection.name)”…") { export(collection) }.disabled(collection.materials.isEmpty)
+                        Button("Delete “\(collection.name)”…", role: .destructive) { pendingCollection = collection }
+                    }
+                }
+                .fixedSize()
+                Button("Import tensile test…", systemImage: "chart.xyaxis.line") { tensileImport = request(MaterialEditorRequest.blank(in: currentCategory)) }
+                Button("New material…", systemImage: "plus") { editor = request(MaterialEditorRequest.blank(in: currentCategory)) }
+                    .buttonStyle(.borderedProminent)
             }
-            Spacer()
-            Button("Add custom…") {
-                materialEditor = .create(category: selectedCategory, family: selectedFamily ?? "Custom")
+            Picker("View", selection: $page) {
+                Text("Library").tag(Page.library)
+                Text("Compare and select").tag(Page.selection)
             }
-            .buttonStyle(.borderedProminent)
+            .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 360)
+            if let problem = model.materialLibrary.problem ?? message {
+                Label(problem, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.orange)
+            }
         }
     }
 
-    private var categorySidebar: some View {
-        List(selection: Binding(
-            get: {
-                CategorySelection(category: selectedCategory, family: selectedFamily)
-            },
-            set: { selection in
-                selectedCategory = selection.category
-                selectedFamily = selection.family
+    private var currentCategory: MaterialCategory { if case .family(let category, _) = folder { return category } else { return .metals } }
+
+    private var currentPlace: MaterialPlace {
+        if case .own(let place) = folder { return place }
+        return model.materialLibrary.collections.first.map { .collection($0.id) } ?? .project
+    }
+
+    private var places: [(place: MaterialPlace, name: String)] {
+        [(.project, L("This project only"))] + model.materialLibrary.collections.map { (.collection($0.id), $0.name) }
+    }
+
+    private func request(_ material: EngineeringMaterial) -> MaterialEditorRequest { MaterialEditorRequest(material: material, place: currentPlace, isNew: true) }
+
+    private func show(_ id: UUID, in folder: Folder) {
+        searchText = ""
+        self.folder = folder
+        selectedID = id
+        page = .library
+    }
+
+    /// Opens a material found by comparison; a state opens on its base material.
+    private func open(_ id: UUID) {
+        guard let found = model.material(id: id) else { return }
+        let base = found.baseMaterialID ?? found.id
+        show(base, in: model.place(ofMaterial: base).map(Folder.own) ?? .family(found.category, found.family))
+        if base != id { Task { stateID = id } }
+    }
+
+    private func importCollection() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [UTType(filenameExtension: MaterialCollection.fileExtension) ?? .json, .json]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let ids = try model.materialLibrary.importCollections(from: url)
+            message = nil
+            if let id = ids.first { folder = .own(.collection(id)); selectedID = nil }
+        } catch { message = error.localizedDescription }
+    }
+
+    private func export(_ collection: MaterialCollection) {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = collection.name.replacingOccurrences(of: "/", with: "-") + "." + MaterialCollection.fileExtension
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do { try model.materialLibrary.export(collection.id, to: url); message = nil } catch { message = error.localizedDescription }
+    }
+
+    // MARK: Folders and list
+
+    private var folders: some View {
+        List(selection: $folder) {
+            Section("Own materials") {
+                Label("This project", systemImage: "doc").badge(model.ownMaterials(in: .project).count).tag(Folder.own(.project))
+                ForEach(model.materialLibrary.collections) { collection in
+                    Label(collection.name, systemImage: "folder").badge(collection.materials.count).tag(Folder.own(.collection(collection.id)))
+                        .help(collection.note)
+                }
             }
-        )) {
             ForEach(MaterialCategory.allCases) { category in
-                Section {
-                    let categoryFamilies = Array(Set(model.availableMaterials.filter { $0.category == category }.map(\.family))).sorted()
-                    ForEach(categoryFamilies, id: \.self) { family in
-                        Label(family, systemImage: category.systemImage)
-                            .tag(CategorySelection(category: category, family: family))
+                Section(category.title) {
+                    ForEach(Array(Set(MaterialCatalog.all.filter { $0.category == category }.map(\.family))).sorted(), id: \.self) { family in
+                        Label(family, systemImage: category.systemImage).tag(Folder.family(category, family))
                     }
-                } header: {
-                    Text(category.title)
                 }
             }
         }
         .listStyle(.sidebar)
+        .onChange(of: folder) { _, _ in if !listed.contains(where: { $0.id == selectedID }) { selectedID = nil } }
     }
 
-    private var materialList: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            TextField("Search", text: $searchText)
-                .textFieldStyle(.roundedBorder)
-                .padding(12)
-
-            List(selection: $selectedMaterialID) {
-                ForEach(listedMaterials) { material in
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack {
-                            Text(material.name)
-                                .font(.body.weight(.medium))
-                            if !material.isCatalogEntry {
-                                Text("Custom")
-                                    .font(.caption2)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .background(Capsule().fill(Color.accentColor.opacity(0.2)))
-                            }
-                        }
-                        Text(material.summaryLine)
-                            .font(.caption2.monospaced())
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                    }
-                    .tag(material.id)
-                }
+    private var listed: [EngineeringMaterial] {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let base: [EngineeringMaterial]
+        if !query.isEmpty {
+            // A search covers everything, whichever folder is open.
+            let all = MaterialCatalog.all + model.materialLibrary.materials + model.ownMaterials(in: .project)
+            base = all.filter { m in
+                ([m.name, m.family, m.notes ?? ""] + (m.states ?? []).map(\.name)).contains { $0.localizedCaseInsensitiveContains(query) }
             }
-            .listStyle(.plain)
+        } else {
+            switch folder {
+            case .own(let place): base = model.ownMaterials(in: place)
+            case .family(let category, let family): base = MaterialCatalog.materials(category: category, family: family)
+            case nil: base = []
+            }
+        }
+        return base.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    private var list: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            TextField("Search all materials", text: $searchText).textFieldStyle(.roundedBorder).padding(12)
+            if listed.isEmpty {
+                ContentUnavailableView("No materials here", systemImage: "cylinder.split.1x2",
+                                       description: Text("Create one, import a tensile test, or copy a catalog entry with “Copy to”."))
+            } else {
+                List(selection: $selectedID) {
+                    ForEach(listed) { material in
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack {
+                                Text(material.name).font(.body.weight(.medium))
+                                if let count = material.states?.count, count > 0 {
+                                    Text("States: \(count)").font(.caption2).padding(.horizontal, 6).padding(.vertical, 2)
+                                        .background(Capsule().fill(Color.secondary.opacity(0.15)))
+                                }
+                            }
+                            Text(material.summaryLine).font(.caption2.monospaced()).foregroundStyle(.secondary).lineLimit(2)
+                        }
+                        .tag(material.id)
+                    }
+                }
+                .listStyle(.plain)
+            }
         }
     }
 
-    @ViewBuilder
-    private var materialDetail: some View {
-        if let material = selectedMaterial {
+    // MARK: Detail
+
+    @ViewBuilder private var detail: some View {
+        if let base = listed.first(where: { $0.id == selectedID }) ?? listed.first {
+            let material = base.withStates.first { $0.id == stateID } ?? base
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(material.name)
-                            .font(.title2.weight(.semibold))
-                        Text("\(material.category.title) · \(material.family)")
-                            .foregroundStyle(.secondary)
-                        if let notes = material.notes, !notes.isEmpty {
-                            Text(notes)
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
-                                .padding(.top, 4)
-                        }
+                    title(base, material)
+                    actions(base, material)
+                    ForEach(material.problems, id: \.self) { Label($0, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+                    if let hint = material.strengthBasisHint { Label(hint, systemImage: "info.circle").font(.callout).foregroundStyle(.secondary) }
+                    ForEach(MaterialProperty.groups, id: \.title) { group in values(group.title, group.properties, material) }
+                    if material.isAnisotropic { directions(material) }
+                    if hasCurves(material) {
+                        GroupBox { MaterialCurvesView(material: material).padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading) } label: { Text("Curves") }
                     }
-
-                    propertyGroup(L("Elastic")) {
-                        propertyRow(L("Young’s modulus E"), value: String(format: L("%.2f GPa"), material.youngsModulusPa / 1e9))
-                        propertyRow(L("Poisson’s ratio ν"), value: String(format: "%.2f", material.poissonsRatio))
-                        propertyRow(L("Density ρ"), value: String(format: "%.0f kg/m³", material.densityKgM3))
-                        if let g = material.shearModulusPa {
-                            propertyRow(L("Shear modulus G"), value: String(format: L("%.1f GPa"), g / 1e9))
-                        }
-                        if material.isAnisotropic, let eDir = material.youngsModulusDirectionalPa, eDir.hasAny {
-                            propertyRow(L("E directional (1/2/3)"), value: eDir.formatted(scale: 1e9, unit: "GPa", digits: 2))
-                        }
-                    }
-
-                    propertyGroup(L("Strength (tension / compression)")) {
-                        if let rp = material.yieldStrengthPa {
-                            propertyRow(L("Yield Rp / elastic limit"), value: String(format: L("%.0f MPa"), rp / 1e6))
-                        }
-                        if let rm = material.ultimateTensileStrengthPa {
-                            propertyRow(L("Ultimate tensile Rm"), value: String(format: L("%.0f MPa"), rm / 1e6))
-                        }
-                        if let rcy = material.compressiveYieldStrengthPa {
-                            propertyRow(L("Compressive yield"), value: String(format: L("%.0f MPa"), rcy / 1e6))
-                        }
-                        if let rcu = material.ultimateCompressiveStrengthPa {
-                            propertyRow(L("Ultimate compressive Rc"), value: String(format: L("%.0f MPa"), rcu / 1e6))
-                        }
-                        if material.isAnisotropic {
-                            if let tDir = material.tensileStrengthDirectionalPa, tDir.hasAny {
-                                propertyRow(L("Rm directional"), value: tDir.formatted(scale: 1e6, unit: "MPa", digits: 0))
-                            }
-                            if let cDir = material.compressiveStrengthDirectionalPa, cDir.hasAny {
-                                propertyRow(L("Rc directional"), value: cDir.formatted(scale: 1e6, unit: "MPa", digits: 0))
-                            }
-                        }
-                    }
-
-                    propertyGroup(L("Plastic / deformation")) {
-                        if let a = material.elongationAtBreakPercent {
-                            propertyRow(L("Elongation at break A"), value: String(format: "%.0f %%", a))
-                        }
-                        if let et = material.plasticTangentModulusPa {
-                            propertyRow(L("Plastic tangent modulus"), value: String(format: L("%.2f GPa"), et / 1e9))
-                        }
-                        if material.elongationAtBreakPercent == nil && material.plasticTangentModulusPa == nil {
-                            Text("No plasticity data in catalog for this entry.")
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-
-                    propertyGroup(L("Thermal and fatigue")) {
-                        if let k = material.thermalConductivityWPerMK {
-                            propertyRow(L("Thermal conductivity k"), value: String(format: "%.3g W/(m·K)", k))
-                        }
-                        if let c = material.specificHeatJPerKgK {
-                            propertyRow(L("Specific heat c"), value: String(format: "%.0f J/(kg·K)", c))
-                        }
-                        if let alpha = material.thermalExpansionPerK {
-                            propertyRow(L("Thermal expansion α"), value: String(format: "%.3g · 10⁻⁶/K", alpha * 1e6))
-                        }
-                        if let fatigue = material.fatigueStrengthPa {
-                            propertyRow(L("Fatigue strength (R = −1)"), value: String(format: L("%.0f MPa at %.0e cycles"), fatigue / 1e6, material.fatigueStrengthCycles ?? 1e6))
-                        }
-                        if material.thermalConductivityWPerMK == nil && material.fatigueStrengthPa == nil {
-                            Text("No thermal or fatigue data for this entry.")
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-
-                    if material.isAnisotropic {
-                        GroupBox("Anisotropy") {
-                            Text("Directions: 1 = primary / fibre / XY · 2 = transverse · 3 = through-thickness / Z (FFF build).")
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
-                                .padding(.vertical, 4)
-                        }
-                    }
-
-                    HStack {
-                        if !material.isCatalogEntry {
-                            Button("Edit custom…", systemImage: "pencil") {
-                                materialEditor = .edit(material)
-                            }
-                            Button("Remove custom", role: .destructive) {
-                                model.removeCustomMaterial(id: material.id)
-                                selectedMaterialID = listedMaterials.first?.id
-                            }
-                        }
-                        Spacer()
-                        Button("Use in FEM", systemImage: "cube") {
-                            model.femSettings.materialID = material.id
-                            model.selection = .module("fem.calculix")
-                            model.femStep = .setup
-                        }
-                        .buttonStyle(.borderedProminent)
-                    }
+                    further(base, material)
+                    if let tests = material.tensileTests, !tests.isEmpty { TensileTestTableView(tests: tests) }
                 }
                 .padding(24)
-                .frame(maxWidth: 720, alignment: .leading)
+                .frame(maxWidth: 820, alignment: .leading)
             }
+            .id(material.id)
         } else {
             ContentUnavailableView("No material", systemImage: "cube.transparent", description: Text("Select a category and material."))
         }
     }
 
-    private func propertyGroup<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        GroupBox(title) {
+    private func hasCurves(_ m: EngineeringMaterial) -> Bool {
+        m.stressStrainReference?.isUsable(kind: .stressStrain) == true || m.stressLifeReference?.isUsable(kind: .stressLife) == true || m.temperatureTable?.isEmpty == false
+    }
+
+    private func title(_ base: EngineeringMaterial, _ material: EngineeringMaterial) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(base.name).font(.title2.weight(.semibold))
+            Text(verbatim: "\(base.category.title) · \(base.family)").foregroundStyle(.secondary)
+            if let states = base.states, !states.isEmpty {
+                Picker("Material state", selection: $stateID) {
+                    Text("As listed").tag(Optional<UUID>.none)
+                    ForEach(states) { Text($0.name).tag(Optional($0.id)) }
+                }
+                .frame(maxWidth: 420)
+            }
+            if let notes = material.notes, !notes.isEmpty { Text(notes).font(.callout).foregroundStyle(.secondary).textSelection(.enabled) }
+        }
+    }
+
+    private func actions(_ base: EngineeringMaterial, _ material: EngineeringMaterial) -> some View {
+        HStack {
+            if let place = model.place(ofMaterial: base.id) {
+                Button("Edit…", systemImage: "pencil") { editor = MaterialEditorRequest(material: base, place: place, isNew: false) }
+                Button("Add tensile tests…", systemImage: "chart.xyaxis.line") { tensileImport = MaterialEditorRequest(material: base, place: place, isNew: false) }
+                Button("Delete…", systemImage: "trash", role: .destructive) { pendingDeletion = base }.labelStyle(.iconOnly).help(L("Delete…"))
+            }
+            Menu("Copy to", systemImage: "doc.on.doc") {
+                ForEach(places, id: \.place) { target in
+                    Button(target.name) {
+                        let copy = model.editableCopy(of: material)
+                        model.saveMaterial(copy, in: target.place)
+                        show(copy.id, in: .own(target.place))
+                    }
+                }
+            }
+            .fixedSize()
+            Spacer()
+            Menu("Use in", systemImage: "arrow.right.circle") {
+                Button("FEM") {
+                    model.femSettings.materialID = material.id
+                    model.selection = .module("fem.calculix")
+                    model.femStep = .setup
+                }
+                Button("Heat conduction") {
+                    model.thermalSettings.field.materialID = material.id
+                    model.selection = .module("thermal.lumped")
+                }
+                .disabled(material.thermalConductivityWPerMK == nil)
+                Button("Flow heat transfer (CFD)") {
+                    model.cfdSettings.heat.materialName = material.name
+                    model.cfdSettings.heat.conductivity = material.thermalConductivityWPerMK ?? model.cfdSettings.heat.conductivity
+                    model.selection = .module("cfd.openfoam")
+                }
+                .disabled(material.thermalConductivityWPerMK == nil)
+            }
+            .fixedSize()
+        }
+    }
+
+    @ViewBuilder private func values(_ title: String, _ properties: [MaterialProperty], _ material: EngineeringMaterial) -> some View {
+        let known = properties.filter { material[$0] != nil }
+        if !known.isEmpty {
+            GroupBox(title) {
+                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 7) {
+                    ForEach(known) { property in
+                        let origin = material.origin(property)
+                        GridRow {
+                            Text(property.title).foregroundStyle(.secondary).frame(width: 210, alignment: .leading)
+                            Text(text(property, material)).font(.body.monospacedDigit()).textSelection(.enabled).frame(width: 190, alignment: .leading)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(origin?.basis.title ?? L("Origin not recorded")).font(.caption).foregroundStyle(origin == nil ? .tertiary : .primary)
+                                if let origin {
+                                    Text(origin.source + (origin.sampleCount.map { " · n = \($0)" } ?? "")).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                                }
+                            }
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 4)
+            }
+        }
+    }
+
+    private func text(_ property: MaterialProperty, _ material: EngineeringMaterial) -> String {
+        guard let value = material[property] else { return "–" }
+        var out = property.formatted(value)
+        if let s = material.origin(property)?.standardDeviation, material.origin(property)?.basis == .mean { out += " ± " + property.formatted(s).split(separator: " ")[0] }
+        if property == .fatigueStrength, let cycles = material.fatigueStrengthCycles { out += String(format: " · %.0e", cycles) }
+        return out
+    }
+
+    private func directions(_ m: EngineeringMaterial) -> some View {
+        GroupBox("Direction-dependent values") {
             VStack(alignment: .leading, spacing: 8) {
-                content()
+                Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 6) {
+                    GridRow { Text(verbatim: ""); Text(verbatim: "1"); Text(verbatim: "2"); Text(verbatim: "3") }.foregroundStyle(.secondary)
+                    direction("E [GPa]", m.youngsModulusDirectionalPa, 1e9)
+                    direction(L("Tensile strength [MPa]"), m.tensileStrengthDirectionalPa, 1e6)
+                    direction(L("Compressive strength [MPa]"), m.compressiveStrengthDirectionalPa, 1e6)
+                    if m.shearModulusDirectionalPa?.hasAny == true || m.poissonsRatioDirectional?.hasAny == true {
+                        GridRow { Text(verbatim: ""); Text(verbatim: "12"); Text(verbatim: "13"); Text(verbatim: "23") }.foregroundStyle(.secondary)
+                        direction("G [GPa]", m.shearModulusDirectionalPa, 1e9)
+                        direction("ν", m.poissonsRatioDirectional, 1)
+                    }
+                }
+                Text("Directions: 1 = primary / fibre / XY · 2 = transverse · 3 = through-thickness / Z (FFF build).").font(.caption).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 4)
         }
     }
 
-    private func propertyRow(_ label: String, value: String) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(label)
-                .foregroundStyle(.secondary)
-                .frame(width: 200, alignment: .leading)
-            Text(value)
-                .font(.body.monospaced())
-                .textSelection(.enabled)
-            Spacer(minLength: 0)
+    @ViewBuilder private func direction(_ title: String, _ values: DirectionalScalars?, _ scale: Double) -> some View {
+        if let values, values.hasAny {
+            GridRow {
+                Text(title).frame(width: 210, alignment: .leading)
+                ForEach(Array([values.v1, values.v2, values.v3].enumerated()), id: \.offset) { item in
+                    Text(item.element.map { ($0 / scale).formatted(.number.precision(.significantDigits(1...4)).grouping(.never)) } ?? "–").monospacedDigit()
+                }
+            }
+        }
+    }
+
+    /// Values on record that no module uses, with a switch for own materials.
+    @ViewBuilder private func further(_ base: EngineeringMaterial, _ material: EngineeringMaterial) -> some View {
+        let other = (material.values ?? []).filter { !$0.isActive }
+        if !other.isEmpty {
+            GroupBox("Further values on record") {
+                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
+                    ForEach(other) { record in
+                        GridRow {
+                            Text(record.property.title).foregroundStyle(.secondary)
+                            Text(record.property.formatted(record.value)).monospacedDigit()
+                            Text(record.basis.title)
+                            Text(record.source).font(.caption).foregroundStyle(.secondary)
+                            if material.id == base.id, let place = model.place(ofMaterial: base.id) {
+                                Button("Calculate with this value") {
+                                    var changed = base
+                                    changed.activate(record: record.id)
+                                    model.saveMaterial(changed, in: place)
+                                }
+                                .controlSize(.small)
+                            }
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 4)
+            }
         }
     }
 }
 
-private struct CategorySelection: Hashable {
-    var category: MaterialCategory
-    var family: String?
-}
-
-private enum CustomMaterialEditorState: Identifiable {
-    case create(category: MaterialCategory, family: String)
-    case edit(EngineeringMaterial)
-
-    var id: String {
-        switch self {
-        case .create: return "create"
-        case .edit(let material): return material.id.uuidString
-        }
-    }
-
-    var draft: EngineeringMaterial {
-        switch self {
-        case .create(let category, let family):
-            return EngineeringMaterial(
-                name: L("Custom material"),
-                category: category,
-                family: family,
-                densityKgM3: 2700,
-                youngsModulusPa: 70e9,
-                poissonsRatio: 0.33,
-                yieldStrengthPa: 200e6,
-                ultimateTensileStrengthPa: 250e6,
-                compressiveYieldStrengthPa: 200e6,
-                ultimateCompressiveStrengthPa: 250e6,
-                elongationAtBreakPercent: 10
-            )
-        case .edit(let material):
-            return material
-        }
-    }
-}
-
-private struct CustomMaterialEditorSheet: View {
-    @State private var draft: EngineeringMaterial
-    let onSave: (EngineeringMaterial) -> Void
-    let onCancel: () -> Void
-
-    init(
-        state: CustomMaterialEditorState,
-        onSave: @escaping (EngineeringMaterial) -> Void,
-        onCancel: @escaping () -> Void
-    ) {
-        _draft = State(initialValue: state.draft)
-        self.onSave = onSave
-        self.onCancel = onCancel
-    }
+/// Name and note of a collection; a new one is created on saving.
+private struct CollectionSheet: View {
+    @Environment(WorkbenchModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State var collection: MaterialCollection
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Custom material")
-                .font(.title2.weight(.semibold))
-
-            Form {
-                TextField("Name", text: $draft.name)
-                Picker("Category", selection: $draft.category) {
-                    ForEach(MaterialCategory.allCases) { Text($0.title).tag($0) }
-                }
-                TextField("Family", text: $draft.family)
-                TextField("E [GPa]", value: Binding(
-                    get: { draft.youngsModulusPa / 1e9 },
-                    set: { draft.youngsModulusPa = $0 * 1e9 }
-                ), format: .number.precision(.fractionLength(2)))
-                TextField("ν", value: $draft.poissonsRatio, format: .number.precision(.fractionLength(3)))
-                TextField("ρ [kg/m³]", value: $draft.densityKgM3, format: .number.precision(.fractionLength(0)))
-                TextField("Rp [MPa]", value: Binding(
-                    get: { (draft.yieldStrengthPa ?? 0) / 1e6 },
-                    set: { draft.yieldStrengthPa = $0 * 1e6 }
-                ), format: .number.precision(.fractionLength(0)))
-                TextField("Rm [MPa]", value: Binding(
-                    get: { (draft.ultimateTensileStrengthPa ?? 0) / 1e6 },
-                    set: { draft.ultimateTensileStrengthPa = $0 * 1e6 }
-                ), format: .number.precision(.fractionLength(0)))
-                TextField("Rc [MPa]", value: Binding(
-                    get: { (draft.ultimateCompressiveStrengthPa ?? 0) / 1e6 },
-                    set: {
-                        draft.ultimateCompressiveStrengthPa = $0 * 1e6
-                        draft.compressiveYieldStrengthPa = $0 * 1e6
-                    }
-                ), format: .number.precision(.fractionLength(0)))
-                TextField("A [%]", value: Binding(
-                    get: { draft.elongationAtBreakPercent ?? 0 },
-                    set: { draft.elongationAtBreakPercent = $0 }
-                ), format: .number.precision(.fractionLength(0)))
-                TextField("k [W/(m·K)]", value: Binding(
-                    get: { draft.thermalConductivityWPerMK ?? 0 },
-                    set: { draft.thermalConductivityWPerMK = $0 > 0 ? $0 : nil }
-                ), format: .number.precision(.fractionLength(0...3)))
-                TextField("c [J/(kg·K)]", value: Binding(
-                    get: { draft.specificHeatJPerKgK ?? 0 },
-                    set: { draft.specificHeatJPerKgK = $0 > 0 ? $0 : nil }
-                ), format: .number.precision(.fractionLength(0)))
-                TextField("α [10⁻⁶/K]", value: Binding(
-                    get: { (draft.thermalExpansionPerK ?? 0) * 1e6 },
-                    set: { draft.thermalExpansionPerK = $0 > 0 ? $0 * 1e-6 : nil }
-                ), format: .number.precision(.fractionLength(0...2)))
-                TextField(L("Fatigue strength σ_W [MPa]"), value: Binding(
-                    get: { (draft.fatigueStrengthPa ?? 0) / 1e6 },
-                    set: { draft.fatigueStrengthPa = $0 > 0 ? $0 * 1e6 : nil }
-                ), format: .number.precision(.fractionLength(0)))
-                Toggle("Anisotropic", isOn: $draft.isAnisotropic)
-                TextField("Notes", text: Binding(
-                    get: { draft.notes ?? "" },
-                    set: { draft.notes = $0.isEmpty ? nil : $0 }
-                ))
-            }
-            .formStyle(.grouped)
-            .frame(minWidth: 460, minHeight: 420)
-
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Collection").font(.title2.weight(.semibold))
+            TextField("Name", text: $collection.name)
+            TextField("Note", text: $collection.note)
+            Text("Collections belong to this Mac and are available in every project. Export one to pass it on.").font(.caption).foregroundStyle(.secondary)
             HStack {
                 Spacer()
-                Button("Cancel", action: onCancel)
-                    .keyboardShortcut(.cancelAction)
-                Button("Save", systemImage: "square.and.arrow.down") { onSave(draft) }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Save") {
+                    let library = model.materialLibrary
+                    let id = library.collections.contains { $0.id == collection.id } ? collection.id : library.addCollection(named: collection.name)
+                    library.updateCollection(id, name: collection.name, note: collection.note)
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(collection.name.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
-        .padding(24)
+        .textFieldStyle(.roundedBorder)
+        .padding(24).frame(width: 420)
     }
 }

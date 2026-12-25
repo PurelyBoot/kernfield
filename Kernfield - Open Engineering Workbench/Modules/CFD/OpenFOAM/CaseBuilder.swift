@@ -208,6 +208,7 @@ final class CaseBuilder {
             domain: domain,
             boundingBox: boundingBox
         )
+        try CFDRotationCaseRecord.syncStationaryRegion(caseURL: caseURL, stl: convertedSTL)
 
         return caseURL
     }
@@ -329,6 +330,7 @@ final class CaseBuilder {
         }
         try checkAndRepairBodySTL(converted, caseURL: caseURL, masterSTEP: master)
         try CFDRotationCaseRecord.load(caseURL: caseURL)?.splitBodySTL(at: converted)
+        try CFDRotationCaseRecord.syncStationaryRegion(caseURL: caseURL, stl: converted)
         // Without this, every angle of a study would mesh the same attitude.
         try CFDBodyPose.reapply(caseURL: caseURL)
         return true
@@ -394,6 +396,7 @@ final class CaseBuilder {
             domain: domain,
             internalFlow: internalFlow
         ).write(to: snappyURL, atomically: true, encoding: .utf8)
+        try CFDRotationCaseRecord.syncStationaryRegion(caseURL: caseURL, stl: triSurface.appendingPathComponent(stlName))
     }
 
     /// The body STL; zone surfaces (`porous1.stl`, `mrf_rotor1.stl`) lie in the same folder.

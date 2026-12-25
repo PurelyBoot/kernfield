@@ -19,6 +19,14 @@ struct PlyMaterial: Codable, Equatable, Identifiable, Sendable {
     var densityKgM3: Double
     var defaultThickness: Double
 
+    init(id: String, name: String, e1: Double, e2: Double, g12: Double, nu12: Double, xt: Double, xc: Double, yt: Double, yc: Double, s: Double,
+         densityKgM3: Double, defaultThickness: Double) {
+        self.id = id; self.name = name
+        (self.e1, self.e2, self.g12, self.nu12) = (e1, e2, g12, nu12)
+        (self.xt, self.xc, self.yt, self.yc, self.s) = (xt, xc, yt, yc, s)
+        self.densityKgM3 = densityKgM3; self.defaultThickness = defaultThickness
+    }
+
     /// Typical textbook values for 60 % (UD) and 50 % (fabric) fibre volume.
     /// They stand in until the data sheet of the actual prepreg is entered.
     static var typical: [PlyMaterial] {
@@ -28,6 +36,16 @@ struct PlyMaterial: Codable, Equatable, Identifiable, Sendable {
             .init(id: "fabric-glass", name: L("Glass fabric, epoxy"), e1: 25_000, e2: 25_000, g12: 4_000, nu12: 0.20, xt: 440, xc: 425, yt: 440, yc: 425, s: 40, densityKgM3: 1_900, defaultThickness: 0.25),
             .init(id: "core-pvc", name: L("PVC foam core, 80 kg/m³"), e1: 80, e2: 80, g12: 27, nu12: 0.35, xt: 2.2, xc: 1.2, yt: 2.2, yc: 1.2, s: 1.0, densityKgM3: 80, defaultThickness: 10)
         ]
+    }
+
+    /// Ply from the material library; nil unless stiffness and strength along and across the fibre are known.
+    init?(_ m: EngineeringMaterial) {
+        guard m.isAnisotropic, let e = m.youngsModulusDirectionalPa, let t = m.tensileStrengthDirectionalPa, let c = m.compressiveStrengthDirectionalPa,
+              let e1 = e.v1, let e2 = e.v2, let xt = t.v1, let yt = t.v2, let xc = c.v1, let yc = c.v2, let s = m.shearStrengthPa,
+              let g = m.shearModulusDirectionalPa?.v1 ?? m.shearModulusPa else { return nil }
+        self.init(id: "library-" + m.id.uuidString, name: m.name, e1: e1 / 1e6, e2: e2 / 1e6, g12: g / 1e6, nu12: m.poissonsRatioDirectional?.v1 ?? m.poissonsRatio,
+                  xt: xt / 1e6, xc: xc / 1e6, yt: yt / 1e6, yc: yc / 1e6, s: s / 1e6, densityKgM3: m.densityKgM3, defaultThickness: 0.2)
+        guard isValid else { return nil }
     }
 
     var isValid: Bool {

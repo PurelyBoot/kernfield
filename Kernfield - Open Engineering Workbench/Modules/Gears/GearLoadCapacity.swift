@@ -50,11 +50,32 @@ struct GearLoadSettings: Codable, Equatable, Sendable {
     /// Planet load-sharing factor Kγ (unequal sharing between planets).
     var loadSharingFactor = 1.15
     var material: GearMaterial = .caseHardened16MnCr5
+    /// Material of the library with own endurance limits; replaces `material`.
+    var libraryMaterial: GearLibraryMaterial?
     /// Minimum safety factors (ISO 6336 recommendation for industrial gears).
     var minimumBendingSafety = 1.4
     var minimumContactSafety = 1.0
 
+    var contactLimit: Double { libraryMaterial?.contactLimit ?? material.contactLimit }
+    var bendingLimit: Double { libraryMaterial?.bendingLimit ?? material.bendingLimit }
+
     static let standard = GearLoadSettings()
+}
+
+/// Endurance limits [MPa] taken from the material library.
+struct GearLibraryMaterial: Codable, Equatable, Identifiable, Sendable {
+    var id: UUID
+    var name: String
+    var contactLimit: Double
+    var bendingLimit: Double
+
+    init?(_ material: EngineeringMaterial) {
+        guard let contact = material.gearContactLimitPa, let bending = material.gearBendingLimitPa, contact > 0, bending > 0 else { return nil }
+        id = material.id
+        name = material.name
+        contactLimit = contact / 1e6
+        bendingLimit = bending / 1e6
+    }
 }
 
 /// Simplified ISO 6336 method B for unshifted standard gearing (x = 0,
@@ -161,8 +182,8 @@ enum GearLoadCapacity {
         return Mesh(
             title: title, pinionTeeth: z1, gearTeeth: z2, tangentialForceN: ft, contactRatio: epsAlpha,
             bendingStressMPa: sigmaF, contactStressMPa: sigmaH,
-            bendingSafety: 2 * load.material.bendingLimit / max(sigmaF, 1e-9),
-            contactSafety: load.material.contactLimit / max(sigmaH, 1e-9)
+            bendingSafety: 2 * load.bendingLimit / max(sigmaF, 1e-9),
+            contactSafety: load.contactLimit / max(sigmaH, 1e-9)
         )
     }
 

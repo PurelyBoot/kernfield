@@ -63,6 +63,19 @@ struct LaminateModuleView: View {
                         settings.wrappedValue.plies.append(LaminatePly(materialID: last?.materialID ?? "ud-carbon", angleDegrees: 0, thickness: last?.thickness ?? 0.2))
                     }
                     Toggle(L("Mirror to a symmetric layup"), isOn: settings.symmetric)
+                    let plies = model.availableMaterials.compactMap(PlyMaterial.init)
+                    if !plies.isEmpty {
+                        Menu(L("Ply material from Materials")) {
+                            ForEach(plies) { ply in
+                                Button(ply.name) {
+                                    if let i = settings.wrappedValue.materials.firstIndex(where: { $0.id == ply.id }) { settings.wrappedValue.materials[i] = ply }
+                                    else { settings.wrappedValue.materials.append(ply) }
+                                }
+                            }
+                        }
+                        .fixedSize()
+                        .help(L("Adds the material to the list above, or updates it. It needs stiffness and strength in directions 1 and 2 and a shear strength."))
+                    }
                 }
             }
             .padding(6)

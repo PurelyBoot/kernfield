@@ -224,11 +224,22 @@ struct GearSizingModuleView: View {
                         if inputs.kind != .cylindrical {
                             field(L("Planet load sharing K_γ"), value: loadBinding(\.loadSharingFactor))
                         }
-                        Picker(L("Material"), selection: loadBinding(\.material)) {
-                            ForEach(GearMaterial.allCases) { Text($0.title).tag($0) }
+                        Picker(L("Material"), selection: gearMaterial) {
+                            Section(L("ISO 6336-5, quality MQ")) {
+                                ForEach(GearMaterial.allCases) { Text($0.title).tag(GearMaterialChoice.standard($0)) }
+                            }
+                            let own = libraryMaterials
+                            if !own.isEmpty {
+                                Section(L("Materials")) { ForEach(own) { Text($0.name).tag(GearMaterialChoice.library($0.id)) } }
+                            }
+                        }
+                        .help(L("Own materials appear here once they have σHlim and σFlim in Materials."))
+                        .task(id: libraryMaterials) {
+                            // A changed library value reaches the check at once.
+                            if let used = inputs.load?.libraryMaterial, let now = libraryMaterials.first(where: { $0.id == used.id }), now != used { inputs.load?.libraryMaterial = now }
                         }
                         LabeledContent(L("Endurance limits")) {
-                            Text(String(format: "σHlim %.0f MPa · σFlim %.0f MPa", inputs.loadOrStandard.material.contactLimit, inputs.loadOrStandard.material.bendingLimit))
+                            Text(String(format: "σHlim %.0f MPa · σFlim %.0f MPa", inputs.loadOrStandard.contactLimit, inputs.loadOrStandard.bendingLimit))
                                 .foregroundStyle(.secondary)
                         }
                         field(L("Required safety, tooth root S_F,min"), value: loadBinding(\.minimumBendingSafety))
@@ -379,6 +390,29 @@ struct GearSizingModuleView: View {
             if ordered == reverse { return lhs.id < rhs.id }
             return isAscending ? ordered : reverse
         }
+    }
+
+    private enum GearMaterialChoice: Hashable { case standard(GearMaterial), library(UUID) }
+
+    private var libraryMaterials: [GearLibraryMaterial] {
+        let all = model.availableMaterials.compactMap(GearLibraryMaterial.init)
+        // The saved choice stays selectable after its material is gone.
+        guard let used = inputs.loadOrStandard.libraryMaterial, !all.contains(where: { $0.id == used.id }) else { return all }
+        return all + [used]
+    }
+
+    private var gearMaterial: Binding<GearMaterialChoice> {
+        Binding(
+            get: { inputs.loadOrStandard.libraryMaterial.map { .library($0.id) } ?? .standard(inputs.loadOrStandard.material) },
+            set: { choice in
+                var load = inputs.loadOrStandard
+                switch choice {
+                case .standard(let material): load.material = material; load.libraryMaterial = nil
+                case .library(let id): load.libraryMaterial = libraryMaterials.first { $0.id == id }
+                }
+                inputs.load = load
+            }
+        )
     }
 
     private func loadBinding<Value>(_ path: WritableKeyPath<GearLoadSettings, Value>) -> Binding<Value> {

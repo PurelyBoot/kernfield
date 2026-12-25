@@ -184,7 +184,7 @@ enum OpenFOAMMeshAdaptation {
         let d = OpenFOAMNumberFormatting.formatOpenFOAMNumber(wallDistance)
         return "FoamFile { version 2.0; format ascii; class dictionary; object topoSetDict; } actions ( "
             + "{ name \(refineSet); type cellSet; action new; source fieldToCell; field \(indicatorField); min \(t); max 1e30; } "
-            + "{ name \(nearWallSet); type cellSet; action new; source patchDistanceToCell; patches (vehicle); distance \(d); } "
+            + "{ name \(nearWallSet); type cellSet; action new; source patchDistanceToCell; patches (\"vehicle.*\"); distance \(d); } "
             // OpenFOAM 13 topoSet actions: new/add/delete/subset/invert/clear/remove/list.
             + "{ name \(refineSet); type cellSet; action delete; source cellToCell; set \(nearWallSet); } "
             + "{ name \(nearWallSet); type cellSet; action remove; } );"

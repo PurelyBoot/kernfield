@@ -544,3 +544,20 @@ voxel size (CFD screening only).
 | Indicator |∇U|·∛V/U∞ | 1 cm cell, 100 1/s, 20 m/s → 5 % | 1e-12 | `CFDMeshAdaptationTests.testIndicatorIsVelocityChangePerCell` |
 | OpenFOAM field files (binary, ascii, uniform) | written values | exact / 1e-4 | `CFDMeshAdaptationTests.testReadsBinaryAndAsciiInternalFields` |
 
+## CFD mesh quality
+
+| Case | Reference | Tolerance | Test |
+|---|---|---|---|
+| Two cells, sheared and stretched | angle and volume ratio by hand | 1e-6 | `CFDMeshQualityTests.testQualityOfTwoCells` |
+| snappyHexMesh mesh, 161,620 cells | checkMesh of OpenFOAM 13: skewness 1.02002, 65.801°, aspect ratio 10.2615, volume ratio 0.0137049 | all printed digits | run by hand for 1.15.1 |
+
+## Materials
+
+| Case | Reference | Tolerance | Test |
+|---|---|---|---|
+| Synthetic tensile test with slack, three file formats | E 70 GPa, Rp0.2 250 MPa, Rm 310 MPa | 1 % | `MaterialDatabaseTests.testEvaluatesModulusProofStressStrengthAndElongation` |
+| 5 % fractile, unknown scatter | k_n of EN 1990 table D1 (3.37 for 3, 1.92 for 10 specimens) | 0.012 | `…testFractileMatchesEN1990AndSeriesFillsTheMaterial` |
+| Measured S–N curve | its own points, log–log in between | 1e-6 | `…testFatigueFollowsTheMeasuredCurve` |
+| Performance index along a guide line | constant | 1e-9 | `…testSelectionRanksByIndexAndSeparatesMissingData` |
+
+Not checked against real test-machine files yet; only synthetic curves.

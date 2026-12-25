@@ -234,6 +234,9 @@ struct FEMTemperatureBox: View {
             if temperature.source == .eurocode, FEMTemperatureSettings.eurocode(material) == nil {
                 Text("The Eurocode factors cover structural steel and aluminium only. This material keeps its room temperature values; enter an own table.")
                     .font(.caption).foregroundStyle(.orange)
+            } else if temperature.source == .material, FEMTemperatureSettings.ownTable(material) == nil {
+                Text("This material has no temperature table yet, so its room temperature values are used. Enter one in Materials.")
+                    .font(.caption).foregroundStyle(.orange)
             } else if temperature.isExtrapolated(material) {
                 Text("The operating temperature lies outside the known values; the last value is used.")
                     .font(.caption).foregroundStyle(.orange)

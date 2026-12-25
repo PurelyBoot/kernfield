@@ -137,12 +137,13 @@ struct OpenFOAMSurfacePreviewPipeline {
     static func rotatingPartSurfaceVTKs(besides body: URL) -> [URL] {
         let bodyPatch = body.deletingLastPathComponent().lastPathComponent
         let bodyName = body.deletingPathExtension().lastPathComponent
-        guard bodyPatch == "vehicle", bodyName.hasPrefix(bodyPatch) else { return [] }
+        // Without a stationary rest, a rotor is the body file itself.
+        guard bodyPatch == "vehicle" || bodyPatch.hasPrefix("vehicle_rotor"), bodyName.hasPrefix(bodyPatch) else { return [] }
         let suffix = bodyName.dropFirst(bodyPatch.count)
         let root = body.deletingLastPathComponent().deletingLastPathComponent()
         guard let folders = try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) else { return [] }
         return folders
-            .filter { $0.lastPathComponent.hasPrefix("vehicle_rotor") }
+            .filter { $0.lastPathComponent.hasPrefix("vehicle_rotor") && $0.lastPathComponent != bodyPatch }
             .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
             .map { $0.appendingPathComponent("\($0.lastPathComponent)\(suffix).vtk") }
             .filter { FileManager.default.fileExists(atPath: $0.path) }

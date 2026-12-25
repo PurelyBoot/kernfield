@@ -103,6 +103,13 @@ enum ThermalFieldDeck {
         var youngsModulus: Double
         var poissonsRatio: Double
         var expansion: Double
+        /// Cards with one line per temperature; empty for constant values.
+        var conductivityTable: [(celsius: Double, value: Double)] = []
+        var specificHeatTable: [(celsius: Double, value: Double)] = []
+    }
+
+    private static func rows(_ table: [(celsius: Double, value: Double)], else constant: Double) -> [String] {
+        table.isEmpty ? [String(format: "%.8g", constant)] : table.map { String(format: "%.8g, %.6g", $0.value, $0.celsius) }
     }
 
     static func material(_ material: EngineeringMaterial, transient: Bool, stress: Bool) throws -> Material {
@@ -113,8 +120,12 @@ enum ThermalFieldDeck {
         if transient, c <= 0 { throw ThermalFieldError.missingProperty(material.name, L("specific heat c")) }
         let alpha = material.thermalExpansionPerK ?? 0
         if stress, alpha <= 0 { throw ThermalFieldError.missingProperty(material.name, L("thermal expansion α")) }
-        return Material(name: material.name, conductivity: k, specificHeat: c, density: material.densityKgM3,
-                        youngsModulus: material.youngsModulusPa, poissonsRatio: material.poissonsRatio, expansion: alpha)
+        var out = Material(name: material.name, conductivity: k, specificHeat: c, density: material.densityKgM3,
+                           youngsModulus: material.youngsModulusPa, poissonsRatio: material.poissonsRatio, expansion: alpha)
+        let rows = (material.temperatureTable ?? []).sorted { $0.celsius < $1.celsius }
+        out.conductivityTable = rows.compactMap { row in row.conductivityWPerMK.map { (row.celsius, $0) } }
+        out.specificHeatTable = rows.compactMap { row in row.specificHeatJPerKgK.map { (row.celsius, $0) } }
+        return out
     }
 
     /// Writes job.inp for the thermal field into the case folder (mesh.msh from the voxel case).
@@ -195,8 +206,8 @@ enum ThermalFieldDeck {
             }
         }
 
-        lines += ["*MATERIAL, NAME=Mat1", "*CONDUCTIVITY", String(format: "%.8g", material.conductivity)]
-        if material.specificHeat > 0 { lines += ["*SPECIFIC HEAT", String(format: "%.8g", material.specificHeat)] }
+        lines += ["*MATERIAL, NAME=Mat1", "*CONDUCTIVITY"] + rows(material.conductivityTable, else: material.conductivity)
+        if material.specificHeat > 0 { lines += ["*SPECIFIC HEAT"] + rows(material.specificHeatTable, else: material.specificHeat) }
         lines += ["*DENSITY", String(format: "%.8g", material.density)]
         if stress {
             lines += ["*ELASTIC", String(format: "%.8g, %.8g", material.youngsModulus, material.poissonsRatio),

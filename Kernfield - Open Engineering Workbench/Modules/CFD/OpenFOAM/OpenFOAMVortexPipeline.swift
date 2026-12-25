@@ -99,7 +99,7 @@ struct OpenFOAMVortexPipeline {
     /// The boundary layer has high Q along every wall, so a plain iso-surface
     /// wraps the body in a thick skin that hides the real vortices. Iso-surfaces
     /// are therefore cut to this cell zone: every cell farther than
-    /// `wallMaskDistance` from the `vehicle` patch (built by topoSet).
+    /// `wallMaskDistance` from the body patches (built by topoSet).
     static let wallMaskZoneName = "kernfieldVortexZone"
     static let wallMaskSetName = "kernfieldVortexNearWall"
     static let wallMaskDictPath = "system/topoSetDict.kernfieldVortex"
@@ -121,7 +121,7 @@ struct OpenFOAMVortexPipeline {
         let value = OpenFOAMNumberFormatting.formatOpenFOAMNumber(distance)
         return "FoamFile { version 2.0; format ascii; class dictionary; object topoSetDict; } "
             + "actions ( "
-            + "{ name \(wallMaskSetName); type cellSet; action new; source patchDistanceToCell; patches (vehicle); distance \(value); } "
+            + "{ name \(wallMaskSetName); type cellSet; action new; source patchDistanceToCell; patches (\"vehicle.*\"); distance \(value); } "
             + "{ name \(wallMaskSetName); type cellSet; action invert; } "
             + "{ name \(wallMaskZoneName); type cellZoneSet; action new; source setToCellZone; set \(wallMaskSetName); } "
             + "{ name \(wallMaskSetName); type cellSet; action remove; } "
