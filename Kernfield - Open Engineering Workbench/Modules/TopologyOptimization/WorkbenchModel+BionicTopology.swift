@@ -47,8 +47,8 @@ extension WorkbenchModel {
             }
         }
         do {
-            let result = try await Task.detached(priority: .userInitiated) {
-                try TopologyBionicOptimizer.run(
+            let outcome = try await Task.detached(priority: .userInitiated) {
+                try TopologyBionicOptimizer.explore(
                     input: input, settings: settings, isCancelled: { flag.isCancelled }, live: live,
                     onIterate: { point in
                         Task { @MainActor in
@@ -66,13 +66,17 @@ extension WorkbenchModel {
                     }
                 )
             }.value
-            storeTopologyResult(result, settings: settings, loadCases: loadCases)
+            let result = outcome.result
+            storeTopologyResult(result, settings: settings, loadCases: loadCases, variants: outcome.results.count > 1 ? outcome.results : [])
             let summary = result.bionic
             topoStatusText = String(
                 format: L("Bionic proposal: %.0f%% of the volume kept, %.0f%% of the original stiffness, stress %@ of %@ allowable. %@"),
                 result.volumeFractionAchieved * 100, (summary?.relativeStiffness ?? 0) * 100,
                 formatTopoStress(summary?.designStressPa ?? 0), formatTopoStress(result.allowableStressPa), result.notes
             )
+            if settings.goal != .volume {
+                topoStatusText = result.stopReason + " " + L("\(outcome.results.count) parts were calculated; compare them in the results.") + " " + topoStatusText
+            }
             computeProgress = 1
             topoStep = .results
         } catch is CancellationError {

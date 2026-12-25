@@ -531,11 +531,30 @@ applied combination does that, and it then stands alone.
 - *Symmetry:* `VoxelMirror` pairs cells about the middle of the occupied grid. Equal
   sensitivities keep both sides equal; cells without a designable partner stay free.
 
+**Lightest permissible part.** `TopologyBionicOptimizer.explore` runs one goal:
+`atVolume` (repeats with more volume above the allowable stress), `lightest` (brackets,
+then halves the volume range with `nextVolume`, at most eight optimisations) or `series`
+(five volumes). `TopologyDesignLimits` holds the limits; each proposal carries its
+`TopologyLimitCheck`s, and all proposals of a run share a `groupID` in the run history.
+- *Tilted loads:* `TopologyLoadTilt` adds two sideways cases per load case. The equations
+  are linear, so `VoxelLoadCaseSolver` builds the four tilted variants from three solves.
+- *Buckling and frequency:* `VoxelEigenSolver`, subspace iteration on the optimiser's
+  solver, with the geometric stiffness of the solid cells or lumped masses. Checks after an
+  optimisation, no sensitivities. Tested against Euler and beam theory
+  (`TopologyDesignLimitsTests`).
+- *FDM:* `layeredElasticity` softens the direction across the layers;
+  `TopologyPrintSettings.factors` gives skin and infill per cell for the final check of a
+  proposal, while the optimisation itself uses solid plastic. Stress across the layers is
+  divided by the bond strength ratio. `TopologyMinimumWall` thickens members below a full wall.
+
 **FEM result display.** `FEMResultDisplay` prepares what the viewer draws, in the
 background (`WorkbenchModel.refreshFEMDisplay`; only the latest slider position is built).
 For voxel meshes it paints the case's `geometry.stl` with values interpolated from the
 surrounding nodes (`FEMVoxelSampler`), if the part lies on the mesh; otherwise the solved
-surface stays. A `FEMSectionPlane` clips that surface and closes the cut: with the outline
+surface stays. If that file shows only voxel steps, as for a print file,
+`FEMPartSurface.choose` takes the design noted at the import
+(`GeometryReference.designRelativePath`, `designScale`), else the best matching part of the
+project, else the smoothed steps. A `FEMSectionPlane` clips that surface and closes the cut: with the outline
 of the real part, or through the elements when there is no part surface or it is not closed.
 Display only: tables, peaks and safety factors come from the solver values.
 

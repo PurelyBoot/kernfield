@@ -3178,7 +3178,7 @@ final class WorkbenchModel {
     }
 
     /// Shows a finished run and adds it to the comparison table.
-    func storeTopologyResult(_ result: TopologyOptimizationResult, settings: TopologyOptimizationSettings, loadCases: [FEMLoadCase]) {
+    func storeTopologyResult(_ result: TopologyOptimizationResult, settings: TopologyOptimizationSettings, loadCases: [FEMLoadCase], variants: [TopologyOptimizationResult] = []) {
         topoDensityField = result.densities
         topoOptimizationResult = result
         topoSolvedSettings = settings
@@ -3187,16 +3187,21 @@ final class WorkbenchModel {
         let density = selectedFEMMaterial?.densityKgM3
         let cellVolume = result.solid.dx * result.solid.dy * result.solid.dz * 1e-9
         let originalCells = Double(result.solid.solidCellCount)
-        let record = TopologyRunRecord(
-            number: (topoRunHistory.last?.number ?? 0) + 1,
-            settings: settings,
-            loadCases: loadCases,
-            result: result,
-            keptMassKilograms: density.map { $0 * cellVolume * originalCells * result.volumeFractionAchieved },
-            originalMassKilograms: density.map { $0 * cellVolume * originalCells }
-        )
-        TopologyRunHistory.append(record, to: &topoRunHistory)
-        topoSelectedRunID = record.id
+        let group = variants.isEmpty ? nil : UUID()
+        // The chosen part comes last, as the newest run.
+        for part in variants.filter({ $0.id != result.id }) + [result] {
+            let record = TopologyRunRecord(
+                number: (topoRunHistory.last?.number ?? 0) + 1,
+                settings: settings,
+                loadCases: loadCases,
+                result: part,
+                groupID: group,
+                keptMassKilograms: part.bionic?.massKilograms ?? density.map { $0 * cellVolume * originalCells * part.volumeFractionAchieved },
+                originalMassKilograms: density.map { $0 * cellVolume * originalCells }
+            )
+            TopologyRunHistory.append(record, to: &topoRunHistory)
+            topoSelectedRunID = record.id
+        }
         recordLocalRun("optimization", settings: settings, metrics: ["V/V₀": result.volumeFractionAchieved], note: L("Verify the proposed geometry with a new FEM analysis.") + " " + L("Load cases used: \(loadCases.map(\.name).joined(separator: ", "))."))
     }
 
@@ -3229,6 +3234,12 @@ final class WorkbenchModel {
         let allowable = topoSettings.allowableStressPa(yieldStrengthPa: yield)
         guard allowable > 0 else { return nil }
         return peak / allowable
+    }
+
+    /// All parts of the search the shown part belongs to.
+    var topoShownVariants: [TopologyRunRecord] {
+        guard let group = topoRunHistory.first(where: { $0.id == topoSelectedRunID })?.groupID else { return [] }
+        return topoRunHistory.filter { $0.groupID == group }
     }
 
     /// Shows an earlier run of the comparison table as the current proposal.

@@ -101,6 +101,59 @@ final class FEMResultDisplayTests: XCTestCase {
         }
     }
 
+    /// A print brings only voxel steps along: the colours go onto its design.
+    func testPrintIsShownOnItsDesign() throws {
+        let count = SIMD3(20, 10, 10)
+        let results = bar(size: count, cell: 2)
+        let nodes = results.nodeField(quantity: .vonMises)
+        let steps = try GCodeToolpathReconstructor.voxelShellSTL(VoxelSolid(nx: 20, ny: 10, nz: 10, minX: 0, minY: 0, minZ: 0, dx: 2, dy: 2, dz: 2,
+                                                                            solid: [Bool](repeating: true, count: 2000)))
+        XCTAssertTrue(FEMPartSurface.isStepped(steps, cell: [2, 2, 2]))
+        let designs = ["twice": GenerativeTestBox.mesh(size: size * 2), "other": GenerativeTestBox.mesh(size: [80, 20, 20])]
+        func choose(_ names: [(String, Double?)], part: STLMesh? = nil) -> FEMPartSurface? {
+            FEMPartSurface.choose(part: part ?? steps, candidates: names.map { .init(name: $0.0, path: $0.0, scale: $0.1) },
+                                  positions: nodes.vertices, elements: results.elements, load: { designs[$0] })
+        }
+        let found = try XCTUnwrap(choose([("other", nil), ("twice", nil)]))
+        XCTAssertEqual(found.source, .design("twice"))
+        XCTAssertEqual(found.mesh.boundingBox.maxX, 40, accuracy: 1e-6)
+        XCTAssertTrue(FEMResultDisplay(nodes: nodes, elements: results.elements, part: found.mesh, source: found.source).showsRealSurface)
+        XCTAssertEqual(choose([("twice", 0.5)])?.source, .design("twice"))
+        XCTAssertEqual(choose([("twice", 0.7), ("other", nil)])?.source, .smoothed)
+        XCTAssertEqual(choose([("twice", nil)], part: GenerativeTestBox.mesh(size: size))?.source, .part)
+    }
+
+    /// Safe-looking specks are filled; no value gets safer than it was.
+    func testSpecksAreFilledTowardsTheUnsafeSide() {
+        let results = bar(size: SIMD3(20, 10, 10), cell: 2)
+        var mesh = results.nodeField(quantity: .vonMises).withoutUnusedVertices()
+        let plain = mesh.scalars
+        let hole = plain.indices.first { mesh.vertices[$0].y == 0 && abs(mesh.vertices[$0].x - 0.02) < 1e-4 && abs(mesh.vertices[$0].z - 0.01) < 1e-4 }!
+        mesh.scalars[hole] = 0
+        let filled = FEMResultDisplay.withoutHarmlessSpecks(mesh, highIsSafe: false)
+        XCTAssertGreaterThan(filled[hole], 0.8 * plain[hole])
+        XCTAssertTrue(zip(filled, mesh.scalars).allSatisfy { $0 >= $1 })
+        XCTAssertEqual(filled.max(), mesh.scalars.max())
+        mesh.scalars[hole] = 1e6
+        let safety = FEMResultDisplay.withoutHarmlessSpecks(mesh, highIsSafe: true)
+        XCTAssertLessThan(safety[hole], 1.3 * plain[hole])
+        XCTAssertTrue(zip(safety, mesh.scalars).allSatisfy { $0 <= $1 })
+    }
+
+    /// Same outer size, other inside: only the matching design is taken.
+    func testDesignWithOtherStrutsIsRejected() throws {
+        let results = bar(size: SIMD3(20, 10, 10), cell: 2)
+        let nodes = results.nodeField(quantity: .vonMises)
+        // Only the two ends of the bar are solved.
+        let ends = results.elements.enumerated().filter { $0.offset % 20 < 5 || $0.offset % 20 >= 15 }.map(\.element)
+        var solid = VoxelSolid(nx: 20, ny: 10, nz: 10, minX: 0, minY: 0, minZ: 0, dx: 2, dy: 2, dz: 2, solid: [Bool](repeating: true, count: 2000))
+        for i in solid.solid.indices where i % 20 >= 5 && i % 20 < 15 { solid.solid[i] = false }
+        let steps = try GCodeToolpathReconstructor.voxelShellSTL(solid)
+        let chosen = FEMPartSurface.choose(part: steps, candidates: [.init(name: "full", path: "full", scale: nil)], positions: nodes.vertices,
+                                           elements: ends, load: { _ in GenerativeTestBox.mesh(size: self.size) })
+        XCTAssertEqual(chosen?.source, .smoothed)
+    }
+
     func testForeignGeometryIsNotPainted() {
         let results = bar(size: SIMD3(20, 10, 10), cell: 2)
         let other = GenerativeTestBox.mesh(size: SIMD3(80, 20, 20))

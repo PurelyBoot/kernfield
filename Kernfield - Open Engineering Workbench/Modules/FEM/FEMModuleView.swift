@@ -1736,6 +1736,9 @@ struct FEMModuleView: View {
                         if model.femHasVoxelResult {
                             Toggle("Show on the real part surface", isOn: $model.femShowsRealSurface)
                                 .fieldInfo(L("Paints the results on the smooth geometry instead of the voxel steps. The calculation still uses the voxels, so stresses right at the surface stay approximate; a tetrahedral mesh is more accurate there."))
+                            if let note = model.femSurfaceNote {
+                                Text(note).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            }
                         }
 
                         if let mesh = model.femResultsMesh, !mesh.vertices.isEmpty {

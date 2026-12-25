@@ -73,9 +73,9 @@ final class TopologyRunHistoryTests: XCTestCase {
 
     func testHistoryIsBounded() {
         var history: [TopologyRunRecord] = []
-        for n in 1...12 { TopologyRunHistory.append(record(n, kept: 0.5), to: &history) }
+        for n in 1...(TopologyRunHistory.limit + 4) { TopologyRunHistory.append(record(n, kept: 0.5), to: &history) }
         XCTAssertEqual(history.count, TopologyRunHistory.limit)
-        XCTAssertEqual(history.first?.number, 12 - TopologyRunHistory.limit + 1)
+        XCTAssertEqual(history.first?.number, 5)
     }
 }
 

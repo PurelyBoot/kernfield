@@ -1,5 +1,26 @@
 # Kernfield 1.13 · Build 1
 
+**1.13.11:** Topo-Opt finds the lightest part by itself.
+**Goal → Lightest part that keeps the limits:** set a safety factor and the largest
+displacement. Kernfield runs up to eight optimisations and returns the smallest mass that
+keeps both. **Compare several volumes** calculates five parts. All parts of a run appear in
+a chart of mass against stiffness; a click shows, exports or sends any of them to FEM.
+**Further limits and 3D printing:**
+- *Load direction tolerance:* loads may point up to the given angle to any side.
+- *Buckling safety* and *lowest natural frequency*, the latter with an attached mass.
+- *Calculate as FDM print:* print direction with the weaker layer bond, nozzle, perimeters
+  and infill count for mass, stiffness and strength; members stay thick enough for all
+  perimeters.
+**Fixed:** FEM results of a part read from G-code or bgcode were drawn on voxel steps even
+with **Show on the real part surface** on. They now appear on the smooth design the print
+was made from, at its printed size. Kernfield also finds it for older imports if it is in
+the project; otherwise it smooths the steps and says so. In the Topo-Opt results the
+original is now the exact part instead of a smoothed grid.
+Limits: a search takes several times as long as one run. Buckling and frequency are checked
+after each optimisation, not optimised directly; walls of one or two grid cells come out too
+stiff. Buckling is checked in the given load direction only. Loads from the part's own
+weight are not included. Confirm the chosen part in FEM.
+
 **1.13.10:** the FEM viewer can cut the part open. **Section** under the 3D view moves a plane
 along x, y or z and shows the values inside; it also works on the deformed part and in the
 large viewer. Results of a voxel mesh are painted on the real, smooth part surface instead

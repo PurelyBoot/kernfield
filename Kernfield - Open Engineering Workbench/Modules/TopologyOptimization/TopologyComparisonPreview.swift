@@ -54,6 +54,7 @@ struct TopologyComparisonPreview: View {
         }
         .task(id: wanted) {
             let variant = wanted, result = result
+            let path = model.importedGeometryPath, cached = model.cachedImportedSTLMesh
             error = ""
             if surfaces[variant] != nil {
                 shown = variant
@@ -63,7 +64,8 @@ struct TopologyComparisonPreview: View {
             busy = true
             do {
                 let surface = try await Task.detached(priority: .userInitiated) {
-                    let value = try TopologyOptimizationPipeline.previewSurface(from: result, smoothing: variant.smoothing, original: variant.original)
+                    let part = variant.original ? cached ?? (path.isEmpty ? nil : try? STLAnalyzer().parseSTL(at: path)) : nil
+                    let value = try TopologyOptimizationPipeline.previewSurface(from: result, smoothing: variant.smoothing, original: variant.original, part: part)
                     var clay = value.mesh
                     clay.claySurface = true
                     return Surface(clay: clay, stress: value.mesh, deviation: value.volumeDeviation)

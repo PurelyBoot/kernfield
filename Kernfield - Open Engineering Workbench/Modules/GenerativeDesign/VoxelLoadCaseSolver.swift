@@ -6,43 +6,101 @@
 //  forces of different cases are never added, so opposite loads cannot cancel.
 //
 
+import Accelerate
 import Foundation
 
 /// Solves every load case of a domain. Cases with the same supports share one
 /// factorisation or multigrid setup, the larger part of a solve.
 final class VoxelLoadCaseSolver: @unchecked Sendable {
+    /// The cases to judge. With tilted loads every case is followed by its four variants.
     let cases: [GenerativeDesignDomain.LoadCase]
+    /// Case of the user each entry of `cases` belongs to, and whether it is that case itself.
+    let origins: [(index: Int, isOriginal: Bool)]
     private var solvers: [VoxelHexSolver] = []
-    /// Solver of each case.
+    /// Solver of each solved load.
     private var solverIndex: [Int] = []
+    private let solved: [GenerativeDesignDomain.LoadCase]
+    /// How each entry of `cases` follows from the solved loads: base ± sideways part.
+    private let parts: [(base: Int, side: Int?, sign: Double)]
 
-    init(domain: GenerativeDesignDomain, poissonsRatio: Double) {
-        cases = domain.cases
+    /// `sideways` lists, per case of the user, the domain cases that hold only the
+    /// sideways part of its tilted loads. The equations are linear: two extra solves
+    /// give the four variants "tilted to either side about two axes".
+    init(domain: GenerativeDesignDomain, poissonsRatio: Double, elasticity: [Double]? = nil, sideways: [UUID: [UUID]] = [:]) {
+        let raw = domain.cases
+        let helpers = Set(sideways.values.flatMap { $0 })
+        var cases: [GenerativeDesignDomain.LoadCase] = [], origins: [(index: Int, isOriginal: Bool)] = []
+        var parts: [(base: Int, side: Int?, sign: Double)] = []
+        for (number, base) in raw.indices.filter({ !helpers.contains(raw[$0].id) }).enumerated() {
+            let sides = (sideways[raw[base].id] ?? []).compactMap { id in raw.firstIndex { $0.id == id } }
+            var item = raw[base]
+            item.weight /= Double(1 + 2 * sides.count)
+            cases.append(item); origins.append((number, true)); parts.append((base, nil, 0))
+            for side in sides {
+                for sign in [1.0, -1.0] {
+                    var variant = item
+                    vDSP.add(multiplication: (raw[side].loads.force, sign), raw[base].loads.force, result: &variant.loads.force)
+                    cases.append(variant); origins.append((number, false)); parts.append((base, side, sign))
+                }
+            }
+        }
+        self.cases = cases
+        self.origins = origins
+        self.parts = parts
+        solved = raw
         let inMesh = domain.inMesh
-        for item in cases {
+        for item in raw {
             if let known = solvers.firstIndex(where: { $0.loads.fixed == item.loads.fixed }) {
                 solverIndex.append(known)
             } else {
                 solverIndex.append(solvers.count)
-                solvers.append(VoxelHexSolver(grid: domain.grid, poissonsRatio: poissonsRatio, inMesh: inMesh, loads: item.loads))
+                solvers.append(VoxelHexSolver(grid: domain.grid, poissonsRatio: poissonsRatio, inMesh: inMesh, loads: item.loads, elasticity: elasticity))
             }
         }
     }
 
     func solve(moduli: [Double], initial: [VoxelHexSolution]? = nil, tolerance: Double) -> [VoxelHexSolution] {
         let prepared = solvers.map { $0.prepare(moduli: moduli) }
-        return cases.indices.map { i in
-            solvers[solverIndex[i]].solve(moduli: moduli, initial: initial?[i].displacement, tolerance: tolerance,
-                                          force: cases[i].loads.force, prepared: prepared[solverIndex[i]])
+        var starts = [[Double]?](repeating: nil, count: solved.count)
+        if let initial {
+            for (index, part) in parts.enumerated() {
+                if let side = part.side {
+                    // Base + side, followed by base − side.
+                    if part.sign > 0 { starts[side] = vDSP.multiply(0.5, vDSP.subtract(initial[index].displacement, initial[index + 1].displacement)) }
+                } else {
+                    starts[part.base] = initial[index].displacement
+                }
+            }
+        }
+        let own = solved.indices.map { i in
+            solvers[solverIndex[i]].solve(moduli: moduli, initial: starts[i], tolerance: tolerance,
+                                          force: solved[i].loads.force, prepared: prepared[solverIndex[i]])
+        }
+        return parts.enumerated().map { index, part in
+            guard let side = part.side else { return own[part.base] }
+            let u = vDSP.add(own[part.base].displacement, vDSP.multiply(part.sign, own[side].displacement))
+            return VoxelHexSolution(displacement: u, compliance: vDSP.dot(cases[index].loads.force, u),
+                                    iterations: part.sign > 0 ? own[side].iterations : 0,
+                                    relativeResidual: max(own[part.base].relativeResidual, own[side].relativeResidual),
+                                    converged: own[part.base].converged && own[side].converged)
         }
     }
 
+    /// Solver with the supports of a case.
+    func solver(ofCase index: Int) -> VoxelHexSolver { solvers[solverIndex[parts[index].base]] }
+    /// One solver per set of supports.
+    var distinctSolvers: [VoxelHexSolver] { solvers }
+
     func elementEnergies(_ solutions: [VoxelHexSolution]) -> [[Double]] {
-        solutions.indices.map { solvers[solverIndex[$0]].elementEnergies(solutions[$0].displacement) }
+        solutions.indices.map { solver(ofCase: $0).elementEnergies(solutions[$0].displacement) }
     }
 
     func elementVonMises(_ solutions: [VoxelHexSolution], moduli: [Double]) -> [[Double]] {
-        solutions.indices.map { solvers[solverIndex[$0]].elementVonMises(solutions[$0].displacement, moduli: moduli) }
+        solutions.indices.map { solver(ofCase: $0).elementVonMises(solutions[$0].displacement, moduli: moduli) }
+    }
+
+    func elementStress(_ solution: VoxelHexSolution, ofCase index: Int, moduli: [Double]) -> [SIMD8<Double>] {
+        solver(ofCase: index).elementStress(solution.displacement, moduli: moduli)
     }
 
     func maxDisplacement(_ solution: VoxelHexSolution) -> Double { solvers[0].maxDisplacement(solution.displacement) }

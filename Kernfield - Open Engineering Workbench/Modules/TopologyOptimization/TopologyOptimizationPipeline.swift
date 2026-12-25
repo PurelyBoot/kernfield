@@ -13,6 +13,8 @@ enum TopologyOptimizationError: LocalizedError {
     case missingFEMStress
     /// Bionic run: loads and supports are not joined by the optimised material.
     case disconnected
+    /// Not even the full design space keeps a limit.
+    case limitOutOfReach(String)
     case alreadyOverAllowable(peakPa: Double, allowablePa: Double, position: SIMD3<Double>, overloadedNodes: Int, totalNodes: Int)
 
     var errorDescription: String? {
@@ -27,6 +29,8 @@ enum TopologyOptimizationError: LocalizedError {
             return L("No FEM von Mises field yet. Run a FEM solve on this geometry first, then Topo-Opt can remove underused material.")
         case .disconnected:
             return L("The optimised material does not connect loads and supports. Allow more volume or a finer grid.")
+        case .limitOutOfReach(let text):
+            return text
         case .alreadyOverAllowable(let peak, let allow, let position, let overloaded, let total):
             return String(
                 format: L("Original FEM peak is %.1f MPa at (%.1f, %.1f, %.1f) mm; allowable is %.1f MPa. %d of %d FEM nodes exceed the allowable. The FEM color legend shows p95, not this peak. Check loads and supports before removing material."),
@@ -359,7 +363,23 @@ enum TopologyOptimizationPipeline {
     }
 
     /// Preview mesh plus the volume deviation of the smooth surface from the kept voxels.
-    static func previewSurface(from result: TopologyOptimizationResult, threshold: Float = 0.5, smoothing: TopologySurfaceSmoothing = .off, original: Bool = false) throws -> (mesh: ResultsMeshData, volumeDeviation: Double?) {
+    /// The part itself with faces small enough to carry the colours; nil when it is
+    /// not the part this domain was made from.
+    private static func exactOriginal(_ part: STLMesh, on solid: VoxelSolid) -> STLMesh? {
+        var low = SIMD3<Int>(repeating: .max), high = SIMD3<Int>(repeating: -1)
+        for z in 0..<solid.nz { for y in 0..<solid.ny { for x in 0..<solid.nx where solid.solid[solid.index(x, y, z)] {
+            low = simd_min(low, SIMD3(x, y, z)); high = simd_max(high, SIMD3(x, y, z))
+        } } }
+        guard high.x >= 0 else { return nil }
+        let cell = SIMD3(solid.dx, solid.dy, solid.dz), origin = SIMD3(solid.minX, solid.minY, solid.minZ), b = part.boundingBox
+        let first = origin + cell * SIMD3<Double>(low), last = origin + cell * SIMD3<Double>(high &+ 1)
+        guard (abs(first - SIMD3(b.minX, b.minY, b.minZ)) / cell).max() < 1.6, (abs(last - SIMD3(b.maxX, b.maxY, b.maxZ)) / cell).max() < 1.6,
+              !FEMPartSurface.isStepped(part, cell: SIMD3<Float>(cell)) else { return nil }
+        let fine = FEMResultDisplay.refined(FEMResultDisplay.welded(part), edge: Float(cell.max() / 1000))
+        return STLMesh(boundingBox: b, vertices: fine.vertices.flatMap { [$0.x * 1000, $0.y * 1000, $0.z * 1000] }, indices: fine.indices)
+    }
+
+    static func previewSurface(from result: TopologyOptimizationResult, threshold: Float = 0.5, smoothing: TopologySurfaceSmoothing = .off, original: Bool = false, part: STLMesh? = nil) throws -> (mesh: ResultsMeshData, volumeDeviation: Double?) {
         var mask = result.solid
         for i in 0..<mask.solid.count {
             mask.solid[i] = result.solid.solid[i] && (original || result.densities[i] >= threshold)
@@ -368,6 +388,8 @@ enum TopologyOptimizationPipeline {
         var deviation: Double?
         if smoothing == .off {
             shell = try GCodeToolpathReconstructor.voxelShellSTL(mask)
+        } else if original, let part, let exact = exactOriginal(part, on: result.solid) {
+            shell = exact
         } else {
             let surface = try TopologySmoothSurface.build(from: mask, original: result.solid, smoothing: smoothing, field: original ? nil : result.surfaceField,
                                                           preserved: result.preservedFaces)

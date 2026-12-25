@@ -25,6 +25,7 @@ extension WorkbenchModel {
         let formerID = project.activeGeometryID, fem = femSettings, topo = topoSettings
         let designPath = importedGeometryPath, cached = cachedImportedSTLMesh
         let designName = activeGeometryReference?.displayName
+        let designReference = activeGeometryReference
         let loaded = await Task.detached(priority: .userInitiated) { () -> Result<(ImportedGeometry, FEMAnalysisSettings?, [FEMFaceRegion], [String]), Error> in
             let accessed = url.startAccessingSecurityScopedResource()
             defer { if accessed { url.stopAccessingSecurityScopedResource() } }
@@ -70,6 +71,11 @@ extension WorkbenchModel {
                 computeProgress = 0
                 geometryAnalysisText = statusMessage
                 return
+            }
+            if imported.printAlignment != nil, let designReference, designReference.toolpathRelativePath == nil,
+               let index = project.geometryReferences.firstIndex(where: { $0.id == project.activeGeometryID }) {
+                project.geometryReferences[index].designRelativePath = designReference.relativePath
+                project.geometryReferences[index].designScale = imported.printScale
             }
             if let moved {
                 femSettings = moved

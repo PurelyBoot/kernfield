@@ -60,6 +60,22 @@ enum VoxelHexElement {
         return d
     }
 
+    /// Printed material with layers normal to `axis`: E = 1 within a layer and `ratio`
+    /// across the layers. Same estimates as `FEMMaterialCards.orthotropicConstants`.
+    static func layeredElasticity(ratio: Double, axis: Int, poissonsRatio nu: Double) -> [Double] {
+        let r = min(1, max(0.05, ratio))
+        var compliance = simd_double3x3(diagonal: SIMD3(repeating: 1))
+        for i in 0..<3 { for j in 0..<3 { compliance[i][j] = i == j ? (i == axis ? 1 / r : 1) : -nu } }
+        let normal = compliance.inverse
+        var d = [Double](repeating: 0, count: 36)
+        for i in 0..<3 { for j in 0..<3 { d[i * 6 + j] = normal[i][j] } }
+        // Shear order xy, yz, zx; the pair without the layer normal is the stiff one.
+        for (i, normalAxis) in [(3, 2), (4, 0), (5, 1)] {
+            d[i * 6 + i] = (normalAxis == axis ? 1 : r.squareRoot()) / (2 * (1 + nu))
+        }
+        return d
+    }
+
     /// Strain–displacement matrix (6 × 24, row-major) at `xi` of a brick with edge lengths `h`.
     static func strainMatrix(at xi: SIMD3<Double>, size h: SIMD3<Double>) -> [Double] {
         var b = [Double](repeating: 0, count: 144)
@@ -81,7 +97,10 @@ enum VoxelHexElement {
 
     /// 24 × 24 element stiffness (row-major) for modulus `e`.
     static func stiffness(size h: SIMD3<Double>, youngsModulus e: Double = 1, poissonsRatio nu: Double) -> [Double] {
-        let d = elasticity(youngsModulus: e, poissonsRatio: nu)
+        stiffness(size: h, elasticity: elasticity(youngsModulus: e, poissonsRatio: nu))
+    }
+
+    static func stiffness(size h: SIMD3<Double>, elasticity d: [Double]) -> [Double] {
         let detJ = h.x * h.y * h.z / 8
         var k = [Double](repeating: 0, count: 576)
         for corner in corners {
@@ -121,6 +140,8 @@ struct VoxelHexSolution: Sendable {
 final class VoxelHexSolver: @unchecked Sendable {
     let grid: VoxelHexGrid
     let poissonsRatio: Double
+    /// Elasticity matrix for E = 1.
+    let elasticity: [Double]
     /// Element matrix for E = 1.
     let elementMatrix: [Double]
     private(set) var loads: VoxelHexLoads
@@ -132,12 +153,15 @@ final class VoxelHexSolver: @unchecked Sendable {
     /// DOFs that are free (not fixed and attached to at least one mesh element).
     private(set) var freeMask: [Double]
 
-    init(grid: VoxelHexGrid, poissonsRatio: Double, inMesh: [Bool], loads: VoxelHexLoads) {
+    /// `elasticity` replaces the isotropic material (6 × 6 for E = 1).
+    init(grid: VoxelHexGrid, poissonsRatio: Double, inMesh: [Bool], loads: VoxelHexLoads, elasticity: [Double]? = nil) {
         self.grid = grid
         self.poissonsRatio = poissonsRatio
         self.inMesh = inMesh
         self.loads = loads
-        elementMatrix = VoxelHexElement.stiffness(size: SIMD3(grid.dx, grid.dy, grid.dz), poissonsRatio: poissonsRatio)
+        let material = elasticity ?? VoxelHexElement.elasticity(youngsModulus: 1, poissonsRatio: poissonsRatio)
+        self.elasticity = material
+        elementMatrix = VoxelHexElement.stiffness(size: SIMD3(grid.dx, grid.dy, grid.dz), elasticity: material)
         var table = [Int32](repeating: 0, count: grid.elementCount * 8)
         var members: [Int32] = []
         var attached = [Bool](repeating: false, count: grid.nodeCount)
@@ -420,9 +444,20 @@ final class VoxelHexSolver: @unchecked Sendable {
 
     /// Von Mises stress [Pa] at the element centres for the given moduli.
     func elementVonMises(_ u: [Double], moduli: [Double]) -> [Double] {
+        elementStress(u, moduli: moduli).map(Self.vonMises)
+    }
+
+    static func vonMises(_ s: SIMD8<Double>) -> Double {
+        let vm = 0.5 * ((s[0] - s[1]) * (s[0] - s[1]) + (s[1] - s[2]) * (s[1] - s[2]) + (s[2] - s[0]) * (s[2] - s[0]))
+            + 3 * (s[3] * s[3] + s[4] * s[4] + s[5] * s[5])
+        return vm.squareRoot()
+    }
+
+    /// Stress xx, yy, zz, xy, yz, zx [Pa] at the element centres; the last two entries are 0.
+    func elementStress(_ u: [Double], moduli: [Double]) -> [SIMD8<Double>] {
         let b = VoxelHexElement.strainMatrix(at: .zero, size: SIMD3(grid.dx, grid.dy, grid.dz))
-        let d = VoxelHexElement.elasticity(youngsModulus: 1, poissonsRatio: poissonsRatio)
-        var result = [Double](repeating: 0, count: grid.elementCount)
+        let d = elasticity
+        var result = [SIMD8<Double>](repeating: .zero, count: grid.elementCount)
         for e in meshElements {
             let nodes = Int(e) * 8
             var ue = [Double](repeating: 0, count: 24)
@@ -432,11 +467,9 @@ final class VoxelHexSolver: @unchecked Sendable {
             }
             var strain = [Double](repeating: 0, count: 6)
             for i in 0..<6 { var s = 0.0; for j in 0..<24 { s += b[i * 24 + j] * ue[j] }; strain[i] = s }
-            var s = [Double](repeating: 0, count: 6)
+            var s = SIMD8<Double>.zero
             for i in 0..<6 { var v = 0.0; for j in 0..<6 { v += d[i * 6 + j] * strain[j] }; s[i] = v * moduli[Int(e)] }
-            let vm = 0.5 * ((s[0] - s[1]) * (s[0] - s[1]) + (s[1] - s[2]) * (s[1] - s[2]) + (s[2] - s[0]) * (s[2] - s[0]))
-                + 3 * (s[3] * s[3] + s[4] * s[4] + s[5] * s[5])
-            result[Int(e)] = vm.squareRoot()
+            result[Int(e)] = s
         }
         return result
     }

@@ -116,7 +116,7 @@ struct TopologyOptimizationModuleView: View {
                                   systemImage: "shield", step: .setup),
             isBionic
                 ? CaseLaunchSummaryItem(id: "threshold", title: L("Material kept"),
-                                        value: settings.bionicVolumeFraction.formatted(.percent.precision(.fractionLength(0))),
+                                        value: materialGoalText,
                                         systemImage: "leaf", step: .setup)
                 : CaseLaunchSummaryItem(id: "threshold", title: L("Removal threshold"),
                                   value: settings.underutilizedThreshold.formatted(.percent.precision(.fractionLength(0))),
@@ -127,6 +127,16 @@ struct TopologyOptimizationModuleView: View {
             CaseLaunchSummaryItem(id: "preserve", title: L("Preserved faces"), value: "\(settings.preserveRegions.count)",
                                   systemImage: "lock", step: .designSpace)
         ]
+    }
+
+    private var materialGoalText: String {
+        let settings = model.topoSettings
+        func percent(_ value: Double) -> String { value.formatted(.percent.precision(.fractionLength(0))) }
+        switch settings.goal {
+        case .volume: return percent(settings.bionicVolumeFraction)
+        case .lightest: return L("As little as possible")
+        case .series: return "\(percent(settings.limits.seriesLow)) – \(percent(settings.limits.seriesHigh))"
+        }
     }
 
     @ViewBuilder
@@ -209,6 +219,7 @@ struct TopologyOptimizationModuleView: View {
     private func bionicControls(model: WorkbenchModel) -> some View {
         @Bindable var model = model
         return VStack(alignment: .leading, spacing: 12) {
+            TopologyGoalControls()
             VStack(alignment: .leading, spacing: 8) {
                 FieldInfoLabel(title: L("Load cases"), info: L("Each ticked case from FEM is solved on its own in every iteration, and the stress limit must hold in each. Cases count equally unless you change the weight. The computing time grows with the number of cases."))
                 if model.femSettings.loadCases.isEmpty {
@@ -235,17 +246,6 @@ struct TopologyOptimizationModuleView: View {
             } label: {
                 FieldInfoLabel(title: L("Structure"), info: L("Load paths gives the stiffest shape for the volume, often with thin webs. Bone structure limits the local density, so webs dissolve into a network of struts; it is clearly less stiff for the given loads but tolerates other load directions better."))
             }
-            LabeledContent {
-                HStack {
-                    Slider(value: $model.topoSettings.bionicVolumeFraction, in: 0.05...0.7, step: 0.01)
-                    Text(model.topoSettings.bionicVolumeFraction.formatted(.percent.precision(.fractionLength(0))))
-                        .font(.caption.monospaced()).frame(width: 40, alignment: .trailing)
-                }
-            } label: {
-                FieldInfoLabel(title: L("Material to keep"), info: L("Share of the free design space that stays solid. Load and support faces come on top."))
-            }
-            Toggle("Add material until the safety factor holds", isOn: $model.topoSettings.bionicEnforceStress)
-                .fieldInfo(L("If the optimised part exceeds yield ÷ safety factor away from loads and supports, the run repeats with more volume (up to four attempts)."))
             LabeledContent {
                 HStack {
                     TextField("Thinnest member", value: $model.topoSettings.bionicMemberMillimetres, format: .number.precision(.fractionLength(0...1)))
@@ -277,7 +277,7 @@ struct TopologyOptimizationModuleView: View {
         @Bindable var model = model
         return GroupBox("Design goal") {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Finds the stiffest shape for the chosen amount of material. Every iteration solves the part again with the loads and supports from FEM, so struts and ribs grow where the forces run.")
+                Text("Finds the stiffest shape for an amount of material, or the lightest shape that keeps your limits. Every iteration solves the part again with the loads and supports from FEM, so struts and ribs grow where the forces run.")
                     .foregroundStyle(.secondary)
                 LabeledContent {
                     Picker("Form", selection: $model.topoSettings.geometryStyle) {
@@ -717,6 +717,7 @@ struct TopologyOptimizationModuleView: View {
                             resultMetric(L("Volume removed"), value: String(format: "%.0f%%", (1 - result.volumeFractionAchieved) * 100), color: .orange)
                             if let bionic = result.bionic {
                                 resultMetric(L("Stiffness vs. full block"), value: String(format: "%.0f%%", bionic.relativeStiffness * 100), color: .blue)
+                                resultMetric(L("Mass"), value: TopologyVariantChart.mass(bionic.massKilograms * 1000), color: .indigo)
                                 resultMetric(L("Stress / allowable"), value: String(format: "%.0f%%", bionic.designStressPa / max(result.allowableStressPa, 1) * 100),
                                              color: bionic.meetsStressLimit ? .green : .red)
                             } else {
@@ -728,6 +729,7 @@ struct TopologyOptimizationModuleView: View {
                              : L("Colors show the stress of the proposal from the voxel solver. Peaks directly at loads and supports are not part of the stress figure."))
                             .font(.caption)
                             .foregroundStyle(result.bionic == nil ? .orange : .secondary)
+                        if let limits = result.bionic?.limits, limits.count > 1 { TopologyLimitTable(limits: limits) }
                         if let cases = result.bionic?.cases, cases.count > 1 { loadCaseTable(cases, allowable: result.allowableStressPa) }
                         Text(result.stopReason).font(.callout).foregroundStyle(.secondary)
                         Text("\(result.protectedCellCount.formatted()) protected cells · \(result.densities.filter { $0 < 0.5 }.count.formatted()) empty grid cells (including original void)")
@@ -736,6 +738,9 @@ struct TopologyOptimizationModuleView: View {
                             Label("No material removed — the proposal is identical to the design domain.", systemImage: "info.circle")
                                 .foregroundStyle(.orange)
                         }
+                    }
+                    if model.topoShownVariants.count > 1 {
+                        TopologyVariantChart(runs: model.topoShownVariants, selected: model.topoSelectedRunID) { model.showTopologyRun($0) }
                     }
                     if let result = model.topoOptimizationResult {
                         TopologyComparisonPreview(result: result)

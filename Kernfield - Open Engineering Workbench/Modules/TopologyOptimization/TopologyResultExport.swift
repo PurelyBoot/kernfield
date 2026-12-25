@@ -62,6 +62,27 @@ enum TopologyResultExport {
         return "metric,value,unit\n" + rows.map { "\($0.0),\($0.1),\($0.2)" }.joined(separator: "\n") + "\n"
     }
 
+    private static func limitRows(settings: TopologyOptimizationSettings, summary: TopologyBionicSummary) -> [(String, String, String)] {
+        let units: [TopologyLimit: String] = [.stress: "Pa", .displacement: "m", .frequency: "Hz", .buckling: "1"]
+        var rows: [(String, String, String)] = [
+            ("goal", settings.goal.rawValue, ""),
+            ("mass", String(format: "%.6g", summary.massKilograms), "kg"),
+            ("load_tilt", String(format: "%.4g", settings.limits.loadTiltDegrees), "deg")
+        ]
+        for check in summary.limits {
+            rows.append(("limit_\(check.limit.rawValue)_reached", String(format: "%.6g", check.value), units[check.limit] ?? ""))
+            rows.append(("limit_\(check.limit.rawValue)_allowed", String(format: "%.6g", check.allowed), units[check.limit] ?? ""))
+            rows.append(("limit_\(check.limit.rawValue)_kept", check.isKept ? "yes" : "no", ""))
+        }
+        if let print = settings.limits.print {
+            rows += [("print_direction", ["x", "y", "z"][min(2, max(0, print.layerAxis))], ""), ("print_nozzle", "\(print.nozzleMillimetres)", "mm"),
+                     ("print_perimeters", "\(print.perimeters)", ""), ("print_infill", String(format: "%.0f", print.infillPercent), "%"),
+                     ("print_smallest_wall", String(format: "%.4g", print.minimumWallMillimetres), "mm"),
+                     ("print_share_of_thinner_members", String(format: "%.4f", summary.thinShare ?? 0), "1")]
+        }
+        return rows
+    }
+
     private static func bionicReport(result: TopologyOptimizationResult, settings: TopologyOptimizationSettings,
                                      summary: TopologyBionicSummary, total: Int, kept: Int) -> String {
         let rows: [(String, String, String)] = [
@@ -82,7 +103,7 @@ enum TopologyResultExport {
             ("meets_allowable_stress", summary.meetsStressLimit ? "yes" : "no", ""),
             ("symmetry_plane_normal", settings.bionicSymmetry.rawValue, ""),
             ("validation", "voxel_solver_only_requires_FEM", "")
-        ] + summary.cases.enumerated().flatMap { index, item -> [(String, String, String)] in
+        ] + limitRows(settings: settings, summary: summary) + summary.cases.enumerated().flatMap { index, item -> [(String, String, String)] in
             let name = item.name.replacingOccurrences(of: "\"", with: "'")
             return [
                 ("load_case_\(index + 1)", "\"\(name)\"", ""),

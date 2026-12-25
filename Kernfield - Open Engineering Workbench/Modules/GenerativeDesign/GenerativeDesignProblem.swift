@@ -81,6 +81,9 @@ struct GenerativeDesignInput: Sendable {
     var poissonsRatio: Double
     var densityKgM3: Double
     var yieldStrengthPa: Double?
+    /// Printed parts: stiffness and strength across the layers ÷ within a layer.
+    var layerStiffnessRatio: Double?
+    var layerStrengthRatio: Double?
     var loadCases: [LoadCase] = []
 
     var allCases: [LoadCase] {
@@ -109,6 +112,10 @@ struct GenerativeDesignInput: Sendable {
     init(designSpace: VoxelSolid, stlMesh: STLMesh?, fem: FEMAnalysisSettings, material: EngineeringMaterial, preserveRegions: [FEMFaceRegion]) {
         self.init(designSpace: designSpace, stlMesh: stlMesh, youngsModulusPa: material.youngsModulusPa,
                   poissonsRatio: material.poissonsRatio, densityKgM3: material.densityKgM3, yieldStrengthPa: material.yieldStrengthPa)
+        if let e = material.youngsModulusDirectionalPa, let across = e.v3 { layerStiffnessRatio = across / (e.v1 ?? material.youngsModulusPa) }
+        if let s = material.tensileStrengthDirectionalPa, let across = s.v3, let within = s.v1 ?? material.ultimateTensileStrengthPa, within > 0 {
+            layerStrengthRatio = across / within
+        }
         loadCases = fem.includedLoadCases.map { Self.loadCase($0, systems: fem.coordinateSystems) }
         self.preserveRegions = preserveRegions
     }

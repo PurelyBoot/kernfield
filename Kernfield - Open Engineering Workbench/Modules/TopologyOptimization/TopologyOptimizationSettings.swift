@@ -148,6 +148,9 @@ struct TopologyOptimizationSettings: Equatable, Codable, Sendable {
     var bionicEnforceStress = true
     /// Bionic: force a mirror-symmetric part.
     var bionicSymmetry: TopologySymmetry = .none
+    /// Bionic: what the run looks for, and the limits the part must keep.
+    var goal: TopologyGoal = .volume
+    var limits = TopologyDesignLimits()
 
     static let standard = TopologyOptimizationSettings(
         objective: .stressLimitedWeight,
@@ -174,6 +177,7 @@ struct TopologyOptimizationSettings: Equatable, Codable, Sendable {
         case geometryStyle, latticeCellMillimetres, latticeStrutMillimetres
         case preserveRegions
         case bionicStructure, bionicVolumeFraction, bionicMemberMillimetres, bionicMaxElements, bionicEnforceStress, bionicSymmetry
+        case goal, limits
         case volumeFraction // legacy — ignored on decode
     }
 
@@ -219,6 +223,8 @@ struct TopologyOptimizationSettings: Equatable, Codable, Sendable {
         bionicMaxElements = try c.decodeIfPresent(Int.self, forKey: .bionicMaxElements) ?? 40_000
         bionicEnforceStress = try c.decodeIfPresent(Bool.self, forKey: .bionicEnforceStress) ?? true
         bionicSymmetry = (try? c.decodeIfPresent(TopologySymmetry.self, forKey: .bionicSymmetry)) ?? .none
+        goal = (try? c.decodeIfPresent(TopologyGoal.self, forKey: .goal)) ?? .volume
+        limits = (try? c.decodeIfPresent(TopologyDesignLimits.self, forKey: .limits)) ?? TopologyDesignLimits()
         _ = try c.decodeIfPresent(Double.self, forKey: .volumeFraction)
     }
 
@@ -240,5 +246,7 @@ struct TopologyOptimizationSettings: Equatable, Codable, Sendable {
         try c.encode(bionicMaxElements, forKey: .bionicMaxElements)
         try c.encode(bionicEnforceStress, forKey: .bionicEnforceStress)
         if bionicSymmetry != .none { try c.encode(bionicSymmetry, forKey: .bionicSymmetry) }
+        if goal != .volume { try c.encode(goal, forKey: .goal) }
+        if limits != TopologyDesignLimits() { try c.encode(limits, forKey: .limits) }
     }
 }

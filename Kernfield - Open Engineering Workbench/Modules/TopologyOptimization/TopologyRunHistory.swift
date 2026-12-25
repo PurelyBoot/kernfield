@@ -10,6 +10,8 @@ struct TopologyRunRecord: Identifiable, Sendable {
     var settings: TopologyOptimizationSettings
     var loadCases: [FEMLoadCase] = []
     var result: TopologyOptimizationResult
+    /// Parts of the same search or comparison share it.
+    var groupID: UUID?
     /// Mass of the kept material when a material density is known.
     var keptMassKilograms: Double?
     var originalMassKilograms: Double?
@@ -23,8 +25,10 @@ struct TopologyRunRecord: Identifiable, Sendable {
 
     var settingsSummary: String {
         if settings.geometryStyle == .bionic {
-            var text = String(format: L("%@ · target %.0f %% · SF %.2f"), settings.bionicStructure.title, settings.bionicVolumeFraction * 100, settings.safetyFactor)
+            var text = String(format: L("%@ · target %.0f %% · SF %.2f"), settings.bionicStructure.title, (settings.goal == .volume ? settings.bionicVolumeFraction : result.bionic?.volumeTarget ?? 0) * 100, settings.safetyFactor)
             if !loadCases.isEmpty { text += " · " + loadCases.map(\.name).joined(separator: ", ") }
+            if settings.goal == .lightest { text = L("Lightest") + " · " + text }
+            if let print = settings.limits.print { text += String(format: L(" · print, %.0f %% infill"), print.infillPercent) }
             if settings.bionicSymmetry != .none { text += " · " + L("symmetric") }
             return text
         }
@@ -36,7 +40,7 @@ struct TopologyRunRecord: Identifiable, Sendable {
 }
 
 enum TopologyRunHistory {
-    static let limit = 8
+    static let limit = 24
 
     static func append(_ record: TopologyRunRecord, to history: inout [TopologyRunRecord]) {
         history.append(record)

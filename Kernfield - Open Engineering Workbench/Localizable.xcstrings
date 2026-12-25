@@ -66480,6 +66480,586 @@
           }
         }
       }
+    },
+    " (%lld)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " (%lld)"
+          }
+        }
+      }
+    },
+    " · print, %.0f %% infill" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " · Druck, %.0f %% Füllung"
+          }
+        }
+      }
+    },
+    "%.0f %% of the free cells lie in members thinner than a full wall." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%.0f %% der freien Zellen liegen in Streben, die dünner als eine volle Wand sind."
+          }
+        }
+      }
+    },
+    "%lld parts were calculated; compare them in the results." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Teile wurden berechnet; vergleiche sie in den Ergebnissen."
+          }
+        }
+      }
+    },
+    "Allowed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erlaubt"
+          }
+        }
+      }
+    },
+    "As little as possible" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "So wenig wie möglich"
+          }
+        }
+      }
+    },
+    "Attached mass" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Getragene Masse"
+          }
+        }
+      }
+    },
+    "Breaks a limit" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verletzt eine Grenze"
+          }
+        }
+      }
+    },
+    "Buckling and natural frequency are checked after each optimisation, not optimised directly. Walls of one or two cells come out too stiff." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beulen und Eigenfrequenz werden nach jeder Optimierung geprüft, nicht direkt mitoptimiert. Wände aus ein oder zwei Zellen rechnen sich zu steif."
+          }
+        }
+      }
+    },
+    "Buckling safety" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beulsicherheit"
+          }
+        }
+      }
+    },
+    "Calculate as FDM print" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Als FDM-Druck rechnen"
+          }
+        }
+      }
+    },
+    "Checking buckling and natural frequency…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beulen und Eigenfrequenz werden geprüft …"
+          }
+        }
+      }
+    },
+    "Click a point to show that part." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Klick auf einen Punkt zeigt dieses Teil."
+          }
+        }
+      }
+    },
+    "Closed lines on each side of a wall. Tops and bottoms are taken as thick as the walls." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geschlossene Bahnen auf jeder Seite einer Wand. Boden und Decke werden so dick wie die Wände angenommen."
+          }
+        }
+      }
+    },
+    "Colours on the smooth design of the print: %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Farben auf der glatten Vorlage des Drucks: %@."
+          }
+        }
+      }
+    },
+    "Compare several volumes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mehrere Volumen vergleichen"
+          }
+        }
+      }
+    },
+    "Direction in which the layers are stacked, in the axes of the part. Pull across the layers counts against the weaker layer bond." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Richtung, in der die Schichten gestapelt werden, in den Achsen des Teils. Zug quer zu den Schichten zählt gegen die schwächere Schichthaftung."
+          }
+        }
+      }
+    },
+    "Even the full design space moves by %.3g mm; %.3g mm are allowed. Enlarge it, reduce the loads or allow more." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schon der volle Bauraum verformt sich um %.3g mm; erlaubt sind %.3g mm. Vergrößere ihn, verringere die Lasten oder erlaube mehr."
+          }
+        }
+      }
+    },
+    "Every load may also point this far to any side. The part is optimised and checked for the given direction and four tilted ones. This takes about three times as long. 0 = exact direction; at most 45°." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jede Last darf auch so weit zur Seite zeigen. Das Teil wird für die angegebene und vier gekippte Richtungen optimiert und geprüft. Das dauert etwa dreimal so lange. 0 = genaue Richtung; höchstens 45°."
+          }
+        }
+      }
+    },
+    "Every load was also tilted by %.0f° to four sides; the figures are the worst direction." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jede Last wurde zusätzlich um %.0f° nach vier Seiten gekippt; die Werte gelten für die ungünstigste Richtung."
+          }
+        }
+      }
+    },
+    "Filling of the inside. It counts for mass, stiffness and strength of the finished part." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Füllung des Inneren. Sie zählt für Masse, Steifigkeit und Festigkeit des fertigen Teils."
+          }
+        }
+      }
+    },
+    "Finds the stiffest shape for an amount of material, or the lightest shape that keeps your limits. Every iteration solves the part again with the loads and supports from FEM, so struts and ribs grow where the forces run." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Findet die steifste Form für eine Materialmenge oder die leichteste Form, die deine Grenzen einhält. Jede Iteration rechnet das Teil mit den Lasten und Lagern aus der FEM neu, so wachsen Streben und Rippen dort, wo die Kräfte laufen."
+          }
+        }
+      }
+    },
+    "Further limits and 3D printing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weitere Grenzen und 3D-Druck"
+          }
+        }
+      }
+    },
+    "How many times the load could grow before thin struts or walls buckle, for example 3. Checked for each load case in its given direction. 0 = no check. Walls of one or two grid cells come out too stiff, so leave a margin." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf das Wievielfache die Last steigen darf, bevor dünne Streben oder Wände ausknicken, zum Beispiel 3. Geprüft wird jeder Lastfall in seiner angegebenen Richtung. 0 = keine Prüfung. Wände aus ein oder zwei Gitterzellen rechnen sich zu steif, plane also Reserve ein."
+          }
+        }
+      }
+    },
+    "Keeps every limit" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hält alle Grenzen ein"
+          }
+        }
+      }
+    },
+    "Keeps the first vibration above this frequency, for example above the highest motor speed (rpm ÷ 60). 0 = no check." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hält die erste Schwingung über dieser Frequenz, zum Beispiel über der höchsten Motordrehzahl (U/min ÷ 60). 0 = keine Prüfung."
+          }
+        }
+      }
+    },
+    "Largest volume" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Größtes Volumen"
+          }
+        }
+      }
+    },
+    "Left out, because the material did not connect loads and supports: %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausgelassen, weil das Material Lasten und Lager nicht verbindet: %@."
+          }
+        }
+      }
+    },
+    "Lightest" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leichtestes"
+          }
+        }
+      }
+    },
+    "Lightest part that keeps the limits" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leichtestes Teil, das die Grenzen einhält"
+          }
+        }
+      }
+    },
+    "Lines are taken 12.5 % wider than the nozzle, as slicers usually do." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bahnen werden 12,5 % breiter als die Düse angenommen, wie in Slicern üblich."
+          }
+        }
+      }
+    },
+    "Load direction tolerance" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toleranz der Lastrichtung"
+          }
+        }
+      }
+    },
+    "Load paths optimised, but the proposal does not keep every limit. The largest gap: %@, %@ instead of %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lastpfade optimiert, aber der Vorschlag hält nicht alle Grenzen ein. Am weitesten daneben: %@, %@ statt %@."
+          }
+        }
+      }
+    },
+    "Load paths optimised; the proposal keeps every limit you set." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lastpfade optimiert; der Vorschlag hält alle gesetzten Grenzen ein."
+          }
+        }
+      }
+    },
+    "Lowest natural frequency" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Niedrigste Eigenfrequenz"
+          }
+        }
+      }
+    },
+    "Mass [g]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masse [g]"
+          }
+        }
+      }
+    },
+    "Mass the part carries, such as a motor. It is spread over the loaded faces and lowers the frequency." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masse, die das Teil trägt, zum Beispiel ein Motor. Sie wird auf die belasteten Flächen verteilt und senkt die Frequenz."
+          }
+        }
+      }
+    },
+    "No matching design found in the project. The voxel steps are smoothed for display, so the shape is approximate." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im Projekt liegt keine passende Vorlage. Die Würfelstufen werden für die Anzeige geglättet, die Form ist also nur angenähert."
+          }
+        }
+      }
+    },
+    "Nozzle diameter" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Düsendurchmesser"
+          }
+        }
+      }
+    },
+    "Perimeters" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Perimeter"
+          }
+        }
+      }
+    },
+    "Print direction" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Druckrichtung"
+          }
+        }
+      }
+    },
+    "Reached" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erreicht"
+          }
+        }
+      }
+    },
+    "Searches with up to %d optimisations for the lightest part that keeps the safety factor and every limit below. All parts of the search stay available for comparison." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sucht mit bis zu %d Optimierungen das leichteste Teil, das den Sicherheitsfaktor und alle Grenzen unten einhält. Alle Teile der Suche bleiben zum Vergleich erhalten."
+          }
+        }
+      }
+    },
+    "Share of the free design space in the heaviest of the five parts." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anteil des freien Bauraums beim schwersten der fünf Teile."
+          }
+        }
+      }
+    },
+    "Share of the free design space in the lightest of the five parts." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anteil des freien Bauraums beim leichtesten der fünf Teile."
+          }
+        }
+      }
+    },
+    "Smallest volume" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kleinstes Volumen"
+          }
+        }
+      }
+    },
+    "Smallest wall with all perimeters: %.2f mm" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kleinste Wand mit allen Perimetern: %.2f mm"
+          }
+        }
+      }
+    },
+    "Stiffest part for a set volume" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Steifstes Teil bei festem Volumen"
+          }
+        }
+      }
+    },
+    "Stiffest part: you choose the volume. Lightest part: you choose the safety factor and the limits, and Kernfield searches for the smallest mass that keeps them all. Compare: five volumes side by side. The last two run several optimisations in a row and take that much longer." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Steifstes Teil: Du gibst das Volumen vor. Leichtestes Teil: Du gibst Sicherheitsfaktor und Grenzen vor, und Kernfield sucht die kleinste Masse, die alle einhält. Vergleichen: fünf Volumen nebeneinander. Die letzten beiden rechnen mehrere Optimierungen nacheinander und dauern entsprechend länger."
+          }
+        }
+      }
+    },
+    "Stiffness vs. full block [%]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Steifigkeit ggü. Vollkörper [%]"
+          }
+        }
+      }
+    },
+    "The geometry does not match this result, so the calculated voxels are shown." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Geometrie passt nicht zu diesem Ergebnis, daher werden die gerechneten Würfel gezeigt."
+          }
+        }
+      }
+    },
+    "The grid cells are thicker than a full wall, so every member is thick enough to print." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Gitterzellen sind dicker als eine volle Wand, jede Strebe ist also dick genug zum Drucken."
+          }
+        }
+      }
+    },
+    "The largest movement of any point in any load case. 0 = no limit. With the goals “stiffest” and “compare” limits are only checked and reported." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die größte Bewegung eines Punkts in einem beliebigen Lastfall. 0 = keine Grenze. Bei den Zielen „steifstes Teil“ und „vergleichen“ werden Grenzen nur geprüft und angezeigt."
+          }
+        }
+      }
+    },
+    "The material has no values across the layers, so layer bonding was not fully included." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Material hat keine Werte quer zu den Schichten, die Schichthaftung ist daher nicht vollständig berücksichtigt."
+          }
+        }
+      }
+    },
+    "Used" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausgenutzt"
+          }
+        }
+      }
+    },
+    "Uses the lower stiffness and strength across the layers, solid walls with infill inside, and keeps members thick enough for all perimeters." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechnet mit geringerer Steifigkeit und Festigkeit quer zu den Schichten, mit vollen Wänden und Füllung innen, und hält Streben dick genug für alle Perimeter."
+          }
+        }
+      }
+    },
+    "“%@” has no values across the layers. Choose an FFF material to include layer bonding." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ hat keine Werte quer zu den Schichten. Wähle ein FFF-Material, um die Schichthaftung einzubeziehen."
+          }
+        }
+      }
+    },
+    "Calculated as a print with %d perimeters and %.0f %% infill; its stiffness is compared with a solid block." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Als Druck mit %d Perimetern und %.0f %% Füllung gerechnet; die Steifigkeit bezieht sich auf einen Vollkörper."
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

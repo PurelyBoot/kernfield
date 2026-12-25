@@ -134,11 +134,14 @@ struct FEMResultDisplay: Sendable {
     private let low: SIMD3<Float>
     private let high: SIMD3<Float>
 
+    let source: FEMPartSurface.Source
+
     var showsRealSurface: Bool { !body.indices.isEmpty }
 
     /// `part` is the geometry in millimetres the mesh was made from. It is used only
     /// for voxel meshes, and only where it lies on the mesh.
-    init(nodes: ResultsMeshData, elements: [[Int32]], part: STLMesh?) {
+    init(nodes: ResultsMeshData, elements: [[Int32]], part: STLMesh?, source: FEMPartSurface.Source = .part, highIsSafe: Bool = false) {
+        self.source = source
         self.nodes = nodes
         self.elements = elements
         var body: (vertices: [SIMD3<Float>], indices: [UInt32]) = ([], [])
@@ -147,7 +150,9 @@ struct FEMResultDisplay: Sendable {
         if let part, let grid = FEMVoxelSampler(positions: nodes.vertices, elements: elements) {
             let welded = Self.welded(part)
             if Self.lies(welded.vertices, on: grid),
-               let painted = Self.painted(welded, nodes: nodes, sampler: grid) {
+               var painted = Self.painted(welded, nodes: nodes, sampler: grid) {
+                // Corners of single cells stick out of the smooth shape and carry no load.
+                if source != .part { painted.scalars = Self.withoutHarmlessSpecks(painted, highIsSafe: highIsSafe) }
                 body = welded
                 surface = painted
                 sampler = grid
@@ -412,6 +417,20 @@ struct FEMResultDisplay: Sendable {
 
     // MARK: Real surface
 
+    /// Fills spots that look safer than everything around them. No value becomes safer.
+    static func withoutHarmlessSpecks(_ mesh: ResultsMeshData, highIsSafe: Bool) -> [Float] {
+        func spread(_ values: [Float], largest: Bool) -> [Float] {
+            var out = values
+            for corner in stride(from: 0, to: mesh.indices.count - 2, by: 3) {
+                let t = (Int(mesh.indices[corner]), Int(mesh.indices[corner + 1]), Int(mesh.indices[corner + 2]))
+                let v = largest ? max(values[t.0], values[t.1], values[t.2]) : min(values[t.0], values[t.1], values[t.2])
+                for i in [t.0, t.1, t.2] { out[i] = largest ? max(out[i], v) : min(out[i], v) }
+            }
+            return out
+        }
+        return spread(spread(mesh.scalars, largest: !highIsSafe), largest: highIsSafe)
+    }
+
     private static func edgeKey(_ a: Int, _ b: Int) -> UInt64 { UInt64(min(a, b)) << 32 | UInt64(max(a, b)) }
 
     private static func value(_ weights: FEMVoxelSampler.Weights, nodes: ResultsMeshData) -> (displacement: SIMD3<Float>, scalar: Float) {
@@ -426,7 +445,7 @@ struct FEMResultDisplay: Sendable {
     }
 
     /// Shared corners, in metres.
-    private static func welded(_ part: STLMesh) -> (vertices: [SIMD3<Float>], indices: [UInt32]) {
+    static func welded(_ part: STLMesh) -> (vertices: [SIMD3<Float>], indices: [UInt32]) {
         var known: [SIMD3<Float>: UInt32] = [:]
         var vertices: [SIMD3<Float>] = []
         var indices: [UInt32] = []
@@ -470,8 +489,15 @@ struct FEMResultDisplay: Sendable {
         mesh.scalars.reserveCapacity(fine.vertices.count)
         var displacements: [SIMD3<Float>] = []
         displacements.reserveCapacity(fine.vertices.count)
+        // Printed parts lose a few thin edges of their design.
+        var spare = fine.vertices.count / 100
         for vertex in fine.vertices {
-            guard let weights = sampler.weights(at: vertex, reach: 3) else { return nil }
+            var found = sampler.weights(at: vertex, reach: 3)
+            if found == nil, spare > 0 {
+                spare -= 1
+                found = sampler.weights(at: vertex, reach: 10)
+            }
+            guard let weights = found else { return nil }
             let value = value(weights, nodes: nodes)
             mesh.scalars.append(value.scalar)
             displacements.append(value.displacement)
@@ -482,7 +508,7 @@ struct FEMResultDisplay: Sendable {
 
     /// Splits long edges, so large flat faces also carry the colours of the mesh.
     /// Both neighbours split a shared edge alike; no gaps appear.
-    private static func refined(_ body: (vertices: [SIMD3<Float>], indices: [UInt32]), edge: Float) -> (vertices: [SIMD3<Float>], indices: [UInt32]) {
+    static func refined(_ body: (vertices: [SIMD3<Float>], indices: [UInt32]), edge: Float) -> (vertices: [SIMD3<Float>], indices: [UInt32]) {
         var vertices = body.vertices, indices = body.indices
         var area: Float = 0
         for corner in stride(from: 0, to: indices.count - 2, by: 3) {
