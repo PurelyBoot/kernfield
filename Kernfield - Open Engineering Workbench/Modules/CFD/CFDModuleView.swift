@@ -1072,6 +1072,8 @@ struct CFDModuleView: View {
                         CFDInternalFlowResultView(result: duct)
                         CFDFanCurveView(result: duct)
                         CFDWallAndZoneResultsView()
+                        Divider()
+                        CFDHeatTransferView(casePath: model.openFOAMCasePath)
                     } else if let forces = model.forceCoefficients {
                         Divider()
                         Label(
@@ -1137,6 +1139,8 @@ struct CFDModuleView: View {
                         }
                         Divider()
                         CFDPartForcesView(casePath: model.openFOAMCasePath, forces: forces)
+                        Divider()
+                        CFDHeatTransferView(casePath: model.openFOAMCasePath)
                         Divider()
                         ForceHistoryChartView(result: forces)
                         CFDEvaluationBlendView(result: forces, settings: $model.cfdSettings.evaluationBlend)

@@ -397,6 +397,23 @@ snappyHexMesh drops most layers) and `correct` scales them with the measured y‚Å
 shoots rays through the material and clusters short hits.
 `PreviewBoxLayer` draws the boxes and their handles in the geometry view.
 
+### Heat transfer between flow and body
+
+- A finished flow is the input; its mesh and forces are never touched. A second case in
+  `<case>/heat` runs `foamMultiRun` with the regions `fluid` (mesh, `U`, turbulence and
+  flux of the flow, `flow no`) and `solid` (own snappyHexMesh inside the same STL).
+  Constant density makes the volume flux of the flow run a mass flux.
+- `CFDHeatBody` turns the triangles outwards, finds one point in every piece of material and
+  splits the wall of a duct from its dry outside at the rims of the openings.
+  `CFDHeatCaseWriter` writes all files, `OpenFOAMHeatPipeline` meshes, checks the meshed
+  volume against the STL, solves and exports, `CFDHeatResult` reads `kernfield-heat.json`.
+- The two meshes meet at `mappedWall` patches (`intersection`) and need not match.
+  Temperature and heat flux are coupled with `coupledTemperature`.
+- A watcher ends the run once the mean body temperature and the heat flow stand still;
+  residuals stay high because of the gradient limiters. The balance of both sides is shown.
+- The Results module merges both volumes (`ResultsSource.Kind.heat`), so one section shows
+  the temperature in fluid and material.
+
 ### Results module
 
 - `ResultsWorkspace` holds up to four `ResultsDataset`s. CFD comes from the volume

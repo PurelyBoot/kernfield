@@ -26,6 +26,7 @@ struct ValidationGuide {
         switch id {
         case "cfd.cube": return 11
         case "cfd.sphere.laminar", "cfd.radiator": return 3
+        case "cfd.heat.sphere": return 4
         case "cfd.pipe.laminar": return 2
         case "cfd.pipe.turbulent": return 4
         case "cfd.mrf": return 28
@@ -44,6 +45,8 @@ struct ValidationGuide {
             return .init(quantity: L("Drag coefficient Cd"), explanation: L("Air flows against a cube. The flow separates at its sharp edges, so its drag is well known from measurements. Checks drag of blunt bodies."))
         case "cfd.sphere.laminar":
             return .init(quantity: L("Drag coefficient Cd"), explanation: L("A sphere in slow, smooth flow. Checks the flow solution without the influence of a turbulence model."))
+        case "cfd.heat.sphere":
+            return .init(quantity: L("Nusselt number Nu"), explanation: L("A sphere with a heat source inside is cooled by a slow flow. Checks the heat transfer between body and fluid."))
         case "cfd.pipe.laminar":
             return .init(quantity: L("Pressure loss"), explanation: L("Slow flow through a straight pipe. The pressure loss follows from an exact formula. Checks internal flows with inlet and outlet."))
         case "cfd.pipe.turbulent":

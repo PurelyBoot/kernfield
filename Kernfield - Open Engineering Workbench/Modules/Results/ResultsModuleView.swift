@@ -128,7 +128,7 @@ struct ResultsModuleView: View {
                             Picker("Case", selection: Binding(get: { slot.path }, set: { path in Task { await work.open(path, in: slot.id) } })) {
                                 Text("Choose a case").tag("")
                                 ForEach(work.sources) { source in
-                                    Label(source.name, systemImage: source.kind == .cfd ? "wind" : "cube").tag(source.path)
+                                    Label(source.name, systemImage: source.kind == .cfd ? "wind" : source.kind == .heat ? "thermometer.medium" : "cube").tag(source.path)
                                 }
                             }
                             .labelsHidden()

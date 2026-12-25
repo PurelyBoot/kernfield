@@ -58,7 +58,7 @@ enum RemoteWorkingCopy {
           if [ -n "$kf_need" ] && [ -n "$kf_free" ] && [ "$kf_free" -gt $(( kf_need * 4 + 2097152 )) ]; then \
             kf_scratch="$kf_root/$(printf '%s' "$kf_src" | md5sum | cut -c1-12)"; \
             rm -rf "$kf_scratch"; \
-            if mkdir -p "$kf_scratch" && ( set -o pipefail; { tar -C "$kf_src" --warning=no-file-changed --exclude='./processor*' --exclude='./VTK' --exclude='./log.*' --exclude='./.kernfield.*' -cf - .; [ $? -le 1 ]; } | tar -C "$kf_scratch" -xf - ) && touch "$kf_scratch/\(markerName)" && cd "$kf_scratch"; then \
+            if mkdir -p "$kf_scratch" && ( set -o pipefail; { tar -C "$kf_src" --warning=no-file-changed --exclude='./processor*' --exclude='./VTK' --exclude='./heat' --exclude='./log.*' --exclude='./.kernfield.*' -cf - .; [ $? -le 1 ]; } | tar -C "$kf_scratch" -xf - ) && touch "$kf_scratch/\(markerName)" && cd "$kf_scratch"; then \
               echo "Kernfield: working copy on the VM disk: $kf_scratch"; \
               rm -rf "$kf_src"/processor[0-9]*; \
             else \

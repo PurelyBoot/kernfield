@@ -95,7 +95,7 @@ final class ResultsWorkspace {
     }
     /// Vorticity can be worked out for every flow volume.
     var canAddVortexFields: Bool {
-        openSlots.contains { $0.dataset?.flow != nil && $0.dataset?.volume != nil && $0.dataset?.states.first?.volumeFields.contains { $0.id == "Q" } == false }
+        openSlots.contains { $0.dataset?.flow != nil && $0.dataset?.volume != nil && $0.dataset?.states.first.map { s in s.volumeFields.contains { $0.id == "Ux" } && !s.volumeFields.contains { $0.id == "Q" } } == true }
     }
 
     // MARK: Opening

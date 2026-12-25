@@ -11,7 +11,7 @@ import simd
 
 /// A finished case that can be opened.
 struct ResultsSource: Identifiable, Hashable, Sendable {
-    enum Kind: String, Sendable { case cfd, fem }
+    enum Kind: String, Sendable { case cfd, fem, heat }
     var kind: Kind
     var path: String
     var name: String
@@ -24,9 +24,17 @@ struct ResultsSource: Identifiable, Hashable, Sendable {
         var seen: Set<String> = []
         let folders = roots.flatMap { (try? files.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? [] }
             + paths.map { URL(fileURLWithPath: $0) }
-        return folders.compactMap { folder -> ResultsSource? in
+        func date(_ url: URL) -> Date { (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast }
+        /// Temperatures lie in a folder of their own inside the flow case.
+        func heat(in folder: URL) -> ResultsSource? {
+            let own = folder.appendingPathComponent(CFDHeatCaseWriter.folderName), result = own.appendingPathComponent(CFDHeatResult.fileName)
+            guard files.fileExists(atPath: result.path), files.fileExists(atPath: own.appendingPathComponent("VTK/solid").path) else { return nil }
+            return ResultsSource(kind: .heat, path: own.standardizedFileURL.path, name: L("\(folder.lastPathComponent) · temperature"), modifiedAt: date(result))
+        }
+        return folders.flatMap { folder -> [ResultsSource] in
             let path = folder.standardizedFileURL.path
-            guard seen.insert(path).inserted else { return nil }
+            guard seen.insert(path).inserted else { return [] }
+            if folder.lastPathComponent == CFDHeatCaseWriter.folderName, let own = heat(in: folder.deletingLastPathComponent()) { return [own] }
             let frd = folder.appendingPathComponent("\(CalculiXCaseBuilder.jobName).frd")
             let kind: Kind, marker: URL
             if files.fileExists(atPath: frd.path) {
@@ -34,9 +42,9 @@ struct ResultsSource: Identifiable, Hashable, Sendable {
             } else if files.fileExists(atPath: folder.appendingPathComponent("system/controlDict").path),
                       let surface = OpenFOAMSurfacePreviewPipeline.findPreferredSurfaceVTK(in: path) {
                 (kind, marker) = (.cfd, surface)
-            } else { return nil }
-            let date = (try? marker.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-            return ResultsSource(kind: kind, path: path, name: folder.lastPathComponent, modifiedAt: date ?? .distantPast)
+            } else { return [heat(in: folder)].compactMap { $0 } }
+            let own = ResultsSource(kind: kind, path: path, name: folder.lastPathComponent, modifiedAt: date(marker))
+            return [own] + (kind == .cfd ? [heat(in: folder)].compactMap { $0 } : [])
         }
         .sorted { $0.modifiedAt > $1.modifiedAt }
     }
@@ -95,6 +103,7 @@ struct ResultsDataset: Sendable {
         switch source.kind {
         case .cfd: return try loadCFD(source, onProgress: onProgress)
         case .fem: return try loadFEM(source)
+        case .heat: return try loadHeat(source, onProgress: onProgress)
         }
     }
 
@@ -210,6 +219,62 @@ struct ResultsDataset: Sendable {
             sum += value
             return SIMD2(Double(sign * (ends.0 + Float(i + 1) * step)) * 1000, sum)
         }
+    }
+
+    // MARK: Heat
+
+    /// Fluid and body as one volume, so that a section shows the temperature through both.
+    private static func loadHeat(_ source: ResultsSource, onProgress: ((Double) -> Void)?) throws -> ResultsDataset {
+        let folder = URL(fileURLWithPath: source.path), casePath = folder.deletingLastPathComponent().path
+        guard let result = CFDHeatResult.load(casePath: casePath) else { throw CFDHeatError.unavailable(L("The heat calculation left no readable result.")) }
+        func files(_ path: String) -> [URL] {
+            ((try? FileManager.default.contentsOfDirectory(at: folder.appendingPathComponent(path), includingPropertiesForKeys: nil)) ?? []).sorted { $0.path < $1.path }
+        }
+        func patches(_ region: String) -> [URL] {
+            files("VTK/\(region)").filter(\.hasDirectoryPath).flatMap { files("VTK/\(region)/\($0.lastPathComponent)") }.filter { $0.pathExtension == "vtk" }
+        }
+        func body(_ region: String, where isWanted: (String) -> Bool) throws -> [VTKPolyData] {
+            try patches(region).filter { isWanted($0.deletingLastPathComponent().lastPathComponent) }.map { try VTKLegacyPolyDataReader().read(from: $0) }
+        }
+        let inflow = Float(result.fluid.temperatureCelsius)
+        // The fluid side of the wall has the finer mesh; dry faces exist in the body only.
+        let wet = try body("fluid") { _ in true }
+        let dry = try body("solid") { $0 == CFDHeatBody.outsidePatch }
+        var points: [SIMD3<Float>] = [], indices: [UInt32] = [], wall: [Float] = [], flux: [Float] = []
+        for (parts, sign) in [(wet, Float(1)), (dry, Float(-1))] {
+            for part in parts {
+                guard let t = part.pointScalars["T"], t.count == part.points.count else { continue }
+                indices += part.indices.map { $0 + UInt32(points.count) }
+                points += part.points
+                wall += t.map { $0 - 273.15 }
+                flux += part.pointScalars["wallHeatFlux"].flatMap { $0.count == t.count ? $0.map { $0 * sign } : nil } ?? .init(repeating: 0, count: t.count)
+            }
+        }
+        var corners: [Int32] = [], starts: [Int32] = [0], all: [SIMD3<Float>] = [], values: [Float] = []
+        for (k, region) in ["fluid", "solid"].enumerated() {
+            guard let url = files("VTK/\(region)").last(where: { $0.pathExtension == "vtk" }) else { continue }
+            var scanner = VTKLegacyScanner(data: try Data(contentsOf: url, options: .mappedIfSafe))
+            let document = VTKLegacyDocument.parse(&scanner, keepsCells: true) { onProgress?((Double(k) + $0) / 2) }
+            let part = try FieldVolume(vtk: document)
+            guard let t = document.pointArrays.first(where: { $0.name == "T" && $0.components == 1 })?.values, t.count == part.points.count else { continue }
+            corners += part.corners.map { $0 + Int32(all.count) }
+            starts += part.starts.dropFirst().map { $0 + starts[starts.count - 1] }
+            all += part.points
+            values += t.map { $0 - 273.15 }
+        }
+        let meta = OpenFOAMStreamlinesPipeline.loadCaseMetadata(casePath: casePath)
+        let direction = meta.flatMap { CFDFlowDirection(rawValue: $0.flowDirection) } ?? .plusX
+        let up = (meta?.upDirection.flatMap(CFDUpDirection.init(rawValue:)) ?? .automatic(for: direction)).resolved(for: direction)
+        var state = ResultsState(name: L("Temperature"))
+        func temperature(_ values: [Float]) -> ResultsField { ResultsField(id: "T", title: L("Temperature"), unit: "°C", values: values) }
+        if !values.isEmpty { state.volumeFields = [temperature(values)] }
+        let coefficient = zip(flux, wall).map { abs($1 - inflow) > 0.01 ? $0 / ($1 - inflow) : 0 }
+        state.surfaceFields = [temperature(wall),
+                               ResultsField(id: "q", title: L("Heat flux from the body"), unit: "W/m²", values: flux),
+                               ResultsField(id: "h", title: L("Heat transfer coefficient"), unit: "W/(m²·K)", values: coefficient)]
+        return ResultsDataset(source: source, volume: all.isEmpty ? nil : FieldVolume(points: all, corners: corners, starts: starts),
+                              surface: FieldSurface(points: points, indices: indices), states: [state],
+                              flow: Flow(direction: direction, up: up, speed: result.velocity, density: result.fluid.density))
     }
 
     // MARK: FEM

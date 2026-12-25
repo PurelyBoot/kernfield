@@ -36,6 +36,12 @@ enum CFDValidationCases {
                 }
             },
             ValidationCase(
+                id: "cfd.heat.sphere", moduleID: "cfd.openfoam",
+                title: L("Heated sphere in laminar flow at Re = 100: heat transfer"),
+                reference: L("Whitaker: Nu = 2 + (0.4·Re^½ + 0.06·Re^⅔)·Pr^0.4 with Pr = 0.71"),
+                expected: 2 + (0.4 * 10 + 0.06 * pow(100, 2.0 / 3)) * pow(0.71, 0.4), tolerance: 0.10, unit: "Nu", needsCompute: true
+            ) { model in try await sphereNusselt(model: model) },
+            ValidationCase(
                 id: "cfd.pipe.laminar", moduleID: "cfd.openfoam",
                 title: L("Laminar pipe Ø 20 × 400 mm, Re = 100: pressure loss"),
                 reference: L("Hagen–Poiseuille 64/Re·L/D plus inlet loss 1.20 + 38/Re (Chen 1973)"),
@@ -123,7 +129,7 @@ enum CFDValidationCases {
     static func runCase<Value>(
         model: WorkbenchModel, name: String, triangles: [STLIntegrity.Triangle], settings: CFDAnalysisSettings, pose: CFDBodyPose? = nil,
         domain customDomain: ComputationalDomain? = nil,
-        evaluate: (OpenFOAMSolverAdapter, String, STLBoundingBox) throws -> Value
+        evaluate: (OpenFOAMSolverAdapter, String, STLBoundingBox) async throws -> Value
     ) async throws -> Value {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("KernfieldValidation-\(name)-\(UUID().uuidString)", isDirectory: true)
@@ -168,15 +174,36 @@ enum CFDValidationCases {
         ) { message, fraction in run?.report(message, fraction: fraction, stage: .solve) }
         try run?.begin(.evaluate)
         await run?.collectSolverHistory()
-        return try evaluate(adapter, caseURL.path, box)
+        return try await evaluate(adapter, caseURL.path, box)
+    }
+
+    /// Aluminium sphere with a heat source inside; Nusselt number on its diameter.
+    @MainActor
+    static func sphereNusselt(model: WorkbenchModel) async throws -> Double {
+        var settings = settings(referenceArea: .pi / 4 * 0.01)
+        settings.turbulenceModel = CFDTurbulenceModel.laminar.rawValue
+        settings.fluid = .custom
+        settings.dynamicViscosity = settings.fluidDensity * settings.inletVelocity * 0.1 / 100
+        settings.heat.customHeatCapacity = 1000
+        settings.heat.customConductivity = settings.dynamicViscosity * 1000 / 0.71
+        let heat = settings.heat
+        return try await runCase(model: model, name: "heated_sphere", triangles: sphere(diameter: 100), settings: settings) { _, casePath, _ in
+            let result = try await OpenFOAMHeatPipeline(compute: model.computeBackend, settings: model.computeSettings).run(casePath: casePath, heat: heat) { message, fraction in
+                model.validationRun?.report(message, fraction: fraction, stage: .solve)
+            }
+            guard let h = result.coefficient else { throw EvaluationError.noHeatFlow }
+            model.validationRun?.note(L("Heat balance error"), String(format: "%.2f %%", result.imbalance * 100))
+            return h * 0.1 / result.fluid.conductivity
+        }
     }
 
     enum EvaluationError: LocalizedError {
-        case noDuctResult, noTorque, noCoreFlow
+        case noDuctResult, noTorque, noCoreFlow, noHeatFlow
         var errorDescription: String? {
             switch self {
             case .noDuctResult: return L("The case has no pressure and flow at its openings.")
             case .noTorque: return L("The case has no torque of the rotating part.")
+            case .noHeatFlow: return L("No heat flows between body and fluid.")
             case .noCoreFlow: return L("The case has no flow through the radiator core.")
             }
         }

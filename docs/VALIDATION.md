@@ -17,6 +17,7 @@ tolerance · test*.
 |---|---|---|---|
 | Cube face-on, 100 mm, 20 m/s, simpleFoam k-ω SST | Hoerner: Cd ≈ 1.05 | ±15 % | Settings → Validation (`cfd.cube`), end-to-end OpenFOAM |
 | Sphere, laminar, Re = 100 | Schiller–Naumann: Cd = 1.09 | ±10 % | Settings → Validation (`cfd.sphere.laminar`), end-to-end OpenFOAM |
+| Heated aluminium sphere, laminar, Re = 100, Pr = 0.71: Nusselt number | Whitaker: Nu = 6.62 | ±10 % | Settings → Validation (`cfd.heat.sphere`), end-to-end OpenFOAM |
 | Laminar pipe Ø 20 × 400 mm, Re = 100: pressure loss | Hagen–Poiseuille plus inlet loss (Chen 1973) | ±5 % | Settings → Validation (`cfd.pipe.laminar`), end-to-end OpenFOAM |
 | Turbulent pipe Ø 50 × 2000 mm, Re = 10⁵: pressure loss | Prandtl–Kármán λ = 0.0180 plus developing profile | ±15 % | Settings → Validation (`cfd.pipe.turbulent`), end-to-end OpenFOAM |
 | Radiator core in free flow, K = 1 | actuator disc: v = U/(1 + K/4) = 8 m/s | ±5 % | Settings → Validation (`cfd.radiator`), end-to-end OpenFOAM |
@@ -43,6 +44,23 @@ are offered in the UI; end-to-end Cd checks still use k-ω SST.
 | Two STEP boxes sharing a face | fused into 1 closed solid, V = 3000 mm³ | 1 mm³ | `WatertightGeometryTests.testTouchingSTEPBodiesAreFusedExactly` |
 | Body resting on a fixed ground, cell size 10 mm, height 48 mm | floor raised by cellSize/16 = 0.625 mm, capped at 2 % of the height; a body above the floor is unchanged | 1e-12 mm | `GroundContactTests.testFloorIsRaisedIntoABodyRestingOnIt` |
 | Real STEP (opt-in via `TEST_RUNNER_KERNFIELD_FUSE_STEP`/`_STL`) | fewer problem edges after fusing | — | `WatertightGeometryTests.testRealSTEPIfProvided` |
+
+### Heat transfer results with OpenFOAM 13 (25 December 2026)
+
+| Case | Result | Reference | Deviation |
+|---|---|---|---|
+| Heated sphere, Re = 100 | Nu 6.74 | Whitaker 6.62 | 1.8 % |
+| Laminar pipe Ø 20 × 100 mm, wall at 60 °C, developing flow | Nu 8.17 | Baehr–Stephan 8.08 | 1.1 % |
+| Same pipe, 2 W in the wall, outside cooled with 20 W/(m²·K) | 0.699 W to the air, 1.301 W outside | sum 2 W | 0.01 % |
+| Aluminium block 100 × 60 × 20 mm, 50 W, 20 m/s, k-ω SST | 49.3 W reach the air | 50 W | 1.5 % |
+| Same block as half model | 48.9 W, h 101 instead of 97 W/(m²·K) | 50 W | 2.2 % |
+| Two bodies, one turning in a rotating air zone, 55 W | 54.0 W reach the air | 55 W | 1.8 % |
+| Two bodies on fixed ground, two materials, Spalart–Allmaras | 74.2 W to the air, 75.3 W out of the bodies | equal | 1.5 % |
+| Turbulent pipe Ø 20 × 100 mm, Re = 20,500, k-ω SST, y⁺ < 1 | Nu 60.6 | Gnielinski with entry length 69.6 | 13 % |
+
+The gap between both sides of the wall comes from two meshes that do not match at edges; it
+shrinks with finer cells. The correlation for the turbulent pipe is itself only good to about
+10 %, and more so for a pipe five diameters long.
 
 ### CFD results with OpenFOAM 13 (22 December 2026)
 

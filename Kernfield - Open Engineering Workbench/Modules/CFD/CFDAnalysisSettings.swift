@@ -458,6 +458,8 @@ struct CFDAnalysisSettings: Equatable, Codable, Sendable {
     var forceBreakdown = CFDForceBreakdownSettings()
     /// Pump or fan in front of a duct. Evaluation only.
     var fanCurve = CFDFanCurve()
+    /// Heat between flow and body, calculated after the flow.
+    var heat = CFDHeatSettings()
 
     /// The symmetry plane only exists for the wind-tunnel case.
     var appliesSymmetryPlane: Bool { usesSymmetryPlane && caseKind == .externalFlow }
@@ -635,7 +637,7 @@ struct CFDAnalysisSettings: Equatable, Codable, Sendable {
         case flowStartMode, animationFrameCount, runUntilConverged, maximumIterations
         case meshTopology, evaluationBlend
         case usesSymmetryPlane, rotatingParts, porousZones
-        case refinementBoxes, wallLayers, forceBreakdown, fanCurve
+        case refinementBoxes, wallLayers, forceBreakdown, fanCurve, heat
     }
 
     init(
@@ -731,6 +733,7 @@ struct CFDAnalysisSettings: Equatable, Codable, Sendable {
         wallLayers = (try? c.decodeIfPresent(CFDWallLayerSettings.self, forKey: .wallLayers)) ?? CFDWallLayerSettings()
         forceBreakdown = (try? c.decodeIfPresent(CFDForceBreakdownSettings.self, forKey: .forceBreakdown)) ?? CFDForceBreakdownSettings()
         fanCurve = (try? c.decodeIfPresent(CFDFanCurve.self, forKey: .fanCurve)) ?? CFDFanCurve()
+        heat = (try? c.decodeIfPresent(CFDHeatSettings.self, forKey: .heat)) ?? CFDHeatSettings()
     }
 
     func encode(to encoder: Encoder) throws {
@@ -775,6 +778,7 @@ struct CFDAnalysisSettings: Equatable, Codable, Sendable {
         try c.encode(wallLayers, forKey: .wallLayers)
         try c.encode(forceBreakdown, forKey: .forceBreakdown)
         try c.encode(fanCurve, forKey: .fanCurve)
+        try c.encode(heat, forKey: .heat)
     }
 
     /// Top-level setting names that differ (for messages, not for logic).

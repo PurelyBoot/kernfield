@@ -6,7 +6,7 @@ simple part), set up CFD or FEM, run OpenFOAM or CalculiX in a managed Linux
 environment, inspect the results in the app and keep a traceable record of
 which geometry and settings produced them.
 
-[Version 1.14 · Forces per assembly and results side by side](docs/Release-1.14.md)
+[Version 1.15 · Heat transfer between flow and part](docs/Release-1.15.md)
 
 > **Status: test version.** CFD, FEM and Thermal are **stable**: their
 > reference cases run end-to-end with the real solvers from Settings →
@@ -187,6 +187,11 @@ in a small panel:
   the planned Δt): prism layers are 5–30× thinner than the cells Δt is sized
   for, and a fixed Δt let them start at Co ≈ 8 and diverge. Writes and vortex
   frames follow physical time.
+- **Heat transfer:** how hot a part gets in the calculated flow. Heat sources in watts or
+  fixed temperatures act on the whole body or in boxes, other materials in boxes, and ducts
+  can give off heat to the outside. The temperature is solved in fluid and material at once,
+  on top of the finished flow. Shows the hottest place, heat flow, heat transfer
+  coefficient, thermal resistance and heat balance, and sections through both.
 - **Results:**
   - Force coefficients, time-averaged for transient runs, with a Cd/Cl history
     chart.
@@ -565,8 +570,9 @@ The shared scheme runs tests in English (`KERNFIELD_LANGUAGE=english`).
   1.14 contain pressure only until **Calculate friction** has run.
 - CFD is incompressible and its meshes do not move: rotating parts use a moving
   reference frame or a wall speed.
-- FEM has no shell elements. Bolts are axial springs without bending. CFD does not
-  solve heat transfer between air and solids (CHT).
+- FEM has no shell elements. Bolts are axial springs without bending. Heat
+  transfer between flow and body leaves out buoyancy and radiation, takes the flow as
+  calculated without heat, and needs touching or overlapping bodies joined in CAD.
 - Angle-of-attack studies pitch the body in the case. The freestream, drag and
   lift directions stay fixed.
 - Splines and NACA profiles are not deformed by the sketch solver; other

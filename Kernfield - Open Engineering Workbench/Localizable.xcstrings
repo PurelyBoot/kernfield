@@ -69050,6 +69050,776 @@
           }
         }
       }
+    },
+    "%.1f °C on average, %.1f °C at most" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "im Mittel %.1f °C, höchstens %.1f °C"
+          }
+        }
+      }
+    },
+    "%@ · temperature" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · Temperatur"
+          }
+        }
+      }
+    },
+    "%@: enter a valid value." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: Bitte einen gültigen Wert eingeben."
+          }
+        }
+      }
+    },
+    "%@: maximum" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: Maximum"
+          }
+        }
+      }
+    },
+    "%@: mean" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: Mittelwert"
+          }
+        }
+      }
+    },
+    "Add at least one heat source." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bitte mindestens eine Wärmequelle hinzufügen."
+          }
+        }
+      }
+    },
+    "Add heat source" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wärmequelle hinzufügen"
+          }
+        }
+      }
+    },
+    "Add other material" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anderes Material hinzufügen"
+          }
+        }
+      }
+    },
+    "Calculate temperatures" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temperaturen berechnen"
+          }
+        }
+      }
+    },
+    "Calculate the flow first. The heat calculation builds on it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bitte zuerst die Strömung berechnen. Die Wärmerechnung baut darauf auf."
+          }
+        }
+      }
+    },
+    "Calculating temperatures · iteration %lld of at most %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temperaturen werden berechnet · Iteration %lld von höchstens %lld"
+          }
+        }
+      }
+    },
+    "Calculating temperatures…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temperaturen werden berechnet…"
+          }
+        }
+      }
+    },
+    "Check the values of the heat calculation." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bitte die Werte der Wärmerechnung prüfen."
+          }
+        }
+      }
+    },
+    "Conductivity [W/(m·K)]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wärmeleitfähigkeit [W/(m·K)]"
+          }
+        }
+      }
+    },
+    "Conductivity of the fluid [W/(m·K)]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wärmeleitfähigkeit des Fluids [W/(m·K)]"
+          }
+        }
+      }
+    },
+    "Fixed temperature [°C]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feste Temperatur [°C]"
+          }
+        }
+      }
+    },
+    "Heat balance error" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fehler der Wärmebilanz"
+          }
+        }
+      }
+    },
+    "Heat calculation cancelled." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wärmerechnung abgebrochen."
+          }
+        }
+      }
+    },
+    "Heat calculation finished: %@ °C at the hottest place." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wärmerechnung fertig: %@ °C an der heißesten Stelle."
+          }
+        }
+      }
+    },
+    "Heat capacity of the fluid [J/(kg·K)]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wärmekapazität des Fluids [J/(kg·K)]"
+          }
+        }
+      }
+    },
+    "Heat flux from the body" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wärmestromdichte vom Bauteil"
+          }
+        }
+      }
+    },
+    "Heat output [W]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wärmeleistung [W]"
+          }
+        }
+      }
+    },
+    "Heat source" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wärmequelle"
+          }
+        }
+      }
+    },
+    "Heat source %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wärmequelle %lld"
+          }
+        }
+      }
+    },
+    "Heat sources" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wärmequellen"
+          }
+        }
+      }
+    },
+    "Heat that leaves through the dry outer faces. Still air takes about 5 to 10 W/(m²·K); 0 means insulated." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wärme, die über die trockenen Außenflächen abfließt. Ruhende Luft nimmt etwa 5 bis 10 W/(m²·K) auf; 0 bedeutet isoliert."
+          }
+        }
+      }
+    },
+    "Heat to the fluid" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wärme ans Fluid"
+          }
+        }
+      }
+    },
+    "Heat to the surroundings" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wärme an die Umgebung"
+          }
+        }
+      }
+    },
+    "Heat transfer" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wärmeübergang"
+          }
+        }
+      }
+    },
+    "Heat transfer coefficient" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wärmeübergangskoeffizient"
+          }
+        }
+      }
+    },
+    "Hottest place in the body" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Heißeste Stelle im Bauteil"
+          }
+        }
+      }
+    },
+    "How hot the body gets in this flow. The temperature is calculated in the fluid and in the material at once, on top of the finished flow." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wie heiß das Bauteil in dieser Strömung wird. Die Temperatur wird im Fluid und im Material gleichzeitig berechnet, auf Grundlage der fertigen Strömung."
+          }
+        }
+      }
+    },
+    "Inflow temperature" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zuströmtemperatur"
+          }
+        }
+      }
+    },
+    "Kind" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Art"
+          }
+        }
+      }
+    },
+    "Material inside this box conducts differently from the rest of the body, for example a plastic holder." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Material in diesem Quader leitet anders als der Rest des Bauteils, zum Beispiel ein Halter aus Kunststoff."
+          }
+        }
+      }
+    },
+    "Material of the body" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Material des Bauteils"
+          }
+        }
+      }
+    },
+    "Mean body temperature" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mittlere Bauteiltemperatur"
+          }
+        }
+      }
+    },
+    "Mean wall temperature" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mittlere Wandtemperatur"
+          }
+        }
+      }
+    },
+    "Meshing the body failed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Bauteil konnte nicht vernetzt werden."
+          }
+        }
+      }
+    },
+    "Meshing the body…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bauteil wird vernetzt…"
+          }
+        }
+      }
+    },
+    "No point inside the material was found." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es wurde kein Punkt im Material gefunden."
+          }
+        }
+      }
+    },
+    "Outside heat transfer [W/(m²·K)]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wärmeübergang außen [W/(m²·K)]"
+          }
+        }
+      }
+    },
+    "Outside temperature [°C]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Außentemperatur [°C]"
+          }
+        }
+      }
+    },
+    "Own cell size in the body [mm]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eigene Zellgröße im Bauteil [mm]"
+          }
+        }
+      }
+    },
+    "Own value" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eigener Wert"
+          }
+        }
+      }
+    },
+    "Preparing the body…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bauteil wird vorbereitet…"
+          }
+        }
+      }
+    },
+    "Radiation is left out. A dark surface at this temperature could give off up to %.3g W more." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wärmestrahlung ist nicht enthalten. Eine dunkle Oberfläche könnte bei dieser Temperatur bis zu %.3g W zusätzlich abgeben."
+          }
+        }
+      }
+    },
+    "Reading temperatures…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temperaturen werden gelesen…"
+          }
+        }
+      }
+    },
+    "Settled after %d iterations; the heat balance closes within %.1f %%." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach %d Iterationen eingeschwungen; die Wärmebilanz geht auf %.1f %% auf."
+          }
+        }
+      }
+    },
+    "Show temperatures" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temperaturen anzeigen"
+          }
+        }
+      }
+    },
+    "The body mesh is empty. Choose a smaller cell size for the body." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Bauteilnetz ist leer. Bitte eine kleinere Zellgröße für das Bauteil wählen."
+          }
+        }
+      }
+    },
+    "The body mesh leaks through the surface. Choose a smaller cell size for the body or check the geometry for gaps." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Bauteilnetz läuft durch die Oberfläche nach außen. Bitte eine kleinere Zellgröße für das Bauteil wählen oder die Geometrie auf Lücken prüfen."
+          }
+        }
+      }
+    },
+    "The body surface is not closed, so there is no inside that could conduct heat. A flow volume without its walls cannot be used either." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Bauteiloberfläche ist nicht geschlossen, es gibt also kein Inneres, das Wärme leiten könnte. Auch ein Strömungsvolumen ohne Wände eignet sich nicht."
+          }
+        }
+      }
+    },
+    "The box “%@” contains no material." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Quader „%@“ enthält kein Material."
+          }
+        }
+      }
+    },
+    "The case has no body surface." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Fall hat keine Bauteiloberfläche."
+          }
+        }
+      }
+    },
+    "The flow case holds no volume flux. Run the flow solver again, then the heat calculation." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Strömungsfall enthält keinen Volumenstrom. Bitte die Strömung erneut berechnen, dann die Wärme."
+          }
+        }
+      }
+    },
+    "The flow is so slow that warm fluid would rise noticeably. The real temperatures may be lower or higher." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Strömung ist so langsam, dass warmes Fluid merklich aufsteigen würde. Die echten Temperaturen können niedriger oder höher sein."
+          }
+        }
+      }
+    },
+    "The flow or the inputs changed after this calculation." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strömung oder Eingaben wurden nach dieser Rechnung geändert."
+          }
+        }
+      }
+    },
+    "The flow stays as calculated: buoyancy and radiation are not included, and the fluid keeps its properties at inflow temperature." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Strömung bleibt wie berechnet: Auftrieb und Wärmestrahlung sind nicht enthalten, und das Fluid behält seine Stoffwerte bei Zuströmtemperatur."
+          }
+        }
+      }
+    },
+    "The heat balance is off by %.1f %%. A finer mesh at the wall and in the body helps." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Wärmebilanz weicht um %.1f %% ab. Ein feineres Netz an der Wand und im Bauteil hilft."
+          }
+        }
+      }
+    },
+    "The heat calculation failed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Wärmerechnung ist fehlgeschlagen."
+          }
+        }
+      }
+    },
+    "The heat calculation left no readable result." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Wärmerechnung hat kein lesbares Ergebnis hinterlassen."
+          }
+        }
+      }
+    },
+    "The meshes of flow and body have no common wall." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Netze von Strömung und Bauteil haben keine gemeinsame Wand."
+          }
+        }
+      }
+    },
+    "The temperatures are still changing. Treat them as a first estimate." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Temperaturen ändern sich noch. Bitte nur als erste Schätzung verwenden."
+          }
+        }
+      }
+    },
+    "Thermal conductivities must be greater than zero." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wärmeleitfähigkeiten müssen größer als null sein."
+          }
+        }
+      }
+    },
+    "Thermal resistance" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wärmewiderstand"
+          }
+        }
+      }
+    },
+    "This cell size gives far too many cells in the body. Choose at least %@ mm." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Zellgröße ergibt viel zu viele Zellen im Bauteil. Bitte mindestens %@ mm wählen."
+          }
+        }
+      }
+    },
+    "Wetted wall" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Umströmte Wandfläche"
+          }
+        }
+      }
+    },
+    "Without a value, about four cells fit across the mean wall thickness." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ohne Angabe liegen etwa vier Zellen über der mittleren Wandstärke."
+          }
+        }
+      }
+    },
+    "Heated sphere in laminar flow at Re = 100: heat transfer" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beheizte Kugel in laminarer Strömung bei Re = 100: Wärmeübergang"
+          }
+        }
+      }
+    },
+    "Whitaker: Nu = 2 + (0.4·Re^½ + 0.06·Re^⅔)·Pr^0.4 with Pr = 0.71" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Whitaker: Nu = 2 + (0,4·Re^½ + 0,06·Re^⅔)·Pr^0,4 mit Pr = 0,71"
+          }
+        }
+      }
+    },
+    "No heat flows between body and fluid." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zwischen Bauteil und Fluid fließt keine Wärme."
+          }
+        }
+      }
+    },
+    "Nusselt number Nu" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nußelt-Zahl Nu"
+          }
+        }
+      }
+    },
+    "A sphere with a heat source inside is cooled by a slow flow. Checks the heat transfer between body and fluid." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Kugel mit einer Wärmequelle im Inneren wird von einer langsamen Strömung gekühlt. Prüft den Wärmeübergang zwischen Bauteil und Fluid."
+          }
+        }
+      }
+    },
+    "Only %lld %% of the material was meshed; thin walls are missing or bodies overlap. Choose a smaller cell size for the body, or join overlapping bodies in CAD." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur %lld %% des Materials wurden vernetzt: Dünne Wände fehlen oder Körper überschneiden sich. Bitte eine kleinere Zellgröße für das Bauteil wählen oder die Körper im CAD verbinden."
+          }
+        }
+      }
+    },
+    "Half model: heat flows are doubled to the whole body." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Halbmodell: Die Wärmeströme sind auf das ganze Bauteil verdoppelt."
+          }
+        }
+      }
+    },
+    "The last written moment of the flow is used." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verwendet wird der letzte gespeicherte Zeitpunkt der Strömung."
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

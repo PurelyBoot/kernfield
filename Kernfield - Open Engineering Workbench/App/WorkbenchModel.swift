@@ -277,6 +277,9 @@ final class WorkbenchModel {
     var cfdPorousResults: [CFDPorousZoneResult] = []
     /// Pressure loss and flow split of the loaded internal-flow case.
     var cfdInternalFlowResult: CFDInternalFlowResult?
+    /// Heat calculation of the open case while it runs.
+    var isCFDHeatRunning = false
+    @ObservationIgnored var cfdHeatTask: Task<Void, Never>?
     /// Role of the opening the next click on the model picks; nil while not picking.
     var cfdOpeningPickRole: CFDOpeningRole?
     /// Result of the duct check for the current openings.
@@ -2303,6 +2306,7 @@ final class WorkbenchModel {
         preparedSettings.evaluationBlend = cfdSettings.evaluationBlend
         preparedSettings.forceBreakdown = cfdSettings.forceBreakdown
         preparedSettings.fanCurve = cfdSettings.fanCurve
+        preparedSettings.heat = cfdSettings.heat
         if let built = CFDAnalysisSettings.flowStartMode(ofCaseAt: openFOAMCasePath) {
             preparedSettings.flowStartMode = built
         }
