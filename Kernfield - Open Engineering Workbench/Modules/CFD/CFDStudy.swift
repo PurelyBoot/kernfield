@@ -11,6 +11,8 @@ enum CFDStudyParameter: String, CaseIterable, Identifiable, Codable, Sendable {
     /// The body is pitched nose-up about its centre (span axis) in the case
     /// STL; the freestream, drag and lift directions stay fixed.
     case angleOfAttack
+    /// The body is turned about the up axis: wind from the side.
+    case yaw
     case inletVelocity
     case cellSize
 
@@ -19,6 +21,7 @@ enum CFDStudyParameter: String, CaseIterable, Identifiable, Codable, Sendable {
     var title: String {
         switch self {
         case .angleOfAttack: return L("Angle of attack")
+        case .yaw: return L("Inflow angle (yaw)")
         case .inletVelocity: return L("Inlet velocity")
         case .cellSize: return L("Cell size")
         }
@@ -26,7 +29,7 @@ enum CFDStudyParameter: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var unit: String {
         switch self {
-        case .angleOfAttack: return "°"
+        case .angleOfAttack, .yaw: return "°"
         case .inletVelocity: return "m/s"
         case .cellSize: return "mm"
         }
@@ -37,6 +40,8 @@ enum CFDStudyKind: Codable, Equatable, Sendable {
     case parameter(CFDStudyParameter)
     /// Coarse / medium / fine with refinement ratio √2 in cell size.
     case meshIndependence
+    /// The same case with several turbulence models.
+    case turbulenceModels
     /// Single runs with the current settings (overnight queue).
     case queue
     /// Ride height × pitch × yaw with ClA, CdA and front balance.
@@ -46,6 +51,7 @@ enum CFDStudyKind: Codable, Equatable, Sendable {
         switch self {
         case .parameter(let parameter): return L("Parameter study · \(parameter.title)")
         case .meshIndependence: return L("Mesh independence study")
+        case .turbulenceModels: return L("Turbulence model comparison")
         case .queue: return L("Queue")
         case .aeroMap: return L("Aero map")
         }
@@ -87,6 +93,7 @@ struct CFDStudyJob: Identifiable, Codable, Equatable, Sendable {
     /// Aero map: change of ride height and yaw of the body.
     var rideHeightMillimetres: Double?
     var yawDegrees: Double?
+    var turbulenceModel: String?
 
     var status: CFDStudyJobStatus = .queued
     var casePath: String?
@@ -97,6 +104,14 @@ struct CFDStudyJob: Identifiable, Codable, Equatable, Sendable {
     var momentLength: Double?
     var cells: Int?
     var message: String?
+    /// Drag and lift area [m²] of every assembly.
+    var groupLoads: [CFDStudyGroupLoad]?
+}
+
+struct CFDStudyGroupLoad: Codable, Equatable, Sendable {
+    var name: String
+    var cdA: Double
+    var clA: Double
 }
 
 struct CFDStudy: Codable, Equatable, Sendable {
@@ -112,6 +127,7 @@ struct CFDStudy: Codable, Equatable, Sendable {
             var job = CFDStudyJob(label: "\(parameter.title) \(format(value)) \(parameter.unit)", value: value)
             switch parameter {
             case .angleOfAttack: job.angleOfAttackDegrees = value
+            case .yaw: job.yawDegrees = value
             case .inletVelocity: job.inletVelocity = value
             case .cellSize: job.cellSizeMillimetres = value
             }
@@ -135,6 +151,14 @@ struct CFDStudy: Codable, Equatable, Sendable {
             }
         }
         return CFDStudy(name: name, kind: .aeroMap(setup), jobs: jobs)
+    }
+
+    static func turbulenceModels(_ models: [CFDTurbulenceModel], name: String) -> CFDStudy {
+        CFDStudy(name: name, kind: .turbulenceModels, jobs: models.enumerated().map { index, model in
+            var job = CFDStudyJob(label: model.title, value: Double(index + 1))
+            job.turbulenceModel = model.rawValue
+            return job
+        })
     }
 
     static let meshRefinementRatio = 2.0.squareRoot()

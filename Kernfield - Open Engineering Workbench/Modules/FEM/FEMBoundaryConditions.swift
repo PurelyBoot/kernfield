@@ -91,6 +91,11 @@ enum FEMLoadDirection: String, CaseIterable, Identifiable, Codable, Sendable {
     case minusZ
     /// Components in a local coordinate system (`FEMSurfaceLoad.localComponents`).
     case localSystem
+    /// Free direction in the axes of the part, entered as Fx, Fy, Fz
+    /// (`FEMSurfaceLoad.worldDirection`).
+    case components
+    /// Angle to the face and direction within it (`FEMSurfaceLoad.faceAngle`).
+    case faceAngle
 
     var id: String { rawValue }
 
@@ -105,6 +110,8 @@ enum FEMLoadDirection: String, CaseIterable, Identifiable, Codable, Sendable {
         case .plusZ: return L("+Z (world)")
         case .minusZ: return L("−Z (world)")
         case .localSystem: return L("In local coordinate system")
+        case .components: return L("Three components (x, y, z)")
+        case .faceAngle: return L("At an angle to the face")
         }
     }
 
@@ -122,7 +129,7 @@ enum FEMLoadDirection: String, CaseIterable, Identifiable, Codable, Sendable {
         case .minusZ: return (0, 0, -1)
         // Depends on the coordinate system and, for a cylindrical one, on the
         // node position; see `FEMSurfaceLoad.localDirection`.
-        case .localSystem: return (0, 0, 0)
+        case .localSystem, .components, .faceAngle: return (0, 0, 0)
         }
     }
 
@@ -146,6 +153,29 @@ enum FEMLoadMagnitudeKind: String, CaseIterable, Identifiable, Codable, Sendable
     }
 }
 
+/// Direction of a load relative to its face.
+struct FEMFaceAngle: Codable, Equatable, Sendable {
+    /// 90° pushes straight into the face, 0° slides along it, −90° pulls.
+    var elevationDegrees = 60.0
+    /// Direction within the face, right-handed about its outward normal, from `reference`.
+    var turnDegrees = 0.0
+
+    /// Zero of `turnDegrees`: +X laid into the face, or +Y when the face looks along X.
+    static func reference(normal: SIMD3<Double>) -> (axisName: String, direction: SIMD3<Double>) {
+        let n = simd_normalize(normal)
+        let useY = abs(n.x) > 0.9
+        let axis = useY ? SIMD3<Double>(0, 1, 0) : SIMD3<Double>(1, 0, 0)
+        return (useY ? "+Y" : "+X", simd_normalize(axis - simd_dot(axis, n) * n))
+    }
+
+    func direction(normal: SIMD3<Double>) -> SIMD3<Double> {
+        guard simd_length(normal) > 1e-12 else { return .zero }
+        let n = simd_normalize(normal), u = Self.reference(normal: n).direction, v = simd_cross(n, u)
+        let elevation = elevationDegrees * .pi / 180, turn = turnDegrees * .pi / 180
+        return cos(elevation) * (cos(turn) * u + sin(turn) * v) - sin(elevation) * n
+    }
+}
+
 struct FEMSurfaceLoad: Codable, Equatable, Identifiable, Sendable {
     var id: UUID
     var name: String
@@ -162,6 +192,53 @@ struct FEMSurfaceLoad: Codable, Equatable, Identifiable, Sendable {
     /// the magnitude stays the total force. A cylindrical direction turns with
     /// each node, e.g. (0, 1, 0) is tangential everywhere on a shaft seat.
     var localComponents: [Double]? = nil
+
+    /// Direction of a `.components` load; the amount is `magnitude`.
+    var worldDirection: [Double]? = nil
+    /// Direction of a `.faceAngle` load.
+    var faceAngle: FEMFaceAngle? = nil
+
+    /// Fx, Fy, Fz [N], or the traction components [Pa], of a `.components` load.
+    var components: SIMD3<Double> {
+        get { worldUnitDirection * magnitude }
+        set {
+            let amount = simd_length(newValue)
+            magnitude = amount
+            // All zero keeps the last direction, so a load can be typed in anew.
+            if amount > 0 { worldDirection = [newValue.x, newValue.y, newValue.z].map { $0 / amount } }
+        }
+    }
+
+    private var worldUnitDirection: SIMD3<Double> {
+        guard let c = worldDirection, c.count == 3 else { return SIMD3(0, 0, -1) }
+        let v = SIMD3(c[0], c[1], c[2])
+        return simd_length(v) > 1e-12 ? simd_normalize(v) : SIMD3(0, 0, -1)
+    }
+
+    /// Unit direction in the axes of the part, for every kind but `.localSystem`.
+    var unitDirection: SIMD3<Double> {
+        switch direction {
+        case .components: return worldUnitDirection
+        case .faceAngle: return (faceAngle ?? FEMFaceAngle()).direction(normal: SIMD3(region.normalX, region.normalY, region.normalZ))
+        default:
+            let u = direction.unitVector(faceNormal: region.normal)
+            return SIMD3(u.0, u.1, u.2)
+        }
+    }
+
+    /// Switches the kind of direction and keeps the load as it acts now.
+    mutating func changeDirection(to new: FEMLoadDirection) {
+        guard new != direction else { return }
+        if direction != .localSystem {
+            let now = unitDirection * (magnitude < 0 ? -1 : 1)
+            if new == .components, simd_length(now) > 0.5 {
+                worldDirection = [now.x, now.y, now.z]
+                magnitude = abs(magnitude)
+            }
+        }
+        if new == .faceAngle, faceAngle == nil { faceAngle = FEMFaceAngle() }
+        direction = new
+    }
 
     var localDirection: SIMD3<Double> {
         guard let c = localComponents, c.count == 3 else { return SIMD3(0, 1, 0) }
@@ -211,7 +288,7 @@ struct FEMSurfaceLoad: Codable, Equatable, Identifiable, Sendable {
 
     /// Resultant force vector in Newtons (model/world axes, STL orientation).
     func forceVectorNewtons() -> (Double, Double, Double) {
-        let unit = direction.unitVector(faceNormal: region.normal)
+        let unit = (unitDirection.x, unitDirection.y, unitDirection.z)
         let force: Double
         switch magnitudeKind {
         case .forceNewtons:

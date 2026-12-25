@@ -15,12 +15,16 @@ struct STEPDisplaySurface: Sendable {
     var partOffsets: [Int]
     /// Binary-STL triangle records (50 bytes each), in work-mesh units.
     var triangles: Data
+    /// Names from the STEP product structure; empty in files up to 1.13.
+    var partNames: [String] = []
 
     var triangleCount: Int { triangles.count / 50 }
 
     /// Above this the view keeps the simplified work mesh.
     static let maximumTriangles = 6_000_000
     private static let magic = Data("KFSD0001".utf8)
+    /// As above, plus the length and the JSON text of the part names behind the offsets.
+    private static let magicWithNames = Data("KFSD0002".utf8)
 
     static func url(forSTL url: URL) -> URL { url.deletingPathExtension().appendingPathExtension("stepdisplay") }
 
@@ -29,26 +33,41 @@ struct STEPDisplaySurface: Sendable {
     // MARK: File
 
     func write(to url: URL) throws {
-        var data = Self.magic
+        var data = partNames.isEmpty ? Self.magic : Self.magicWithNames
         func append(_ value: UInt32) { withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) } }
         append(UInt32(partOffsets.count))
         partOffsets.forEach { append(UInt32($0)) }
+        if !partNames.isEmpty {
+            let names = try JSONEncoder().encode(partNames)
+            append(UInt32(names.count))
+            data.append(names)
+        }
         data.append(triangles)
         try data.write(to: url, options: .atomic)
     }
 
     static func read(_ url: URL) -> STEPDisplaySurface? {
-        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe), data.count >= 12, data.prefix(8) == magic else { return nil }
+        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe), data.count >= 12,
+              data.prefix(8) == magic || data.prefix(8) == magicWithNames else { return nil }
+        let hasNames = data.prefix(8) == magicWithNames
         func value(_ index: Int) -> Int {
             Int(UInt32(littleEndian: data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 8 + index * 4, as: UInt32.self) }))
         }
         let count = value(0)
-        let start = 12 + count * 4
-        guard count >= 2, count < 10_000_000, data.count >= start, (data.count - start) % 50 == 0 else { return nil }
+        var start = 12 + count * 4
+        guard count >= 2, count < 10_000_000, data.count >= start + (hasNames ? 4 : 0) else { return nil }
+        var names: [String] = []
+        if hasNames {
+            let end = start + 4 + value(1 + count)
+            guard data.count >= end, let decoded = try? JSONDecoder().decode([String].self, from: data.subdata(in: (start + 4)..<end)) else { return nil }
+            names = decoded
+            start = end
+        }
+        guard (data.count - start) % 50 == 0 else { return nil }
         let offsets = (1...count).map(value)
         let triangles = data.subdata(in: start..<data.count)
         guard offsets.first == 0, offsets.last == triangles.count / 50, zip(offsets, offsets.dropFirst()).allSatisfy({ $0 <= $1 }) else { return nil }
-        return STEPDisplaySurface(partOffsets: offsets, triangles: triangles)
+        return STEPDisplaySurface(partOffsets: offsets, triangles: triangles, partNames: names)
     }
 
     // MARK: Creation
@@ -60,7 +79,7 @@ struct STEPDisplaySurface: Sendable {
         guard data.count >= 84 else { throw STLAnalyzerError.unreadable }
         let source = structure.partTriangleOffsets
         let states = selection.partStates(in: structure)
-        var offsets = [0]
+        var offsets = [0], names: [String] = []
         var output = Data()
         output.reserveCapacity(data.count)
         for part in structure.parts.indices where states[part].included && source[part + 1] > source[part] {
@@ -69,6 +88,7 @@ struct STEPDisplaySurface: Sendable {
             let body = data.subdata(in: range)
             output.append(transformed(body) { $0 * Float(unitScale) })
             offsets.append(output.count / 50)
+            names.append(structure.parts[part].name)
             if states[part].mirrored {
                 let axis = selection.mirrorPlane.axis.index
                 let offset = Float(selection.mirrorPlane.offset)
@@ -78,10 +98,11 @@ struct STEPDisplaySurface: Sendable {
                     return q * Float(unitScale)
                 })
                 offsets.append(output.count / 50)
+                names.append(L("\(structure.parts[part].name) (mirrored)"))
             }
         }
         guard offsets.count >= 2 else { throw STLAnalyzerError.emptyMesh }
-        return STEPDisplaySurface(partOffsets: offsets, triangles: output)
+        return STEPDisplaySurface(partOffsets: offsets, triangles: output, partNames: names)
     }
 
     /// Moves the corners of STL records; `flips` keeps the winding outward after mirroring.
@@ -130,6 +151,17 @@ struct STEPDisplaySurface: Sendable {
     }
 
     // MARK: Check and drawing
+
+    /// Triangle corners, three per triangle.
+    var corners: [SIMD3<Float>] {
+        triangles.withUnsafeBytes { raw in
+            (0..<(raw.count / 50 * 3)).map { i in
+                let at = i / 3 * 50 + 12 + i % 3 * 12
+                func value(_ axis: Int) -> Float { Float(bitPattern: UInt32(littleEndian: raw.loadUnaligned(fromByteOffset: at + 4 * axis, as: UInt32.self))) }
+                return SIMD3(value(0), value(1), value(2))
+            }
+        }
+    }
 
     var bounds: STLBoundingBox? {
         guard triangleCount > 0 else { return nil }

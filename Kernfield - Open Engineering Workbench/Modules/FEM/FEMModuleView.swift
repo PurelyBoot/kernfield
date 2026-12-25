@@ -1296,7 +1296,16 @@ struct FEMModuleView: View {
     }
 
     private func directionSummary(_ load: FEMSurfaceLoad) -> String {
-        guard load.direction == .localSystem else { return load.direction.title }
+        switch load.direction {
+        case .components:
+            let c = load.components
+            return String(format: "(%.4g, %.4g, %.4g) %@", c.x, c.y, c.z, load.magnitudeKind == .forceNewtons ? "N" : "Pa")
+        case .faceAngle:
+            let angle = load.faceAngle ?? FEMFaceAngle()
+            return String(format: L("%.3g° to the face, turned %.3g°"), angle.elevationDegrees, angle.turnDegrees)
+        case .localSystem: break
+        default: return load.direction.title
+        }
         guard let system = model.femSettings.coordinateSystems.first(where: { $0.id == load.coordinateSystemID }) else {
             return L("missing coordinate system")
         }
@@ -1755,6 +1764,10 @@ struct FEMModuleView: View {
             }
             if model.femSettings.analysisKind == .staticLinear, model.femNodalResults?.maxVonMises != nil {
                 FEMFatiguePanel()
+            }
+            if model.femNodalResults != nil, !model.calculiXCasePath.isEmpty {
+                Button("Open in Results", systemImage: "square.split.2x1") { model.showInResults(casePath: model.calculiXCasePath) }
+                    .help(L("Sections, iso-surfaces, probes and comparisons with other cases."))
             }
             if !isSimple { FEMStressPathBox(isPicking: facePickMode != .none) { startPick(.pathPoints) } }
             if !model.calculiXCasePath.isEmpty {
@@ -2266,6 +2279,29 @@ private struct SurfaceLoadEditorSheet: View {
 
     private var localAvailable: Bool { !coordinateSystems.isEmpty || fittedSystem != nil }
 
+    /// A curved face has no single angle; it keeps the choice only if it was made before.
+    private var availableDirections: [FEMLoadDirection] {
+        FEMLoadDirection.allCases.filter {
+            switch $0 {
+            case .localSystem: return localAvailable
+            case .faceAngle: return !draft.region.isCurved || draft.direction == .faceAngle
+            default: return true
+            }
+        }
+    }
+
+    private func worldComponent(_ axis: Int) -> Binding<Double> {
+        Binding(get: { draft.components[axis] }, set: { value in
+            var c = draft.components
+            c[axis] = value
+            draft.components = c
+        })
+    }
+
+    private var faceAngle: Binding<FEMFaceAngle> {
+        Binding(get: { draft.faceAngle ?? FEMFaceAngle() }, set: { draft.faceAngle = $0 })
+    }
+
     private func component(_ index: Int) -> Binding<Double> {
         Binding(
             get: { (draft.localComponents ?? [0, 1, 0])[index] },
@@ -2297,8 +2333,38 @@ private struct SurfaceLoadEditorSheet: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 TextField("Name", text: $draft.name)
-                Picker("Direction", selection: $draft.direction) {
-                    ForEach(FEMLoadDirection.allCases.filter { $0 != .localSystem || localAvailable }) { Text($0.title).tag($0) }
+                Picker("Direction", selection: Binding(get: { draft.direction }, set: { draft.changeDirection(to: $0) })) {
+                    ForEach(availableDirections) { Text($0.title).tag($0) }
+                }
+                if draft.direction == .components {
+                    let unit = draft.magnitudeKind == .forceNewtons ? "N" : "Pa"
+                    ForEach(0..<3, id: \.self) { axis in
+                        TextField("F\(["x", "y", "z"][axis]) [\(unit)]", value: worldComponent(axis),
+                                  format: .number.precision(.significantDigits(1...6)))
+                    }
+                    Text("Along the axes of the part, as shown in the 3D view.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                if draft.direction == .faceAngle {
+                    LabeledContent("Angle to the face [°]") {
+                        HStack {
+                            Slider(value: faceAngle.elevationDegrees, in: -90...90).frame(width: 150)
+                            TextField("Angle to the face [°]", value: faceAngle.elevationDegrees, format: .number.precision(.fractionLength(0...2)))
+                                .labelsHidden().frame(width: 60)
+                        }
+                    }
+                    LabeledContent("Turned within the face [°]") {
+                        HStack {
+                            Slider(value: faceAngle.turnDegrees, in: -180...180).frame(width: 150)
+                            TextField("Turned within the face [°]", value: faceAngle.turnDegrees, format: .number.precision(.fractionLength(0...2)))
+                                .labelsHidden().frame(width: 60)
+                        }
+                    }
+                    let reference = FEMFaceAngle.reference(normal: SIMD3(draft.region.normalX, draft.region.normalY, draft.region.normalZ)).axisName
+                    Text("90° pushes straight in, 0° slides along the face, −90° pulls. Turned 0° points along \(reference) of the part.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
                 if draft.direction == .localSystem {
                     Picker("Coordinate system", selection: $systemChoice) {
@@ -2332,11 +2398,17 @@ private struct SurfaceLoadEditorSheet: View {
                         set: { draft.applicationRadiusMillimetres = max(0.1, $0) }
                     ), format: .number.precision(.fractionLength(2)))
                 }
-                TextField(
-                    draft.magnitudeKind == .forceNewtons ? "Force [N]" : "Pressure [Pa]",
-                    value: $draft.magnitude,
-                    format: .number.precision(.significantDigits(4))
-                )
+                if draft.direction == .components {
+                    LabeledContent(draft.magnitudeKind == .forceNewtons ? L("Amount [N]") : L("Amount [Pa]")) {
+                        Text(String(format: "%.5g", draft.magnitude)).monospacedDigit()
+                    }
+                } else {
+                    TextField(
+                        draft.magnitudeKind == .forceNewtons ? "Force [N]" : "Pressure [Pa]",
+                        value: $draft.magnitude,
+                        format: .number.precision(.significantDigits(4))
+                    )
+                }
             }
             .formStyle(.grouped)
             .frame(minWidth: 460)

@@ -863,6 +863,19 @@ struct CFDModuleView: View {
                         )
                     }
 
+                    if model.cfdSettings.caseKind == .externalFlow || model.cfdSettings.caseKind == .internalFlow, !model.importedGeometryPath.isEmpty {
+                        DisclosureGroup(model.cfdSettings.refinementBoxes.isEmpty
+                                        ? L("Local refinement and thin parts")
+                                        : L("Local refinement and thin parts (\(model.cfdSettings.refinementBoxes.count))")) {
+                            CFDRefinementEditor().padding(.top, 6)
+                        }
+                        .accessibilityIdentifier("cfd.refinement.group")
+                        DisclosureGroup(L("Boundary layers")) {
+                            CFDWallLayerEditor().padding(.top, 6)
+                        }
+                        .accessibilityIdentifier("cfd.layers.group")
+                    }
+
                     if let estimate = model.meshCellEstimate {
                         cellAmpel(estimate)
                     } else {
@@ -1057,6 +1070,7 @@ struct CFDModuleView: View {
                     if let duct = model.cfdInternalFlowResult {
                         Divider()
                         CFDInternalFlowResultView(result: duct)
+                        CFDFanCurveView(result: duct)
                         CFDWallAndZoneResultsView()
                     } else if let forces = model.forceCoefficients {
                         Divider()
@@ -1122,6 +1136,8 @@ struct CFDModuleView: View {
                             }
                         }
                         Divider()
+                        CFDPartForcesView(casePath: model.openFOAMCasePath, forces: forces)
+                        Divider()
                         ForceHistoryChartView(result: forces)
                         CFDEvaluationBlendView(result: forces, settings: $model.cfdSettings.evaluationBlend)
                         Divider()
@@ -1136,6 +1152,10 @@ struct CFDModuleView: View {
                         }
                     }
 
+                    if model.forceCoefficients != nil {
+                        Button("Open in Results", systemImage: "square.split.2x1") { model.showInResults(casePath: model.openFOAMCasePath) }
+                            .help(L("Sections, iso-surfaces, probes and comparisons with other cases."))
+                    }
                     Text(model.forceStatusText)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -1244,7 +1264,8 @@ struct CFDModuleView: View {
                         solvers: [model.cfdSettings.solver.rawValue, "foamRun"],
                         isTransient: model.cfdSettings.solver.isTransient,
                         expectsForces: true,
-                        forceResult: model.forceCoefficients
+                        forceResult: model.forceCoefficients,
+                        exportDirectory: model.cfdExportsDirectoryURL
                     )
                     .padding(.vertical, 4)
 

@@ -75,8 +75,19 @@ struct CFDWallResolution: Identifiable, Equatable, Sendable {
                 executeControl  writeTime;
                 writeControl    writeTime;
             }
+
+            \(shearFunctionName)
+            {
+                type            wallShearStress;
+                libs            ("libfieldFunctionObjects.so");
+                executeControl  writeTime;
+                writeControl    writeTime;
+            }
         """
     }
+
+    /// Friction on the walls, for the forces per part.
+    static let shearFunctionName = "wallShearStress1"
 
     /// Last written y⁺ per patch from `postProcessing/yPlus1/<time>/yPlus.dat`.
     static func readLatest(casePath: String, since: Date? = nil) -> [CFDWallResolution] {

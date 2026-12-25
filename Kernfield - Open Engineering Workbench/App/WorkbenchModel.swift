@@ -465,6 +465,8 @@ final class WorkbenchModel {
     /// Ansys-style min/max callouts in results previews.
     var showFieldExtremaLabels: Bool = true
     /// Quantized seed pose → precomputed streamlines.
+    /// Attitude for the next case a study creates.
+    @ObservationIgnored var cfdPendingPose: CFDBodyPose?
     private var cfdRakeStreamlineCache: [String: StreamlineSet] = [:]
     private var rakePrefetchTask: Task<Void, Never>?
     private var rakeIntegrateTask: Task<Void, Never>?
@@ -481,6 +483,8 @@ final class WorkbenchModel {
     /// the current managed-Linux implementation, rather than an app-wide type
     /// dependency; native, remote and HPC implementations can be injected here.
     var computeBackend: any ComputeBackend
+    /// Open results stay loaded while other modules are shown.
+    @ObservationIgnored lazy var resultsWorkspace = ResultsWorkspace()
     let projectStore: ProjectStore
     private let workingRootOverride: URL?
     var caseWorkspace: ManagedCaseWorkspace {
@@ -577,6 +581,8 @@ final class WorkbenchModel {
                 image = "wind.snow"
             } else if module.id == GenerativeDesignModule.moduleID {
                 image = "wand.and.stars"
+            } else if module.id == ResultsModule.moduleID {
+                image = "rectangle.split.2x1"
             } else if let script = module as? ScriptModule {
                 image = script.manifest.systemImage ?? "puzzlepiece.extension"
             } else {
@@ -2088,7 +2094,7 @@ final class WorkbenchModel {
             computeDetail = L("Creating OpenFOAM case and checking the body…")
             statusMessage = computeDetail
             let caseNameForBuild = openFOAMCaseName
-            let settingsForBuild = cfdSettings
+            let settingsForBuild = cfdSettings, pose = cfdPendingPose
             let url = try await Task.detached(priority: .userInitiated) {
                 try adapter.prepareCase(
                     caseName: caseNameForBuild,
@@ -2096,7 +2102,8 @@ final class WorkbenchModel {
                     settings: settingsForBuild,
                     domain: domain,
                     boundingBox: box,
-                    masterSTEPPath: masterSTEP
+                    masterSTEPPath: masterSTEP,
+                    pose: pose
                 )
             }.value
             // Clear CFD output only; the independent FEM session remains intact.
@@ -2294,6 +2301,8 @@ final class WorkbenchModel {
         preparedSettings.animationFrameCount = cfdSettings.animationFrameCount
         // Blending only combines read results for display.
         preparedSettings.evaluationBlend = cfdSettings.evaluationBlend
+        preparedSettings.forceBreakdown = cfdSettings.forceBreakdown
+        preparedSettings.fanCurve = cfdSettings.fanCurve
         if let built = CFDAnalysisSettings.flowStartMode(ofCaseAt: openFOAMCasePath) {
             preparedSettings.flowStartMode = built
         }

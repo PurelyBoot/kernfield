@@ -169,9 +169,9 @@ struct OpenFOAMStreamlinesPipeline {
 
     /// Runs foamToVTK for the internal mesh. Binary output is several times
     /// smaller and faster to write and parse; `ascii` is the fallback.
-    private func exportVolumeVTK(
+    func exportVolumeVTK(
         casePath: String,
-        ascii: Bool,
+        ascii: Bool = false,
         onProgress: @escaping @MainActor (String, Double) -> Void
     ) async throws {
         guard let mapping = compute.pathMapping ?? settings.pathMapping else {

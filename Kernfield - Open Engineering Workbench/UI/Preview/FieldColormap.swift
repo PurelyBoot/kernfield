@@ -27,7 +27,8 @@ enum FieldColormap {
     }
 
     static func lookup(_ t: Float, in table: [SIMD3<Float>]) -> SIMD3<Float> {
-        guard t.isFinite else { return table[0] }
+        // No value here, e.g. where two compared results do not overlap.
+        guard t.isFinite else { return SIMD3(repeating: 0.62) }
         return table[Int((max(0, min(1, t)) * Float(table.count - 1)).rounded())]
     }
 

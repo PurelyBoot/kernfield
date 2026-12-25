@@ -10,7 +10,7 @@ final class ModuleRegistryTests: XCTestCase {
     func testTopicFilterKeepsAllBuiltInsAndUserModulesDiscoverable() throws {
         let registry = ModuleRegistry.makeDefault()
         let builtIns = registry.modules.filter { !$0.id.hasPrefix("user.") }
-        XCTAssertEqual(builtIns.count, 13)
+        XCTAssertEqual(builtIns.count, 14)
         XCTAssertEqual(registry.modules(in: nil).count, registry.modules.count)
         XCTAssertTrue(builtIns.allSatisfy { !$0.topics.isEmpty })
         XCTAssertTrue(registry.modules(in: .combustionEngines).isEmpty)
@@ -49,13 +49,13 @@ final class ModuleRegistryTests: XCTestCase {
 
     func testDefaultRegistryIncludesTopologyOptimization() {
         let registry = ModuleRegistry.makeDefault()
-        XCTAssertEqual(registry.modules.filter { !$0.id.hasPrefix("user.") }.count, 13)
+        XCTAssertEqual(registry.modules.filter { !$0.id.hasPrefix("user.") }.count, 14)
         XCTAssertNil(registry.module(id: "fem"))
         let topo = registry.module(id: "optimization")
         XCTAssertEqual(topo?.title, "Topo-Opt")
         XCTAssertTrue(topo?.isAvailable ?? false)
         XCTAssertTrue(topo?.capabilities.contains(.optimization) ?? false)
-        XCTAssertEqual(registry.availableModules.filter { !$0.id.hasPrefix("user.") }.count, 13)
+        XCTAssertEqual(registry.availableModules.filter { !$0.id.hasPrefix("user.") }.count, 14)
         XCTAssertNotNil(registry.module(id: MissionPlanningModule().id))
         XCTAssertNotNil(registry.module(id: AeroVariantsModule().id))
         let generative = registry.module(id: GenerativeDesignModule.moduleID)

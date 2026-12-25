@@ -22,6 +22,8 @@ tolerance · test*.
 | Radiator core in free flow, K = 1 | actuator disc: v = U/(1 + K/4) = 8 m/s | ±5 % | Settings → Validation (`cfd.radiator`), end-to-end OpenFOAM |
 | Smooth disc, 6000 rpm: torque with MRF against moving wall | ratio 1 | ±5 % | Settings → Validation (`cfd.mrf`), end-to-end OpenFOAM |
 | NACA 2412 wing, aspect ratio 3, 0° and 4°: lift slope | Helmbold: 3.36 per rad | ±15 % | Settings → Validation (`cfd.wing.liftslope`), end-to-end OpenFOAM |
+| Forces per assembly: sum over all parts, 0.5 million cells with wing, wheel and radiator | OpenFOAM `forceCoeffs`: Cd 0.8293, Cl −0.1352 | 0.01 % | run on OpenFOAM 13, 25 December 2026; unit tests `CFDPartForcesTests` |
+| Lost flow power, plane Poiseuille flow | Q·Δp | ±1 % | `CFDLossAndFanCurveTests.testLostPowerIsFlowTimesPressureDrop` |
 | Grid convergence index | Roache: second-order data give p = 2 and the exact extrapolation | 1e-9 | `CFDStudyTests.testGridConvergenceIndexFollowsRoache` |
 | Force history across continued runs | segments joined without duplicates | exact | `OpenFOAMSolverPipelineTests.testContinuedRunJoinsForceSegmentsAndStartsFromLatestTime` |
 | Time-averaged transient forces | sinusoid around a known mean | ±0.005 | `OpenFOAMSolverPipelineTests.testTransientCaseReportsTimeAverageOverSecondHalf` |

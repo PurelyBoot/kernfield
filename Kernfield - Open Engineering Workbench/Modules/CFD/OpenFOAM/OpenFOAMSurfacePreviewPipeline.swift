@@ -153,7 +153,7 @@ struct OpenFOAMSurfacePreviewPipeline {
         \(bootstrap); \
         command -v foamToVTK >/dev/null 2>&1 || { echo 'foamToVTK not found'; exit 127; }; \
         cd \(ShellQuoting.quote(remoteCase)) || exit 1; \
-        foamToVTK -latestTime -ascii -noInternal -fields '(p U)' -excludePatches '(xmin xmax ymin ymax zmin zmax inlet outlet atmosphere ground front back top bottom sides)' >log.foamToVTK.surface 2>&1; \
+        foamToVTK -latestTime -ascii -noInternal -fields '(p U wallShearStress)' -excludePatches '(xmin xmax ymin ymax zmin zmax inlet outlet atmosphere ground front back top bottom sides)' >log.foamToVTK.surface 2>&1; \
         status=$?; \
         echo "__KERNFIELD_EXIT__${status}"; \
         tail -n 20 log.foamToVTK.surface 2>/dev/null || true; \
@@ -169,7 +169,7 @@ struct OpenFOAMSurfacePreviewPipeline {
         \(bootstrap); \
         command -v foamToVTK >/dev/null 2>&1 || { echo 'foamToVTK not found'; exit 127; }; \
         cd \(ShellQuoting.quote(remoteCase)) || exit 1; \
-        foamToVTK -latestTime\(ascii ? " -ascii" : "") -fields '(p U)' >log.foamToVTK.volume 2>&1; \
+        foamToVTK -latestTime\(ascii ? " -ascii" : "") -fields '(p U wallShearStress)' >log.foamToVTK.volume 2>&1; \
         status=$?; \
         echo "__KERNFIELD_EXIT__${status}"; \
         tail -n 20 log.foamToVTK.volume 2>/dev/null || true; \

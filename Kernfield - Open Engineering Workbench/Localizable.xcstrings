@@ -67060,6 +67060,1996 @@
           }
         }
       }
+    },
+    "%.2f mm thick → level %d" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%.2f mm dick → Stufe %d"
+          }
+        }
+      }
+    },
+    "%.3g° to the face, turned %.3g°" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%.3g° zur Fläche, gedreht um %.3g°"
+          }
+        }
+      }
+    },
+    "%@ (mirrored)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (gespiegelt)"
+          }
+        }
+      }
+    },
+    "%@ along a line" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ entlang einer Linie"
+          }
+        }
+      }
+    },
+    "%@ from [mm]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ von [mm]"
+          }
+        }
+      }
+    },
+    "%@ minus %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ minus %@"
+          }
+        }
+      }
+    },
+    "%@ per assembly" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ pro Baugruppe"
+          }
+        }
+      }
+    },
+    "%@ to [mm]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ bis [mm]"
+          }
+        }
+      }
+    },
+    "%@ with its field" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ mit eigenem Feld"
+          }
+        }
+      }
+    },
+    "%lld smaller parts are in the CSV file." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld kleinere Teile stehen in der CSV-Datei."
+          }
+        }
+      }
+    },
+    "%lld thin regions get fewer than three cells across their thickness." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld dünne Bereiche bekommen weniger als drei Zellen über ihre Dicke."
+          }
+        }
+      }
+    },
+    "%lld°" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld°"
+          }
+        }
+      }
+    },
+    "90° pushes straight in, 0° slides along the face, −90° pulls. Turned 0° points along %@ of the part." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "90° drückt senkrecht hinein, 0° wirkt entlang der Fläche, −90° zieht. Drehung 0° zeigt entlang %@ des Bauteils."
+          }
+        }
+      }
+    },
+    "A" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A"
+          }
+        }
+      }
+    },
+    "Add box" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Box hinzufügen"
+          }
+        }
+      }
+    },
+    "Add plane" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neue Ebene"
+          }
+        }
+      }
+    },
+    "Add vortices and pressure losses" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wirbel und Druckverluste berechnen"
+          }
+        }
+      }
+    },
+    "All parts belong to one group. Assign groups below." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Teile gehören zu einer Gruppe. Gruppen unten zuweisen."
+          }
+        }
+      }
+    },
+    "Along the axes of the part, as shown in the 3D view." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entlang der Achsen des Bauteils, wie in der 3D-Ansicht gezeigt."
+          }
+        }
+      }
+    },
+    "Amount [N]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Betrag [N]"
+          }
+        }
+      }
+    },
+    "Amount [Pa]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Betrag [Pa]"
+          }
+        }
+      }
+    },
+    "Angle to the face [°]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Winkel zur Fläche [°]"
+          }
+        }
+      }
+    },
+    "Assembly %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Baugruppe %lld"
+          }
+        }
+      }
+    },
+    "At an angle to the face" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im Winkel zur Fläche"
+          }
+        }
+      }
+    },
+    "B" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "B"
+          }
+        }
+      }
+    },
+    "Boundary layers" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grenzschicht"
+          }
+        }
+      }
+    },
+    "Box from two points" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Box aus zwei Punkten"
+          }
+        }
+      }
+    },
+    "Boxes for assemblies" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boxen für Baugruppen"
+          }
+        }
+      }
+    },
+    "Buckling shape %d · load factor %.3g" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beulform %d · Lastfaktor %.3g"
+          }
+        }
+      }
+    },
+    "Calculate friction" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reibung berechnen"
+          }
+        }
+      }
+    },
+    "Calculating wall friction…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wandreibung wird berechnet …"
+          }
+        }
+      }
+    },
+    "Cells inside a box are halved once per level. Useful for gaps, wings and the wake." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zellen in einer Box werden pro Stufe einmal halbiert. Nützlich für Spalte, Flügel und den Nachlauf."
+          }
+        }
+      }
+    },
+    "Centre of pressure [mm]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Druckpunkt [mm]"
+          }
+        }
+      }
+    },
+    "Choose a case" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fall wählen"
+          }
+        }
+      }
+    },
+    "Choose a finished case on the left. Add a second one to compare them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Links einen fertigen Fall wählen. Für einen Vergleich einen zweiten hinzufügen."
+          }
+        }
+      }
+    },
+    "ClA [m²]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ClA [m²]"
+          }
+        }
+      }
+    },
+    "Click a point in the picture; the plane moves there." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einen Punkt im Bild anklicken; die Ebene springt dorthin."
+          }
+        }
+      }
+    },
+    "Click the first corner on the part." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die erste Ecke auf dem Bauteil anklicken."
+          }
+        }
+      }
+    },
+    "Click the opposite corner on the part." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die gegenüberliegende Ecke auf dem Bauteil anklicken."
+          }
+        }
+      }
+    },
+    "Coloured" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eingefärbt"
+          }
+        }
+      }
+    },
+    "Colours" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Farben"
+          }
+        }
+      }
+    },
+    "Compare with another…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit weiterem vergleichen …"
+          }
+        }
+      }
+    },
+    "Comparison" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vergleich"
+          }
+        }
+      }
+    },
+    "Cooling" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kühlung"
+          }
+        }
+      }
+    },
+    "Corrected by a factor of %.2f from an earlier run" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus einem früheren Lauf um den Faktor %.2f korrigiert"
+          }
+        }
+      }
+    },
+    "Create comparison" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vergleich anlegen"
+          }
+        }
+      }
+    },
+    "Curve" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kurve"
+          }
+        }
+      }
+    },
+    "Curve from the data sheet: one line per point, flow and pressure rise in Pa" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kennlinie aus dem Datenblatt: eine Zeile pro Punkt, Volumenstrom und Druckerhöhung in Pa"
+          }
+        }
+      }
+    },
+    "Difference" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Differenz"
+          }
+        }
+      }
+    },
+    "Difference: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Differenz: %@"
+          }
+        }
+      }
+    },
+    "Diffuser" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diffusor"
+          }
+        }
+      }
+    },
+    "Displacement %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verschiebung %@"
+          }
+        }
+      }
+    },
+    "Distance [mm]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abstand [mm]"
+          }
+        }
+      }
+    },
+    "Downforce" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abtrieb"
+          }
+        }
+      }
+    },
+    "Downforce [N]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abtrieb [N]"
+          }
+        }
+      }
+    },
+    "Downforce is positive downwards. The centre of pressure is where the vertical force acts along the flow axis; it is left out where opposing loads cancel." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abtrieb ist nach unten positiv. Der Druckpunkt ist die Stelle entlang der Strömungsachse, an der die Vertikalkraft angreift; er fehlt, wo sich gegensätzliche Lasten aufheben."
+          }
+        }
+      }
+    },
+    "Downforce per assembly" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abtrieb pro Baugruppe"
+          }
+        }
+      }
+    },
+    "Drag [N]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Widerstand [N]"
+          }
+        }
+      }
+    },
+    "Draw line A–B" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linie A–B"
+          }
+        }
+      }
+    },
+    "Drawn %.3g times larger than calculated, the same in every window." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%.3g-fach größer dargestellt als berechnet, in jedem Fenster gleich."
+          }
+        }
+      }
+    },
+    "Driver" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fahrer"
+          }
+        }
+      }
+    },
+    "Duct" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kanal"
+          }
+        }
+      }
+    },
+    "Estimated boundary layer at the rear: %.3g mm; surface cell %.3g mm." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geschätzte Grenzschicht am Heck: %.3g mm; Oberflächenzelle %.3g mm."
+          }
+        }
+      }
+    },
+    "Evaluate forces per assembly" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kräfte pro Baugruppe auswerten"
+          }
+        }
+      }
+    },
+    "Every wall is thick enough for the current cell size." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Wände sind dick genug für die aktuelle Zellgröße."
+          }
+        }
+      }
+    },
+    "Explore and compare finished CFD and FEM cases" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fertige CFD- und FEM-Fälle untersuchen und vergleichen"
+          }
+        }
+      }
+    },
+    "Export chart" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diagramm exportieren"
+          }
+        }
+      }
+    },
+    "Export the flow volume" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strömungsvolumen exportieren"
+          }
+        }
+      }
+    },
+    "F%@ [%@]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "F%@ [%@]"
+          }
+        }
+      }
+    },
+    "Faces inside a box count for it, whatever part they belong to. The first box in the list wins." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flächen in einer Box zählen zu ihr, egal zu welchem Teil sie gehören. Die erste Box der Liste hat Vorrang."
+          }
+        }
+      }
+    },
+    "Find thin parts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dünne Teile suchen"
+          }
+        }
+      }
+    },
+    "First cell %.3g mm · %d layers · growth %.2g · total %.3g mm" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erste Zelle %.3g mm · %d Schichten · Wachstum %.2g · gesamt %.3g mm"
+          }
+        }
+      }
+    },
+    "Fixed scale" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feste Skala"
+          }
+        }
+      }
+    },
+    "Flow in" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volumenstrom in"
+          }
+        }
+      }
+    },
+    "Force along the length" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kraft entlang der Länge"
+          }
+        }
+      }
+    },
+    "Forces per assembly" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kräfte pro Baugruppe"
+          }
+        }
+      }
+    },
+    "Free" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frei"
+          }
+        }
+      }
+    },
+    "From target y⁺" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus Ziel-y⁺"
+          }
+        }
+      }
+    },
+    "Front [N]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorn [N]"
+          }
+        }
+      }
+    },
+    "Front and rear show the axle loads each assembly causes, drag included. The parts add up to the total." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorn und hinten zeigen die Achslasten, die jede Baugruppe erzeugt, einschließlich Widerstand. Die Teile ergeben zusammen die Summe."
+          }
+        }
+      }
+    },
+    "Front wing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frontflügel"
+          }
+        }
+      }
+    },
+    "Group of %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gruppe von %@"
+          }
+        }
+      }
+    },
+    "Half model: forces are doubled to the whole vehicle." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Halbmodell: Die Kräfte sind auf das ganze Fahrzeug verdoppelt."
+          }
+        }
+      }
+    },
+    "Hidden" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausgeblendet"
+          }
+        }
+      }
+    },
+    "Inflow angle (yaw)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anströmwinkel (Gieren)"
+          }
+        }
+      }
+    },
+    "Iso-surface" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Isofläche"
+          }
+        }
+      }
+    },
+    "Keeps the scale when another case is opened, so several runs can be compared one after the other." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Behält die Skala beim Öffnen eines anderen Falls, sodass sich mehrere Läufe nacheinander vergleichen lassen."
+          }
+        }
+      }
+    },
+    "Largest principal stress σ₁" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Größte Hauptspannung σ₁"
+          }
+        }
+      }
+    },
+    "Last run: y⁺ %.3g at a target of %.3g" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letzter Lauf: y⁺ %.3g bei Ziel %.3g"
+          }
+        }
+      }
+    },
+    "Level %d · cells %.3g mm" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stufe %d · Zellen %.3g mm"
+          }
+        }
+      }
+    },
+    "Local extremes: %lld highest and lowest" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lokale Extremwerte: je %lld höchste und niedrigste"
+          }
+        }
+      }
+    },
+    "Local extremes: off" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lokale Extremwerte: aus"
+          }
+        }
+      }
+    },
+    "Local refinement and thin parts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lokale Verfeinerung und dünne Teile"
+          }
+        }
+      }
+    },
+    "Local refinement and thin parts (%lld)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lokale Verfeinerung und dünne Teile (%lld)"
+          }
+        }
+      }
+    },
+    "Look for new results" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach neuen Ergebnissen suchen"
+          }
+        }
+      }
+    },
+    "Looks through the material from every surface. Works for single-piece bodies and for assemblies." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Misst von jeder Oberfläche aus durch das Material. Funktioniert für einteilige Körper und für Baugruppen."
+          }
+        }
+      }
+    },
+    "Lost power [W]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verlustleistung [W]"
+          }
+        }
+      }
+    },
+    "Mode %d · %.4g Hz" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mode %d · %.4g Hz"
+          }
+        }
+      }
+    },
+    "Mode shapes have no absolute size." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eigenformen haben keine absolute Größe."
+          }
+        }
+      }
+    },
+    "Move cameras together" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kameras gemeinsam bewegen"
+          }
+        }
+      }
+    },
+    "No layers" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Schichten"
+          }
+        }
+      }
+    },
+    "No result open" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Ergebnis geöffnet"
+          }
+        }
+      }
+    },
+    "Normal" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Normale"
+          }
+        }
+      }
+    },
+    "One colour scale for all windows" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Farbskala für alle Fenster"
+          }
+        }
+      }
+    },
+    "Open in Results" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Ergebnisse öffnen"
+          }
+        }
+      }
+    },
+    "Operating point" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Betriebspunkt"
+          }
+        }
+      }
+    },
+    "Operating point: %.4g %@ at %.4g Pa · %.3g W of flow power" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Betriebspunkt: %.4g %@ bei %.4g Pa · %.3g W Strömungsleistung"
+          }
+        }
+      }
+    },
+    "Overlaid" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Überlagert"
+          }
+        }
+      }
+    },
+    "Own group" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eigene Gruppe"
+          }
+        }
+      }
+    },
+    "Picture (PNG)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bild (PNG)"
+          }
+        }
+      }
+    },
+    "Place plane %lld with a click" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ebene %lld per Klick platzieren"
+          }
+        }
+      }
+    },
+    "Plane %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ebene %lld"
+          }
+        }
+      }
+    },
+    "Points of the pump or fan curve" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Punkte der Pumpen- oder Lüfterkennlinie"
+          }
+        }
+      }
+    },
+    "Position along the flow [mm]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Position entlang der Strömung [mm]"
+          }
+        }
+      }
+    },
+    "Power lost along the flow" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verlustleistung entlang der Strömung"
+          }
+        }
+      }
+    },
+    "Pressure Cp" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Druckbeiwert Cp"
+          }
+        }
+      }
+    },
+    "Pressure and friction summed over the wall faces of every part. Parts come from the STEP assembly, else from separate bodies of the geometry, or from boxes you draw." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Druck und Reibung, summiert über die Wandflächen jedes Teils. Die Teile stammen aus der STEP-Baugruppe, sonst aus getrennten Körpern der Geometrie oder aus selbst gezogenen Boxen."
+          }
+        }
+      }
+    },
+    "Pressure only: this case was solved without wall friction output. Friction adds %.2f N of drag in total." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur Druck: Dieser Fall wurde ohne Ausgabe der Wandreibung gerechnet. Die Reibung bringt insgesamt %.2f N Widerstand dazu."
+          }
+        }
+      }
+    },
+    "Probes and lines" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Messpunkte und Linien"
+          }
+        }
+      }
+    },
+    "Pump or fan" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pumpe oder Lüfter"
+          }
+        }
+      }
+    },
+    "Radiators move with the body. Wheels set up as rotating parts stay on the ground and follow only the yaw. Wheels that are not set up as rotating parts move with the body and lift off or sink into the ground." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kühler bewegen sich mit dem Körper. Räder, die als drehende Teile angelegt sind, bleiben auf dem Boden und folgen nur dem Gierwinkel. Andere Räder bewegen sich mit dem Körper und heben ab oder sinken in den Boden."
+          }
+        }
+      }
+    },
+    "Reading the results…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ergebnisse werden gelesen …"
+          }
+        }
+      }
+    },
+    "Rear [N]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hinten [N]"
+          }
+        }
+      }
+    },
+    "Rear wing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Heckflügel"
+          }
+        }
+      }
+    },
+    "Refine" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verfeinern"
+          }
+        }
+      }
+    },
+    "Refine all shown" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle gezeigten verfeinern"
+          }
+        }
+      }
+    },
+    "Refinement" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verfeinerung"
+          }
+        }
+      }
+    },
+    "Relative motion" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relativbewegung"
+          }
+        }
+      }
+    },
+    "Remove plane %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ebene %lld entfernen"
+          }
+        }
+      }
+    },
+    "Remove probe %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Messpunkt %lld entfernen"
+          }
+        }
+      }
+    },
+    "Remove probes and line" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Messpunkte und Linie entfernen"
+          }
+        }
+      }
+    },
+    "Remove result" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ergebnis entfernen"
+          }
+        }
+      }
+    },
+    "Reset" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zurücksetzen"
+          }
+        }
+      }
+    },
+    "Resolved (1)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufgelöst (1)"
+          }
+        }
+      }
+    },
+    "Runs foamToVTK on this case. It needs the compute environment and takes a few minutes for large meshes." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Führt foamToVTK für diesen Fall aus. Das braucht die Rechenumgebung und dauert bei großen Netzen einige Minuten."
+          }
+        }
+      }
+    },
+    "SVG" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SVG"
+          }
+        }
+      }
+    },
+    "Saved: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gespeichert: %@"
+          }
+        }
+      }
+    },
+    "Section planes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schnittebenen"
+          }
+        }
+      }
+    },
+    "Sections, iso-surfaces, probes and comparisons with other cases." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schnitte, Isoflächen, Messpunkte und Vergleiche mit anderen Fällen."
+          }
+        }
+      }
+    },
+    "Select %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ auswählen"
+          }
+        }
+      }
+    },
+    "Select a box in the list and drag its orange handles to change its size." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Box in der Liste auswählen und an den orangen Griffen ziehen, um ihre Größe zu ändern."
+          }
+        }
+      }
+    },
+    "Set probes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Messpunkte"
+          }
+        }
+      }
+    },
+    "Shape" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Form"
+          }
+        }
+      }
+    },
+    "Show the parts of %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teile von %@ anzeigen"
+          }
+        }
+      }
+    },
+    "Show where a quantity has one value" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeigen, wo eine Größe einen bestimmten Wert hat"
+          }
+        }
+      }
+    },
+    "Side by side" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nebeneinander"
+          }
+        }
+      }
+    },
+    "Smallest principal stress σ₃" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kleinste Hauptspannung σ₃"
+          }
+        }
+      }
+    },
+    "Spread between the models: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streuung zwischen den Modellen: %@"
+          }
+        }
+      }
+    },
+    "Standard (5 layers)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standard (5 Schichten)"
+          }
+        }
+      }
+    },
+    "Stress %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spannung %@"
+          }
+        }
+      }
+    },
+    "Suggested group" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorgeschlagene Gruppe"
+          }
+        }
+      }
+    },
+    "Sum of all forces from the nose up to each position. A steep part of the curve is where the force arises." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Summe aller Kräfte von der Nase bis zur jeweiligen Position. Wo die Kurve steil ist, entsteht die Kraft."
+          }
+        }
+      }
+    },
+    "Sum of the parts: %.2f %% off the solver’s total force." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Summe der Teile: %.2f %% Abweichung von der Gesamtkraft des Lösers."
+          }
+        }
+      }
+    },
+    "Summed force [N]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufsummierte Kraft [N]"
+          }
+        }
+      }
+    },
+    "Table (CSV)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tabelle (CSV)"
+          }
+        }
+      }
+    },
+    "Take over" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übernehmen"
+          }
+        }
+      }
+    },
+    "Target y⁺" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ziel-y⁺"
+          }
+        }
+      }
+    },
+    "The body, its wheels and radiators are turned about the up axis; drag and lift stay along and across the wind. Needs the full model without symmetry plane." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Körper, Räder und Kühler werden um die Hochachse gedreht; Widerstand und Auftrieb bleiben längs und quer zum Wind. Braucht das volle Modell ohne Symmetrieebene."
+          }
+        }
+      }
+    },
+    "The curves do not cross within the given points. Add points or choose another machine." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Kurven schneiden sich innerhalb der angegebenen Punkte nicht. Punkte ergänzen oder eine andere Maschine wählen."
+          }
+        }
+      }
+    },
+    "The displacements are not plausible. The part may not be held firmly." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Verschiebungen sind nicht plausibel. Das Bauteil ist möglicherweise nicht fest gelagert."
+          }
+        }
+      }
+    },
+    "The estimate assumes a turbulent flat plate. Wings and gaps see higher speeds: after a run, take over the measured y⁺ and mesh again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Schätzung geht von einer turbulent überströmten ebenen Platte aus. An Flügeln und Spalten ist die Strömung schneller: nach einem Lauf das gemessene y⁺ übernehmen und neu vernetzen."
+          }
+        }
+      }
+    },
+    "The first result is subtracted from the others. Grey: the other result has no value there." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das erste Ergebnis wird von den anderen abgezogen. Grau: Das andere Ergebnis hat dort keinen Wert."
+          }
+        }
+      }
+    },
+    "The flow volume has not been exported for this case. Only the body can be shown." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für diesen Fall wurde das Strömungsvolumen nicht exportiert. Nur der Körper kann gezeigt werden."
+          }
+        }
+      }
+    },
+    "The geometry is one body without named parts. Draw boxes around its assemblies, or import the STEP assembly again so that its part names are kept." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Geometrie ist ein Körper ohne benannte Teile. Boxen um die Baugruppen ziehen oder die STEP-Baugruppe neu importieren, damit ihre Teilenamen erhalten bleiben."
+          }
+        }
+      }
+    },
+    "The parts show the last written moment, the coefficients above the time average." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Teile zeigen den zuletzt geschriebenen Zeitpunkt, die Beiwerte oben den zeitlichen Mittelwert."
+          }
+        }
+      }
+    },
+    "The run had %.0f %% of this flow; the loss is scaled from it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Lauf hatte %.0f %% dieses Volumenstroms; der Verlust ist daraus hochgerechnet."
+          }
+        }
+      }
+    },
+    "The same case with several models. The spread shows how much of the result rests on the model; it is no error bound." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Derselbe Fall mit mehreren Modellen. Die Streuung zeigt, wie stark das Ergebnis vom Modell abhängt; sie ist keine Fehlergrenze."
+          }
+        }
+      }
+    },
+    "The surface cells already reach this y⁺ without layers. A larger cell size or a smaller target makes layers useful." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Oberflächenzellen erreichen dieses y⁺ schon ohne Schichten. Schichten lohnen sich erst bei größeren Zellen oder kleinerem Ziel."
+          }
+        }
+      }
+    },
+    "The wall functions of this model need y⁺ from 30 to 300. A smaller target needs kOmegaSST." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Wandfunktionen dieses Modells brauchen y⁺ von 30 bis 300. Ein kleineres Ziel braucht kOmegaSST."
+          }
+        }
+      }
+    },
+    "There is no finished CFD or FEM case yet." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es gibt noch keinen fertigen CFD- oder FEM-Fall."
+          }
+        }
+      }
+    },
+    "Thin region %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dünner Bereich %lld"
+          }
+        }
+      }
+    },
+    "This case has no Kernfield data file; speed and density are unknown." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Fall hat keine Kernfield-Datendatei; Geschwindigkeit und Dichte sind unbekannt."
+          }
+        }
+      }
+    },
+    "Three components (x, y, z)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drei Komponenten (x, y, z)"
+          }
+        }
+      }
+    },
+    "Tilted" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geneigt"
+          }
+        }
+      }
+    },
+    "Total pressure Cp,tot" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Totaldruckbeiwert Cp,tot"
+          }
+        }
+      }
+    },
+    "Total pressure [Pa]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Totaldruck [Pa]"
+          }
+        }
+      }
+    },
+    "Total pressure loss rate" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Totaldruck-Verlustrate"
+          }
+        }
+      }
+    },
+    "Transparent" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transparent"
+          }
+        }
+      }
+    },
+    "Turbulence model comparison" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vergleich der Turbulenzmodelle"
+          }
+        }
+      }
+    },
+    "Turbulence models" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turbulenzmodelle"
+          }
+        }
+      }
+    },
+    "Turned" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gedreht"
+          }
+        }
+      }
+    },
+    "Turned within the face [°]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drehung in der Fläche [°]"
+          }
+        }
+      }
+    },
+    "Underbody" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unterboden"
+          }
+        }
+      }
+    },
+    "Use this flow for the next case" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diesen Volumenstrom für den nächsten Fall verwenden"
+          }
+        }
+      }
+    },
+    "Vector PDF" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vektor-PDF"
+          }
+        }
+      }
+    },
+    "Velocity %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geschwindigkeit %@"
+          }
+        }
+      }
+    },
+    "Velocity |U|" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geschwindigkeit |U|"
+          }
+        }
+      }
+    },
+    "Video of the movement (MP4)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video der Bewegung (MP4)"
+          }
+        }
+      }
+    },
+    "Video, once around (MP4)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video, einmal herum (MP4)"
+          }
+        }
+      }
+    },
+    "Volume flow [%@]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volumenstrom [%@]"
+          }
+        }
+      }
+    },
+    "Vortices (Q criterion)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wirbel (Q-Kriterium)"
+          }
+        }
+      }
+    },
+    "Vorticity |ω|" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wirbelstärke |ω|"
+          }
+        }
+      }
+    },
+    "Wall functions (40)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wandfunktionen (40)"
+          }
+        }
+      }
+    },
+    "Wheels" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Räder"
+          }
+        }
+      }
+    },
+    "Whole wind tunnel" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ganzer Windkanal"
+          }
+        }
+      }
+    },
+    "Works out the velocity gradient on the whole mesh. Large meshes take a few seconds." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Berechnet die Gradienten von Geschwindigkeit und Totaldruck im ganzen Netz. Große Netze brauchen einige Sekunden."
+          }
+        }
+      }
+    },
+    "X, Y, Z [mm]" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "X, Y, Z [mm]"
+          }
+        }
+      }
+    },
+    "up to %@ cells" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "bis zu %@ Zellen"
+          }
+        }
+      }
+    },
+    "The surface cells are more than 15 times as high as the last layer. Refine the surface or raise the target." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Oberflächenzellen sind mehr als 15-mal so hoch wie die letzte Schicht. Die Oberfläche verfeinern oder das Ziel erhöhen."
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

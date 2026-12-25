@@ -18,6 +18,7 @@ struct CFDResultChartsView: View {
     var expectsForces = true
     /// Already-loaded forceCoeffs summary from the workbench (optional overlay).
     var forceResult: ForceCoefficientsResult? = nil
+    var exportDirectory: URL? = nil
 
     @State private var snapshot = SolverRunSnapshot()
     @State private var loadedAt: Date?
@@ -87,6 +88,13 @@ struct CFDResultChartsView: View {
         }
     }
 
+    private var timeLabel: String { isTransient ? L("Simulation time [s]") : L("Iteration") }
+
+    /// The first iterations overshoot by orders of magnitude and would flatten the curve.
+    private static func exported(_ history: [ForceCoefficientSample]) -> [ForceCoefficientSample] {
+        history.count > 100 ? Array(history.dropFirst(history.count / 10)) : history
+    }
+
     // MARK: - Residual convergence
 
     @ViewBuilder
@@ -125,6 +133,10 @@ struct CFDResultChartsView: View {
                 .chartLegend(position: .top, alignment: .leading)
                 .frame(height: 180)
                 .accessibilityLabel(Text(L("Residual convergence")))
+                PlotExportMenu(figure: PlotFigure(title: L("Residual convergence"), xLabel: timeLabel, yLabel: L("Initial residual [–]"),
+                                                  series: fields.map { field in .init(name: field, points: points.filter { $0.field == field }.map { SIMD2($0.time, $0.value) }) },
+                                                  isLogarithmic: true), name: "residuals", directory: exportDirectory)
+                    .controlSize(.small)
             }
         }
     }
@@ -140,6 +152,11 @@ struct CFDResultChartsView: View {
         ) {
             if let forceResult, forceResult.history.count >= 2 {
                 ForceHistoryChartView(result: forceResult, showsHeading: false)
+                PlotExportMenu(figure: PlotFigure(title: L("Force coefficients"), xLabel: timeLabel, yLabel: L("Coefficient [–]"), series: [
+                    .init(name: "Cd", points: Self.exported(forceResult.history).map { SIMD2($0.time, $0.cd) }),
+                    .init(name: "Cl", points: Self.exported(forceResult.history).map { SIMD2($0.time, $0.cl) }),
+                ]), name: "force-coefficients", directory: exportDirectory)
+                    .controlSize(.small)
             } else if snapshot.forces.rows.count >= 2 {
                 let components = snapshot.forces.plottedComponents.filter { $0 != "Cm" }
                 let points = components.flatMap { name in

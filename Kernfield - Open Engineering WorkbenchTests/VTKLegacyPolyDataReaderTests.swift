@@ -79,7 +79,7 @@ final class VTKLegacyPolyDataReaderTests: XCTestCase {
         )
         XCTAssertTrue(command.contains("foamToVTK -latestTime -ascii"))
         XCTAssertTrue(command.contains("-noInternal"))
-        XCTAssertTrue(command.contains("-fields '(p U)'"))
+        XCTAssertTrue(command.contains("-fields '(p U wallShearStress)'"))
         XCTAssertTrue(command.contains("-excludePatches"))
         XCTAssertTrue(command.contains("command -v foamToVTK"))
         XCTAssertFalse(command.contains("| tee"))
@@ -91,7 +91,7 @@ final class VTKLegacyPolyDataReaderTests: XCTestCase {
             remoteCase: "/home/ubuntu/Kernfield-mac/case"
         )
         XCTAssertFalse(command.contains("-noInternal"))
-        XCTAssertTrue(command.contains("-fields '(p U)'"))
+        XCTAssertTrue(command.contains("-fields '(p U wallShearStress)'"))
         XCTAssertTrue(command.contains("log.foamToVTK.volume"))
     }
 

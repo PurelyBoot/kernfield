@@ -147,7 +147,11 @@ struct CFDRotationCaseRecord: Codable, Equatable, Sendable {
         var originY: Double
         var originZ: Double
 
+        /// Set when the body was moved in the tunnel (ride height, pitch, yaw).
+        var axis: SIMD3<Double>?
+
         var origin: SIMD3<Double> { SIMD3(originX, originY, originZ) }
+        var axisVector: SIMD3<Double> { axis ?? part.axisVector }
     }
 
     static let fileName = "kernfield-rotation.json"
@@ -159,6 +163,20 @@ struct CFDRotationCaseRecord: Codable, Equatable, Sendable {
         entries = zip(parts, CFDRotatingPart.patchNames(for: parts)).map { part, patch in
             let origin = part.originMillimetres(body: body)
             return Entry(part: part, patch: patch, originX: origin.x, originY: origin.y, originZ: origin.z)
+        }
+    }
+
+    /// The parts where the moved body has them.
+    init(settings: SimulationSettings, body: STLBoundingBox?) {
+        self.init(parts: settings.rotatingParts, body: body)
+        guard let pose = settings.pose, let centre = pose.centre else { return }
+        entries = entries.map { entry in
+            var moved = entry
+            let own = pose.forPart(entry, body: body)
+            let origin = own.move(entry.origin, centre: centre)
+            (moved.originX, moved.originY, moved.originZ) = (origin.x, origin.y, origin.z)
+            moved.axis = own.turn(entry.part.axisVector)
+            return moved
         }
     }
 
@@ -298,7 +316,7 @@ struct CFDShaftTorqueResult: Identifiable, Equatable, Sendable {
         guard !samples.isEmpty else { return nil }
         let window = transient && samples.count >= 2 ? Array(samples[(samples.count / 2)...]) : [samples[samples.count - 1]]
         let mean = window.map(\.moment).reduce(SIMD3<Double>(repeating: 0), +) / Double(window.count)
-        let torque = simd_dot(mean, entry.part.axisVector)
+        let torque = simd_dot(mean, entry.axisVector)
         return CFDShaftTorqueResult(
             name: entry.part.name, patch: entry.patch, rpm: entry.part.rpm,
             torque: torque, power: -torque * entry.part.omega, isTimeAveraged: window.count > 1

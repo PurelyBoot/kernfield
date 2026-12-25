@@ -8,7 +8,7 @@ import SceneKit
 import simd
 import SwiftUI
 
-private enum ResultsCameraPreset: String, CaseIterable {
+enum ResultsCameraPreset: String, CaseIterable {
     case isometric = "Isometric"
     case front = "Front (upstream)"
     case top = "Top"
@@ -410,6 +410,7 @@ final class ResultsPreviewCaptureHandle {
     var applyScale: ((Float) -> Void)?
     /// Replaces the overlay surfaces in place (nil = the mesh's own overlays).
     var applyOverlays: (([ResultsMeshData]?) -> Void)?
+    private var turnStart: simd_float4x4?
 
     /// Fixed camera, one image per frame, stamped with its time. Frames are
     /// loaded one by one so long runs do not need all surfaces in memory.
@@ -467,16 +468,11 @@ final class ResultsPreviewCaptureHandle {
     }
 
     @MainActor
-    fileprivate func setCamera(
+    func setCamera(
         _ preset: ResultsCameraPreset, mesh: ResultsMeshData, flowDirection: CFDFlowDirection, upDirection: CFDUpDirection? = nil
     ) {
-        guard let view = scnView, let first = mesh.vertices.first else { return }
-        var low = first
-        var high = first
-        for vertex in mesh.vertices {
-            low = simd_min(low, vertex)
-            high = simd_max(high, vertex)
-        }
+        guard let view = scnView, !mesh.vertices.isEmpty || mesh.framingBox != nil else { return }
+        let (low, high) = mesh.bounds
         let flowView: PreviewCameraFit.FlowView
         switch preset {
         case .front: flowView = .front
@@ -490,6 +486,20 @@ final class ResultsPreviewCaptureHandle {
             direction: aligned.direction, up: aligned.up,
             orthographic: preset != .isometric
         )
+    }
+
+    /// Moves the camera around the pivot; 0 is the direction at the first call.
+    @MainActor
+    func turn(to angle: Double, up: CFDUpDirection?) {
+        guard let view = scnView, let node = view.pointOfView else { return }
+        if angle == 0 || turnStart == nil { turnStart = node.simdWorldTransform }
+        guard let start = turnStart else { return }
+        let t = view.defaultCameraController.target, pivot = SIMD3<Float>(Float(t.x), Float(t.y), Float(t.z))
+        let axis = up.map { u -> SIMD3<Float> in let v = u.unitVector; return SIMD3(Float(v.0), Float(v.1), Float(v.2)) } ?? SIMD3(0, 1, 0)
+        var there = matrix_identity_float4x4, back = matrix_identity_float4x4
+        there.columns.3 = SIMD4(pivot, 1)
+        back.columns.3 = SIMD4(-pivot, 1)
+        node.simdWorldTransform = there * simd_float4x4(simd_quatf(angle: Float(angle), axis: axis)) * back * start
     }
 
     @MainActor
@@ -551,7 +561,7 @@ final class ResultsPreviewCaptureHandle {
     }
 }
 
-private struct ResultsPreviewRepresentable: NSViewRepresentable {
+struct ResultsPreviewRepresentable: NSViewRepresentable {
     let mesh: ResultsMeshData
     let deformationScale: Double
     var backgroundStyle: ResultsPreviewBackground = .adaptive
@@ -559,6 +569,10 @@ private struct ResultsPreviewRepresentable: NSViewRepresentable {
     var cameraFitScale: CGFloat = 1
     var flowDirection: CFDFlowDirection?
     var upDirection: CFDUpDirection?
+    /// Windows with the same link always look from the same place.
+    var cameraLink: ResultsCameraLink? = nil
+    /// Called with the place that was clicked, on the undeformed part.
+    var onPick: ((SIMD3<Float>) -> Void)? = nil
     @Binding var captureHandle: ResultsPreviewCaptureHandle?
 
     @Environment(\.colorScheme) private var colorScheme
@@ -582,6 +596,11 @@ private struct ResultsPreviewRepresentable: NSViewRepresentable {
         scn.onValidLayout = { [weak coordinator = context.coordinator] view in
             coordinator?.viewDidLayout(in: view)
         }
+
+        scn.picksOnClickOnly = true
+        cameraLink?.add(scn)
+        context.coordinator.cameraLink = cameraLink
+        applyPick(to: scn, coordinator: context.coordinator)
 
         let handle = ResultsPreviewCaptureHandle()
         handle.scnView = scn
@@ -609,10 +628,15 @@ private struct ResultsPreviewRepresentable: NSViewRepresentable {
         return host
     }
 
+    static func dismantleNSView(_ host: PreviewHostNSView, coordinator: Coordinator) {
+        coordinator.cameraLink?.remove(host.scnView)
+    }
+
     func updateNSView(_ host: PreviewHostNSView, context: Context) {
         if host.bounds.width < 1 || host.bounds.height < 1 {
             host.applySize(NSSize(width: 420, height: 280))
         }
+        applyPick(to: host.scnView, coordinator: context.coordinator)
         context.coordinator.pendingFlow = flowDirection
         context.coordinator.pendingUp = upDirection
         context.coordinator.update(
@@ -639,7 +663,34 @@ private struct ResultsPreviewRepresentable: NSViewRepresentable {
         }
     }
 
+    private func applyPick(to view: PreviewSCNView, coordinator: Coordinator) {
+        view.pickEnabled = onPick != nil
+        view.onPick = onPick.map { handler in
+            { [weak coordinator] view, point in
+                if let place = coordinator?.place(at: point, in: view) { handler(place) }
+            }
+        }
+    }
+
     final class Coordinator {
+        /// Nearest visible point under the cursor, moved back to the undeformed part.
+        func place(at point: CGPoint, in view: SCNView) -> SIMD3<Float>? {
+            let hits = view.hitTest(point, options: [.searchMode: SCNHitTestSearchMode.all.rawValue, .backFaceCulling: false, .ignoreHiddenNodes: true])
+            let own = hits.compactMap { hit -> (ResultsMeshData, SCNHitTestResult)? in
+                if hit.node === modelNode { return (pendingMesh, hit) }
+                if let k = overlayNodes.firstIndex(where: { $0 === hit.node }), k < pendingMesh.overlayMeshes.count { return (pendingMesh.overlayMeshes[k], hit) }
+                return nil
+            }
+            // A transparent body does not hide the section behind it.
+            guard let (mesh, hit) = own.first(where: { !$0.0.claySurface || $0.0.shellOpacity >= 0.99 }) ?? own.first else { return nil }
+            let world = SIMD3<Float>(Float(hit.worldCoordinates.x), Float(hit.worldCoordinates.y), Float(hit.worldCoordinates.z))
+            guard let shape = mesh.displacements, pendingScale != 0, 3 * hit.faceIndex + 2 < mesh.indices.count else { return world }
+            let i = (0..<3).map { Int(mesh.indices[3 * hit.faceIndex + $0]) }
+            let moved = i.map { mesh.vertices[$0] + shape[$0] * pendingScale }
+            let w = FieldSurfaceSampler.closest(world, moved[0], moved[1], moved[2]).0
+            return mesh.vertices[i[0]] * w.x + mesh.vertices[i[1]] * w.y + mesh.vertices[i[2]] * w.z
+        }
+
         private var modelNode: SCNNode?
         private var streamlinesNode: SCNNode?
         private var overlayNodes: [SCNNode] = []
@@ -657,11 +708,14 @@ private struct ResultsPreviewRepresentable: NSViewRepresentable {
         private var shownMesh: ResultsMeshData?
         private var shownScale: Float?
         private var shownExtrema: (visible: Bool, scale: Float)?
+        private var shownMarkers: [FieldExtremumMarker]?
         private var shownBackground: NSColor?
         /// Framing of the last automatic fit; the camera only moves when this changes.
         private var fittedFrame: FitFrame?
         private var fittedSize = CGSize.zero
         private var fittedCamera: simd_float4x4?
+
+        weak var cameraLink: ResultsCameraLink?
 
         private struct FitFrame: Equatable {
             var low: SIMD3<Float>
@@ -763,15 +817,18 @@ private struct ResultsPreviewRepresentable: NSViewRepresentable {
                 shownBackground = bg
             }
 
-            // Comparing is cheap: equal arrays normally share their storage.
-            let isNewMesh = shownMesh != pendingMesh
+            // Comparing is cheap: equal arrays normally share their storage. New
+            // labels alone do not rebuild the surfaces.
+            var plain = pendingMesh
+            plain.customMarkers = nil
+            let isNewMesh = shownMesh != plain
             if isNewMesh {
                 modelNode?.removeFromParentNode()
                 streamlinesNode?.removeFromParentNode()
                 overlayNodes.forEach { $0.removeFromParentNode() }
                 modelNode = makeModelNode(mesh: pendingMesh, scale: pendingScale)
                 streamlinesNode = makeStreamlinesNode(pendingMesh.streamlines)
-                overlayNodes = pendingMesh.overlayMeshes.compactMap { makeModelNode(mesh: $0, scale: 0) }
+                overlayNodes = pendingMesh.overlayMeshes.compactMap { makeModelNode(mesh: $0, scale: pendingScale) }
                 if let modelNode {
                     scene.rootNode.addChildNode(modelNode)
                 }
@@ -782,16 +839,21 @@ private struct ResultsPreviewRepresentable: NSViewRepresentable {
                     node.name = "results-overlay"
                     scene.rootNode.addChildNode(node)
                 }
-                shownMesh = pendingMesh
+                shownMesh = plain
                 shownExtrema = nil
-            } else if shownScale != pendingScale, pendingMesh.displacements != nil {
-                updateDeformation(scale: pendingScale)
+            } else if shownScale != pendingScale {
+                if pendingMesh.displacements != nil, let modelNode { updateDeformation(of: modelNode, mesh: pendingMesh, scale: pendingScale) }
+                if pendingMesh.overlayMeshes.count == overlayNodes.count {
+                    for (node, mesh) in zip(overlayNodes, pendingMesh.overlayMeshes) where mesh.displacements != nil {
+                        updateDeformation(of: node, mesh: mesh, scale: pendingScale)
+                    }
+                }
             }
 
-            if shownExtrema?.visible != pendingShowExtrema || shownExtrema?.scale != pendingScale {
+            if shownExtrema?.visible != pendingShowExtrema || shownExtrema?.scale != pendingScale || shownMarkers != pendingMesh.customMarkers {
                 extremaNode?.removeFromParentNode()
                 extremaNode = nil
-                if pendingShowExtrema, pendingMesh.showsFieldColors {
+                if pendingShowExtrema, pendingMesh.showsFieldColors || pendingMesh.customMarkers != nil {
                     let markers = pendingMesh.fieldExtrema(deformationScale: pendingScale)
                     if let node = makeExtremaNode(markers: markers, mesh: pendingMesh) {
                         extremaNode = node
@@ -799,6 +861,7 @@ private struct ResultsPreviewRepresentable: NSViewRepresentable {
                     }
                 }
                 shownExtrema = (pendingShowExtrema, pendingScale)
+                shownMarkers = pendingMesh.customMarkers
             }
 
             if isNewMesh || shownScale != pendingScale || axesNode == nil {
@@ -866,10 +929,8 @@ private struct ResultsPreviewRepresentable: NSViewRepresentable {
             }
         }
 
-        private func updateDeformation(scale: Float) {
-            guard let geometry = modelNode?.geometry,
-                  let mesh = Optional(pendingMesh),
-                  !mesh.vertices.isEmpty else { return }
+        private func updateDeformation(of node: SCNNode, mesh: ResultsMeshData, scale: Float) {
+            guard let geometry = node.geometry, !mesh.vertices.isEmpty else { return }
             let floats = mesh.deformedVertexFloats(scale: scale)
             let vertexData = floats.withUnsafeBufferPointer { Data(buffer: $0) }
             let source = SCNGeometrySource(
@@ -899,7 +960,7 @@ private struct ResultsPreviewRepresentable: NSViewRepresentable {
             sources.insert(normalSource, at: 1)
             let newGeom = SCNGeometry(sources: sources, elements: geometry.elements)
             newGeom.materials = geometry.materials
-            modelNode?.geometry = newGeom
+            node.geometry = newGeom
         }
 
         private func makeModelNode(mesh: ResultsMeshData, scale: Float) -> SCNNode? {
@@ -936,8 +997,9 @@ private struct ResultsPreviewRepresentable: NSViewRepresentable {
             if mesh.claySurface {
                 // Matte clay shell — optionally translucent so internal ribbons show through.
                 let alpha = max(0.08, min(1, mesh.shellOpacity))
+                let clay = mesh.clayColor ?? SIMD3(0.78, 0.80, 0.84)
                 for i in mesh.vertices.indices {
-                    colors[4 * i] = 0.78; colors[4 * i + 1] = 0.80; colors[4 * i + 2] = 0.84; colors[4 * i + 3] = alpha
+                    colors[4 * i] = clay.x; colors[4 * i + 1] = clay.y; colors[4 * i + 2] = clay.z; colors[4 * i + 3] = alpha
                 }
             } else {
                 let table = FieldColormap.table(style: mesh.colormapStyle)
@@ -1165,13 +1227,16 @@ private struct ResultsPreviewRepresentable: NSViewRepresentable {
 
             for marker in markers {
                 let valueText: String
-                if abs(marker.value) >= 100 || abs(marker.value) < 0.01 {
+                if !marker.value.isFinite {
+                    valueText = "–"
+                } else if abs(marker.value) >= 100 || abs(marker.value) < 0.01 {
                     valueText = String(format: "%.3g", marker.value)
                 } else {
                     valueText = String(format: "%.3f", marker.value)
                 }
-                let caption = "\(marker.title) \(valueText)\(marker.unit.isEmpty ? "" : " \(marker.unit)")"
-                let accent = marker.kind == .max ? NSColor.systemOrange : NSColor.systemTeal
+                let isPlainName = marker.kind == .probe && !marker.value.isFinite && marker.unit.isEmpty
+                let caption = isPlainName ? marker.title : "\(marker.title) \(valueText)\(marker.unit.isEmpty ? "" : " \(marker.unit)")"
+                let accent = marker.kind == .max ? NSColor.systemOrange : marker.kind == .min ? NSColor.systemTeal : NSColor.systemYellow
 
                 let pin = SCNNode(geometry: SCNSphere(radius: CGFloat(pinRadius)))
                 pin.geometry?.firstMaterial?.diffuse.contents = accent
@@ -1189,7 +1254,7 @@ private struct ResultsPreviewRepresentable: NSViewRepresentable {
                 label.position = SCNVector3(
                     marker.position.x,
                     // Both on one spot must stay readable.
-                    marker.position.y + (marker.kind == .max ? lift : -lift),
+                    marker.position.y + (marker.kind == .min ? -lift : lift),
                     marker.position.z
                 )
                 label.renderingOrder = 100
@@ -1293,7 +1358,10 @@ private struct ResultsPreviewRepresentable: NSViewRepresentable {
         private func fitCamera(in view: SCNView) {
             let minimum: SCNVector3
             let maximum: SCNVector3
-            if let modelNode {
+            if let box = pendingMesh.framingBox, box.count == 2 {
+                minimum = SCNVector3(box[0].x, box[0].y, box[0].z)
+                maximum = SCNVector3(box[1].x, box[1].y, box[1].z)
+            } else if let modelNode {
                 let (minB, maxB) = modelNode.boundingBox
                 minimum = modelNode.convertPosition(minB, to: nil)
                 maximum = modelNode.convertPosition(maxB, to: nil)

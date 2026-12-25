@@ -66,12 +66,11 @@ final class CFDAeroMapTests: XCTestCase {
         XCTAssertLessThan(simd_distance(side, SIMD3(0, -100, 0)), 1e-9)
     }
 
-    func testZonesKeepTheBodyFileAndRefuseAnAttitude() throws {
+    func testZonesKeepTheBodyFile() throws {
         let url = try makeCase { $0.porousZones = [CFDPorousZone()] }
         let folder = url.appendingPathComponent("constant/triSurface")
         XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("porous1.stl").path))
         XCTAssertEqual(try CaseBuilder.preferredSTLFileName(in: folder), "wing_ascii.stl")
-        XCTAssertThrowsError(try CFDBodyPose(pitchDegrees: 2, flowDirection: .plusX, upDirection: .plusZ).apply(caseURL: url))
     }
 
     // MARK: Balance

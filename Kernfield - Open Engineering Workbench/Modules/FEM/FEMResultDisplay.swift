@@ -481,14 +481,22 @@ struct FEMResultDisplay: Sendable {
 
     private static func painted(_ body: (vertices: [SIMD3<Float>], indices: [UInt32]), nodes: ResultsMeshData,
                                 sampler: FEMVoxelSampler) -> ResultsMeshData? {
-        let fine = refined(body, edge: sampler.cell.max())
+        guard let fine = weighted(body, sampler: sampler) else { return nil }
         var mesh = nodes
         mesh.vertices = fine.vertices
         mesh.indices = fine.indices
-        mesh.scalars = []
-        mesh.scalars.reserveCapacity(fine.vertices.count)
-        var displacements: [SIMD3<Float>] = []
-        displacements.reserveCapacity(fine.vertices.count)
+        let values = fine.weights.map { value($0, nodes: nodes) }
+        mesh.scalars = values.map(\.scalar)
+        mesh.displacements = nodes.displacements == nil ? nil : values.map(\.displacement)
+        return mesh
+    }
+
+    /// The surface fine enough for the mesh, with the nodes each corner takes its values from.
+    private static func weighted(_ body: (vertices: [SIMD3<Float>], indices: [UInt32]), sampler: FEMVoxelSampler)
+        -> (vertices: [SIMD3<Float>], indices: [UInt32], weights: [FEMVoxelSampler.Weights])? {
+        let fine = refined(body, edge: sampler.cell.max())
+        var weights: [FEMVoxelSampler.Weights] = []
+        weights.reserveCapacity(fine.vertices.count)
         // Printed parts lose a few thin edges of their design.
         var spare = fine.vertices.count / 100
         for vertex in fine.vertices {
@@ -497,13 +505,21 @@ struct FEMResultDisplay: Sendable {
                 spare -= 1
                 found = sampler.weights(at: vertex, reach: 10)
             }
-            guard let weights = found else { return nil }
-            let value = value(weights, nodes: nodes)
-            mesh.scalars.append(value.scalar)
-            displacements.append(value.displacement)
+            guard let found else { return nil }
+            weights.append(found)
         }
-        mesh.displacements = nodes.displacements == nil ? nil : displacements
-        return mesh
+        return (fine.vertices, fine.indices, weights)
+    }
+
+    /// Surface of the real part for a voxel mesh, for painting any number of fields.
+    /// Parts read from a print are stepped themselves; their smoothed shape is used.
+    static func realSurface(part: STLMesh, positions: [SIMD3<Float>], elements: [[Int32]])
+        -> (surface: FieldSurface, weights: [FEMVoxelSampler.Weights])? {
+        guard let sampler = FEMVoxelSampler(positions: positions, elements: elements),
+              let chosen = FEMPartSurface.choose(part: part, candidates: [], positions: positions, elements: elements) else { return nil }
+        let body = welded(chosen.mesh)
+        guard lies(body.vertices, on: sampler), let fine = weighted(body, sampler: sampler) else { return nil }
+        return (FieldSurface(points: fine.vertices, indices: fine.indices), fine.weights)
     }
 
     /// Splits long edges, so large flat faces also carry the colours of the mesh.

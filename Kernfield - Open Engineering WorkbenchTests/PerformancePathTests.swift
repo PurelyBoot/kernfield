@@ -158,10 +158,10 @@ final class PerformancePathTests: XCTestCase {
 
     func testVolumeExportIsBinaryWithASCIIFallback() {
         let binary = OpenFOAMSurfacePreviewPipeline.remoteVolumeFoamToVTKCommand(bootstrap: "true", remoteCase: "/c")
-        XCTAssertTrue(binary.contains("foamToVTK -latestTime -fields '(p U)'"))
+        XCTAssertTrue(binary.contains("foamToVTK -latestTime -fields '(p U wallShearStress)'"))
         XCTAssertFalse(binary.contains("-ascii"))
         let ascii = OpenFOAMSurfacePreviewPipeline.remoteVolumeFoamToVTKCommand(bootstrap: "true", remoteCase: "/c", ascii: true)
-        XCTAssertTrue(ascii.contains("foamToVTK -latestTime -ascii -fields '(p U)'"))
+        XCTAssertTrue(ascii.contains("foamToVTK -latestTime -ascii -fields '(p U wallShearStress)'"))
     }
 
     func testBinaryHeaderDetection() throws {

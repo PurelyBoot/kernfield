@@ -12,6 +12,8 @@ enum ExportCategory: String, CaseIterable, Sendable {
     case fem = "FEM"
     case topologyOptimization = "Topo-Opt"
     case thermal = "Thermal"
+    /// Images and charts of the Results module.
+    case results = "Results"
     case rocket = "Rocket"
     case formulaStudent = "Formula-Student"
     case gears = "Gears"

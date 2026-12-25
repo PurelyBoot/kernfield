@@ -34,6 +34,10 @@ struct ResultsMeshData: Equatable, Sendable {
     /// Low and high corner of the whole part when only a piece is drawn, so the
     /// camera stays where it is.
     var framingBox: [SIMD3<Float>]? = nil
+    /// Colour of a clay surface; nil = grey.
+    var clayColor: SIMD3<Float>? = nil
+    /// Labels instead of the automatic min/max pair, e.g. probes and local extremes.
+    var customMarkers: [FieldExtremumMarker]? = nil
 
     /// The mesh whose scalars the legend and min/max labels describe.
     var legendSource: ResultsMeshData { overlayMeshes.first ?? self }
@@ -117,6 +121,7 @@ struct ResultsMeshData: Equatable, Sendable {
 
     /// Min/max sample locations for Ansys-style callouts (surface field, or streamlines when present).
     func fieldExtrema(deformationScale: Float = 0) -> [FieldExtremumMarker] {
+        if let customMarkers { return customMarkers }
         if let overlay = overlayMeshes.first {
             return overlay.fieldExtrema()
         }
@@ -146,14 +151,14 @@ struct ResultsMeshData: Equatable, Sendable {
         unit: String,
         skip: [Bool]? = nil
     ) -> [FieldExtremumMarker] {
-        guard positions.count == scalars.count, let firstIdx = scalars.indices.first(where: { skip?[$0] != true }) else {
+        guard positions.count == scalars.count, let firstIdx = scalars.indices.first(where: { skip?[$0] != true && scalars[$0].isFinite }) else {
             return []
         }
         var minI = firstIdx
         var maxI = firstIdx
         var minV = scalars[firstIdx]
         var maxV = scalars[firstIdx]
-        for i in scalars.indices where skip?[i] != true {
+        for i in scalars.indices where skip?[i] != true && scalars[i].isFinite {
             let v = scalars[i]
             if v < minV { minV = v; minI = i }
             if v > maxV { maxV = v; maxI = i }
@@ -171,14 +176,17 @@ struct ResultsMeshData: Equatable, Sendable {
 }
 
 struct FieldExtremumMarker: Equatable, Sendable {
-    enum Kind: String, Sendable { case min, max }
+    enum Kind: String, Sendable { case min, max, probe }
     var kind: Kind
     var position: SIMD3<Float>
     var value: Float
     var quantityLabel: String
     var unit: String
 
-    var title: String { kind == .min ? "min" : "max" }
+    /// Number of a probe.
+    var name: String? = nil
+
+    var title: String { name ?? (kind == .min ? "min" : "max") }
 }
 
 /// Polyline ribbons for CFD volume streamlines.

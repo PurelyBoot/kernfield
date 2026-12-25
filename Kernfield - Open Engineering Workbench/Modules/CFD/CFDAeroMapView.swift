@@ -12,18 +12,8 @@ struct CFDAeroMapSetupView: View {
     @State private var heights = "-10, 0, 10"
     @State private var pitches = "0"
     @State private var yaws = "0"
-    @State private var frontAxle: Double?
-    @State private var wheelbase: Double?
 
     private var runs: Int { [heights, pitches, yaws].map { max(1, CFDStudy.parseValues($0).count) }.reduce(1, *) }
-
-    /// Without other input the axles are centred on the body.
-    private var defaults: (front: Double, wheelbase: Double) {
-        let base = model.formulaStudentSettings.wheelbaseMetres * 1000
-        guard let box = model.geometryBoundingBox else { return (0, base) }
-        let flow = model.cfdSettings.flowDirection
-        return ((box.lower(flow.axis) + box.upper(flow.axis)) / 2 - flow.sign * base / 2, base)
-    }
 
     private var obstacle: String? {
         let s = model.cfdSettings
@@ -31,7 +21,6 @@ struct CFDAeroMapSetupView: View {
         if model.importedGeometryPath.isEmpty || model.currentComputationalDomain == nil { return L("Import geometry before defining the computational domain.") }
         if s.caseKind != .externalFlow { return L("An aero map needs the external flow case.") }
         if yaw, s.appliesSymmetryPlane { return L("Yaw needs the full model. Switch off the symmetry plane.") }
-        if !s.rotatingParts.isEmpty || !s.porousZones.isEmpty { return L("An aero map moves the body; rotating parts and radiators would stay in place. Remove them for the map.") }
         return nil
     }
 
@@ -42,14 +31,14 @@ struct CFDAeroMapSetupView: View {
                     Text("Ride height change [mm]")
                     TextField("Values", text: $heights).frame(width: 170)
                     Text("Front axle position [mm]")
-                    TextField("Front axle position", value: Binding(get: { frontAxle ?? defaults.front }, set: { frontAxle = $0 }), format: .number.precision(.fractionLength(0...1))).frame(width: 90)
+                    TextField("Front axle position", value: Binding(get: { model.cfdAxles.front }, set: { model.cfdSettings.forceBreakdown.frontAxleMillimetres = $0 }), format: .number.precision(.fractionLength(0...1))).frame(width: 90)
                         .help(L("Coordinate of the front axle along the flow axis in the geometry. Together with the wheelbase it gives the front balance."))
                 }
                 GridRow {
                     Text("Pitch, nose up [°]")
                     TextField("Values", text: $pitches).frame(width: 170)
                     Text("Wheelbase [mm]")
-                    TextField("Wheelbase", value: Binding(get: { wheelbase ?? defaults.wheelbase }, set: { wheelbase = $0 }), format: .number.precision(.fractionLength(0...1))).frame(width: 90)
+                    TextField("Wheelbase", value: Binding(get: { model.cfdAxles.wheelbase }, set: { model.cfdSettings.forceBreakdown.wheelbaseMillimetres = $0 }), format: .number.precision(.fractionLength(0...1))).frame(width: 90)
                 }
                 GridRow {
                     Text("Yaw [°]")
@@ -59,7 +48,7 @@ struct CFDAeroMapSetupView: View {
             .textFieldStyle(.roundedBorder)
             HStack {
                 Button("Create aero map", systemImage: "plus.rectangle.on.rectangle", action: create)
-                    .disabled(obstacle != nil || (wheelbase ?? defaults.wheelbase) <= 0)
+                    .disabled(obstacle != nil || model.cfdAxles.wheelbase <= 0)
                 Text(L("\(runs) runs")).foregroundStyle(.secondary)
             }
             if let obstacle {
@@ -68,18 +57,18 @@ struct CFDAeroMapSetupView: View {
                 Label(L("Without a ground, ride height has no effect. Choose a moving ground in the setup."), systemImage: "exclamationmark.triangle")
                     .font(.caption).foregroundStyle(.orange)
             }
-            Text("The whole body moves, including wheels that belong to it. For a map over ride height, use a geometry without wheels or accept that they lift off or sink into the ground.")
+            Text("Radiators move with the body. Wheels set up as rotating parts stay on the ground and follow only the yaw. Wheels that are not set up as rotating parts move with the body and lift off or sink into the ground.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
     }
 
     private func create() {
-        guard let domain = model.currentComputationalDomain else { return }
+        guard model.currentComputationalDomain != nil else { return }
         let s = model.cfdSettings
         let up = s.effectiveUpDirection
-        let setup = CFDAeroMapSetup(frontAxleMillimetres: frontAxle ?? defaults.front, wheelbaseMillimetres: wheelbase ?? defaults.wheelbase,
-                                    groundMillimetres: up.sign > 0 ? domain.lower(up.axis) : domain.upper(up.axis),
+        let setup = CFDAeroMapSetup(frontAxleMillimetres: model.cfdAxles.front, wheelbaseMillimetres: model.cfdAxles.wheelbase,
+                                    groundMillimetres: model.cfdAxles.ground,
                                     flowDirection: s.flowDirection, upDirection: up)
         model.setCFDStudy(.aeroMap(rideHeights: CFDStudy.parseValues(heights), pitches: CFDStudy.parseValues(pitches),
                                    yaws: CFDStudy.parseValues(yaws), setup: setup, name: L("Aero map")))
@@ -126,6 +115,7 @@ struct CFDAeroMapResultView: View {
                 Button("Use in lap time simulation", systemImage: "flag.checkered", action: handOver)
                     .disabled((stiffness ?? defaultStiffness) <= 0)
             }
+            groupBalance
             if let note { Text(note).font(.caption).foregroundStyle(.secondary) }
         }
     }
@@ -146,6 +136,23 @@ struct CFDAeroMapResultView: View {
             .chartYScale(domain: .automatic(includesZero: false))
             .chartXAxisLabel(L("Ride height change [mm]"))
             .frame(height: 170)
+        }
+    }
+
+    /// Downforce of every assembly over ride height, straight ahead.
+    @ViewBuilder
+    private var groupBalance: some View {
+        let ids = Set(map.rideHeightLine.map(\.id))
+        let jobs = (model.cfdStudy?.jobs ?? []).filter { ids.contains($0.id) && $0.groupLoads != nil }.sorted { ($0.rideHeightMillimetres ?? 0) < ($1.rideHeightMillimetres ?? 0) }
+        let strongest = (jobs.first?.groupLoads ?? []).sorted { abs($0.clA) > abs($1.clA) }.prefix(6).map(\.name)
+        if jobs.count >= 2, strongest.count >= 2 {
+            let figure = PlotFigure(title: L("Downforce per assembly"), xLabel: L("Ride height change [mm]"), yLabel: L("ClA [m²], downforce positive"),
+                                    series: strongest.map { name in
+                .init(name: name, points: jobs.map { job in SIMD2(job.rideHeightMillimetres ?? 0, job.groupLoads?.first { $0.name == name }.map { -$0.clA } ?? .nan) })
+            })
+            Text(figure.title).font(.caption).foregroundStyle(.secondary)
+            PlotFigureChart(figure: figure).frame(height: 200)
+            PlotExportMenu(figure: figure, name: "aero-map-assemblies", directory: model.cfdExportsDirectoryURL)
         }
     }
 

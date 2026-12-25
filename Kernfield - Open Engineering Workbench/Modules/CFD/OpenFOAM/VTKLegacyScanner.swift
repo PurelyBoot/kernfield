@@ -340,8 +340,11 @@ struct VTKLegacyDocument: Sendable {
     /// LINES cell stream: n, i0, i1, …
     var lineStream: [Int32] = []
     var lineCount = 0
-    /// UNSTRUCTURED_GRID cell count (connectivity itself is skipped).
+    /// UNSTRUCTURED_GRID cell count.
     var cellCount = 0
+    /// Connectivity (n, i0, i1, …) and VTK cell types; only read with `keepsCells`.
+    var cellStream: [Int32] = []
+    var cellTypes: [Int32] = []
     var pointArrays: [VTKLegacyArray] = []
     var cellArrays: [VTKLegacyArray] = []
 
@@ -349,6 +352,7 @@ struct VTKLegacyDocument: Sendable {
     /// ASCII files; binary files only contain the sections handled here.
     static func parse(
         _ scanner: inout VTKLegacyScanner,
+        keepsCells: Bool = false,
         onProgress: ((Double) -> Void)? = nil
     ) -> VTKLegacyDocument {
         var document = VTKLegacyDocument()
@@ -419,10 +423,10 @@ struct VTKLegacyDocument: Sendable {
             case "CELLS":
                 document.cellCount = tokens.count >= 2 ? Int(tokens[1]) ?? 0 : 0
                 let size = tokens.count >= 3 ? Int(tokens[2]) ?? 0 : 0
-                scanner.skipValues(count: size)
+                if keepsCells { scanner.readInts(count: size, into: &document.cellStream) } else { scanner.skipValues(count: size) }
             case "CELL_TYPES":
                 let count = tokens.count >= 2 ? Int(tokens[1]) ?? 0 : 0
-                scanner.skipValues(count: count)
+                if keepsCells { scanner.readInts(count: count, into: &document.cellTypes) } else { scanner.skipValues(count: count) }
             case "POINT_DATA":
                 section = .point
                 sectionCount = tokens.count >= 2 ? Int(tokens[1]) ?? 0 : 0

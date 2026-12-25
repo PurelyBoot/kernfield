@@ -48,6 +48,7 @@ final class ModuleRegistry {
         case LaminateModule.moduleID: return [.space, .formulaStudent, .automotive, .air]
         case "vehicle.formulaStudent": return [.formulaStudent, .automotive]
         case "transmission.gears": return [.formulaStudent, .automotive]
+        case ResultsModule.moduleID: return [.space, .formulaStudent, .automotive, .air]
         case "design.aeroVariants": return [.space, .air]
         default: return []
         }
@@ -68,6 +69,7 @@ final class ModuleRegistry {
         registry.register(OptimizationModule())
         registry.register(MissionPlanningModule())
         registry.register(AeroVariantsModule())
+        registry.register(ResultsModule())
         registry.reloadUserModules()
         return registry
     }

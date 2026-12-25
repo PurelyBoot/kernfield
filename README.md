@@ -6,7 +6,7 @@ simple part), set up CFD or FEM, run OpenFOAM or CalculiX in a managed Linux
 environment, inspect the results in the app and keep a traceable record of
 which geometry and settings produced them.
 
-[Version 1.13 · FEM for machine elements](docs/Release-1.13.md)
+[Version 1.14 · Forces per assembly and results side by side](docs/Release-1.14.md)
 
 > **Status: test version.** CFD, FEM and Thermal are **stable**: their
 > reference cases run end-to-end with the real solvers from Settings →
@@ -16,7 +16,7 @@ which geometry and settings produced them.
 
 | Module | Maturity | What it does |
 |--------|----------|--------------|
-| CFD (OpenFOAM 13) | stable | Case type first (external flow or geometry-free Couette-Poiseuille channel), then geometry/domain, grouped setup, case summary with validation, mesh, run, results. External aerodynamics (Laminar, kOmegaSST, kEpsilon, SpalartAllmaras): meshing with a cell-quality check, steady/transient solve, continuing a run, force coefficients, surface, streamline, midplane, vortex and Cp-section views, parameter and mesh-independence studies. Also internal flow through pipes and ducts, radiators, rotating zones (MRF), y⁺ and an aero map |
+| CFD (OpenFOAM 13) | stable | Case type first (external flow or geometry-free Couette-Poiseuille channel), then geometry/domain, grouped setup, case summary with validation, mesh, run, results. External aerodynamics (Laminar, kOmegaSST, kEpsilon, SpalartAllmaras): meshing with a cell-quality check, steady/transient solve, continuing a run, force coefficients, surface, streamline, midplane, vortex and Cp-section views, parameter and mesh-independence studies. Also internal flow through pipes and ducts, radiators, rotating zones (MRF), y⁺, an aero map, and forces with balance per assembly |
 | FEM (CalculiX) | stable | Linear static, modal (eigenfrequencies, animated mode shapes) and fatigue (S-N curve, Goodman/Gerber, Miner, rainflow from CSV load histories) on a voxel mesh or conforming second-order tetrahedra with local and adaptive refinement; contact, press fits, preloaded bolts, bearings, centrifugal load, temperature-dependent materials: face/point loads (exact STEP faces, select several faces and confirm with ✓, then choose the load; pressure follows curved faces), moments (distributed or `*RIGID BODY`, axis picked by clicking a cylinder face), local Cartesian/cylindrical coordinate systems, supports, several load cases in one run with the worst value at every location, a movable section through the results, voxel results shown on the real part surface, CFD wall pressures as a load. Optional: large deformation, plasticity, buckling and direction-dependent stiffness of printed parts, with walls and infill read from `.bgcode` / `.gcode`, averaged or with elements for every print line |
 | Thermal | stable | 3D heat conduction in CalculiX (steady/transient; fixed temperature, flux, convection, sources; optional thermal stress) plus lumped networks |
 | Generative design | beta | SIMP topology optimisation shaped by the manufacturing process: 3-axis milling (prismatic, editable CAD feature tree), 5-axis milling (tool accessibility), SLM (overhang, no trapped powder, lattice) |
@@ -28,6 +28,7 @@ which geometry and settings produced them.
 | Gears | beta | Spur and planetary gear pre-sizing with contact ratio and simplified ISO 6336 tooth-root and flank safety |
 | CAD studio | beta | Parametric constraint sketches (lines, circles, arcs, splines), airfoil generator (NACA 4/5/6, Joukowski, CST, PARSEC, 15 bundled profiles, .dat), wing loft, feature-based parts, assemblies, STEP import/export |
 | Optimization | beta | CAD parameters as design variables (grid or Latin hypercube), mass, CFD and FEM per design, constraints and the Pareto front |
+| Results | beta | Finished CFD and FEM cases side by side with linked cameras and one colour scale, differences, free sections, iso-surfaces, probes, line plots; charts as SVG/PDF |
 | Your own modules | — | Script modules (`.kfmodule`) that you add without rebuilding Kernfield, shared through a gallery — see [docs/MODULES.md](docs/MODULES.md) |
 
 The interface is available in **English and German** (Settings → Language).
@@ -197,6 +198,15 @@ in a small panel:
   - All CFD views open with the flow coming from the left (side, top and
     isometric), vertical axis up.
   - Cp along a span-wise section, upper and lower surface separated.
+  - **Forces per assembly:** pressure and friction summed over the wall faces of
+    each part: drag, downforce, axle loads and centre of pressure, plus the summed
+    force along the car. The panel states how far the sum is from the solver's total.
+- **Refinement and layers:** boxes with their own cell size, dragged in the 3D
+  view; thin walls found by measuring through the material; prism layers sized
+  for a target y⁺ and corrected with the measured value.
+- **Results module:** loads the exported flow volume or the CalculiX result and
+  draws sections, iso-surfaces, probes, lines and the lost flow power itself. A
+  mesh of 2.9 million cells opened in 1.7 s.
   - Every computed view is saved with its case.
 - **See the mesh:** on the Mesh page, **Show mesh** cuts the volume mesh
   through the body centre (side, top or front section). Every cell is drawn
@@ -526,8 +536,8 @@ The shared scheme runs tests in English (`KERNFIELD_LANGUAGE=english`).
   this range. OpenFOAM's transition model gave no settled value in trials.
 - Lift of wings needs a fine mesh: with base cells of 1/5 of the chord the lift
   slope came out 49 % too low, with 1/10 it was within 3 %. Kernfield sets this
-  size when a thin body is imported and warns about coarser cells. It does not
-  recognise wings inside a vehicle; there the cell size stays yours to choose.
+  size when a thin body is imported and warns about coarser cells. Inside a
+  vehicle, **Find thin parts** suggests refinement boxes for its wings.
 - Up to 1.10.10 the automatic wind tunnel was far too low for single wings and
   other flat bodies, so their lift came out too high; re-run these cases.
 - Airfoil coordinates from the UIUC database come without a stated licence;
@@ -549,7 +559,12 @@ The shared scheme runs tests in English (`KERNFIELD_LANGUAGE=english`).
 - Angle-of-attack studies on STEP geometry were wrong up to 1.10.10: meshing
   tessellated the STEP again and lost the rotation, so every angle computed the
   same attitude. Repeat those studies.
-- An aero map moves the whole body including its wheels.
+- In an aero map, wheels stay on the ground only if they are set up as rotating
+  parts; otherwise they move with the body.
+- Forces per assembly need one body per assembly, or boxes. Cases solved before
+  1.14 contain pressure only until **Calculate friction** has run.
+- CFD is incompressible and its meshes do not move: rotating parts use a moving
+  reference frame or a wall speed.
 - FEM has no shell elements. Bolts are axial springs without bending. CFD does not
   solve heat transfer between air and solids (CHT).
 - Angle-of-attack studies pitch the body in the case. The freestream, drag and

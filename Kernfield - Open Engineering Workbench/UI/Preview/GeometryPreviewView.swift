@@ -129,6 +129,9 @@ struct GeometryPreviewView: View {
     var vectorMarkers: [GeometryVectorMarker] = []
     var onTrianglePicked: ((Int) -> Void)? = nil
     var onTriangleHit: ((Int, SIMD3<Float>) -> Void)? = nil
+    /// Boxes over the model; the selected one can be resized with the mouse.
+    var boxes: [PreviewBox] = []
+    var onBoxChange: ((PreviewBox) -> Void)? = nil
     /// Minimum size of the 3D viewport (compact panels pass a smaller one).
     var minimumViewportSize = CGSize(width: 420, height: 280)
 
@@ -174,6 +177,8 @@ struct GeometryPreviewView: View {
             vectorMarkers: vectorMarkers,
             onTrianglePicked: onTrianglePicked,
             onTriangleHit: onTriangleHit,
+            boxes: boxes,
+            onBoxChange: onBoxChange,
             printPaths: visiblePrintPaths,
             printLayer: Int(min(printLayer, 1e6))
         )
@@ -226,6 +231,8 @@ private struct GeometryPreviewRepresentable: NSViewRepresentable {
     let vectorMarkers: [GeometryVectorMarker]
     let onTrianglePicked: ((Int) -> Void)?
     let onTriangleHit: ((Int, SIMD3<Float>) -> Void)?
+    let boxes: [PreviewBox]
+    let onBoxChange: ((PreviewBox) -> Void)?
     let printPaths: PrintPathMesh?
     let printLayer: Int
 
@@ -272,6 +279,7 @@ private struct GeometryPreviewRepresentable: NSViewRepresentable {
             onTrianglePicked: onTrianglePicked,
             onTriangleHit: onTriangleHit
         )
+        context.coordinator.showBoxes(boxes, onChange: onBoxChange, in: scn)
         context.coordinator.showPrintPaths(printPaths, upTo: printLayer, in: scn)
         return host
     }
@@ -296,6 +304,7 @@ private struct GeometryPreviewRepresentable: NSViewRepresentable {
             onTrianglePicked: onTrianglePicked,
             onTriangleHit: onTriangleHit
         )
+        context.coordinator.showBoxes(boxes, onChange: onBoxChange, in: host.scnView)
         context.coordinator.showPrintPaths(printPaths, upTo: printLayer, in: host.scnView)
     }
 
@@ -305,6 +314,7 @@ private struct GeometryPreviewRepresentable: NSViewRepresentable {
         private var originalModelGeometry: SCNGeometry?
         private var vectorMarkersNode: SCNNode?
         private var domainNode: SCNNode?
+        private var boxLayer: PreviewBoxLayer?
         private var flowNode: SCNNode?
         private var axesNode: SCNNode?
         private var hasBounds = false
@@ -797,6 +807,15 @@ private struct GeometryPreviewRepresentable: NSViewRepresentable {
             makeDomainFace(patch, domain: domain, color: .systemIndigo, alpha: 0.3, name: "symmetry-plane-\(patch)")
         }
 
+        @MainActor func showBoxes(_ boxes: [PreviewBox], onChange: ((PreviewBox) -> Void)?, in view: SCNView) {
+            guard let scene = view.scene, !boxes.isEmpty || boxLayer != nil else { return }
+            let layer = boxLayer ?? PreviewBoxLayer()
+            boxLayer = layer
+            layer.onChange = onChange
+            layer.update(boxes, in: scene)
+            (view as? PreviewSCNView)?.boxLayer = layer
+        }
+
         /// Translucent face (xmin … zmax) of the domain box with an outline.
         private func makeDomainFace(
             _ patch: String, domain: ComputationalDomain, color: NSColor, alpha: CGFloat, name: String
@@ -1017,6 +1036,7 @@ final class PreviewSCNView: SCNView {
     /// CAD-style picking: a click (no drag) picks, a drag still orbits the camera.
     var picksOnClickOnly = false
     private var clickStart: CGPoint?
+    var boxLayer: PreviewBoxLayer?
 
     override var acceptsFirstResponder: Bool { true }
 
@@ -1094,8 +1114,14 @@ final class PreviewSCNView: SCNView {
         onValidLayout?(self)
     }
 
+    override func mouseDragged(with event: NSEvent) {
+        if boxLayer?.continueDrag(in: self, to: convert(event.locationInWindow, from: nil)) == true { return }
+        super.mouseDragged(with: event)
+    }
+
     override func mouseDown(with event: NSEvent) {
         SpaceMouseNavigation.shared.focus(self)
+        if boxLayer?.beginDrag(in: self, at: convert(event.locationInWindow, from: nil)) == true { return }
         if pickEnabled && picksOnClickOnly {
             window?.makeFirstResponder(self)
             clickStart = convert(event.locationInWindow, from: nil)
@@ -1113,6 +1139,7 @@ final class PreviewSCNView: SCNView {
     }
 
     override func mouseUp(with event: NSEvent) {
+        if boxLayer?.endDrag() == true { return }
         super.mouseUp(with: event)
         guard pickEnabled, picksOnClickOnly, let start = clickStart else { return }
         clickStart = nil

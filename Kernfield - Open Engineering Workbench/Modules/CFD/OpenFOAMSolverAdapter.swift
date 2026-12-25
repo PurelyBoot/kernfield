@@ -27,18 +27,21 @@ final class OpenFOAMSolverAdapter: SolverAdapter {
         settings: CFDAnalysisSettings,
         domain: ComputationalDomain,
         boundingBox: STLBoundingBox,
-        masterSTEPPath: String? = nil
+        masterSTEPPath: String? = nil,
+        pose: CFDBodyPose? = nil
     ) throws -> URL {
         let macRoot = computeSettings.macPath
         guard !macRoot.isEmpty else {
             throw SolverAdapterError.failed(L("Configure the Mac mount path in Settings before creating a case."))
         }
 
+        var simulation = settings.asSimulationSettings()
+        simulation.pose = pose
         let url = try caseBuilder.createCase(
             caseName: caseName,
             macOpenFOAMPath: macRoot,
             stlPath: stlPath,
-            settings: settings.asSimulationSettings(),
+            settings: simulation,
             domain: domain,
             boundingBox: boundingBox,
             masterSTEPPath: masterSTEPPath

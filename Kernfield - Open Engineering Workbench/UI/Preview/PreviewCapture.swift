@@ -127,7 +127,7 @@ enum PreviewCapture {
     }
 
     @MainActor
-    private static func resolveOutputURL(
+    static func resolveOutputURL(
         suggestedName: String,
         ext: String,
         exportDirectory: URL?,

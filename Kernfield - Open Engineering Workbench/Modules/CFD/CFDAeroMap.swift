@@ -43,48 +43,62 @@ struct CFDBodyPose: Codable, Equatable, Sendable {
         return pitched.map { (move($0.0), move($0.1), move($0.2)) }
     }
 
-    /// Applies the attitude to the body STL of a new case and stores it.
+    /// A point or, with `turn`, a direction of the body in this attitude.
+    func move(_ p: SIMD3<Double>, centre: SIMD3<Double>) -> SIMD3<Double> { apply(to: [(p, p, p)], centre: centre)[0].0 }
+    func turn(_ v: SIMD3<Double>) -> SIMD3<Double> { move(v, centre: .zero) - move(.zero, centre: .zero) }
+
+    /// Attitude of a rotating part. A wheel stands on the ground: it follows
+    /// the yaw of the car, but neither its ride height nor its pitch.
+    func forPart(_ entry: CFDRotationCaseRecord.Entry, body: STLBoundingBox?) -> CFDBodyPose {
+        guard Self.standsOnGround(entry, body: body, up: upDirection) else { return self }
+        var own = self
+        own.pitchDegrees = 0
+        own.heaveMillimetres = 0
+        return own
+    }
+
+    static func standsOnGround(_ entry: CFDRotationCaseRecord.Entry, body: STLBoundingBox?, up: CFDUpDirection) -> Bool {
+        guard entry.part.region == .cylinder, entry.part.axis.axis != up.axis, let body else { return false }
+        let radius = entry.part.radiusMillimetres
+        let lowest = up.sign > 0 ? body.lower(up.axis) : -body.upper(up.axis)
+        return up.sign * entry.origin[up.axis] - radius <= lowest + 0.1 * radius
+    }
+
+    /// Applies the attitude to the body STL of a case and stores it.
     func apply(caseURL: URL) throws {
         guard !isNeutral else { return }
-        // Rotating parts and zones would stay behind on their old axes.
-        if CFDRotationCaseRecord.load(caseURL: caseURL)?.entries.isEmpty == false {
-            throw NSError(domain: "CFDStudy", code: 1, userInfo: [
-                NSLocalizedDescriptionKey: L("Angle-of-attack studies do not support rotating parts. Pitch the geometry in CAD or remove the rotating parts.")
-            ])
-        }
-        if CFDZoneCaseRecord.load(casePath: caseURL.path)?.porous.isEmpty == false {
-            throw NSError(domain: "CFDStudy", code: 2, userInfo: [
-                NSLocalizedDescriptionKey: L("Studies that move the body do not support radiators and filters: their boxes would stay in place.")
-            ])
-        }
         if CFDInternalFlowCaseRecord.load(caseURL: caseURL) != nil {
             throw NSError(domain: "CFDStudy", code: 3, userInfo: [
                 NSLocalizedDescriptionKey: L("Internal flow has no angle of attack, ride height or yaw. Vary the inlet velocity or the cell size instead.")
             ])
         }
         var stored = self
-        try Self.transformBody(caseURL: caseURL) { triangles in
-            var low = triangles[0].0, high = triangles[0].0
-            for t in triangles { for p in [t.0, t.1, t.2] { low = simd_min(low, p); high = simd_max(high, p) } }
-            let centre = self.centre ?? (low + high) / 2
-            stored.centre = centre
-            return apply(to: triangles, centre: centre)
-        }
+        try Self.transformBody(caseURL: caseURL, pose: &stored)
         try JSONEncoder().encode(stored).write(to: caseURL.appendingPathComponent(Self.fileName), options: .atomic)
     }
 
     /// Repeats a stored attitude after the body was tessellated again.
     static func reapply(caseURL: URL) throws {
-        guard let pose = load(caseURL: caseURL), let centre = pose.centre else { return }
-        try transformBody(caseURL: caseURL) { pose.apply(to: $0, centre: centre) }
+        guard var pose = load(caseURL: caseURL), pose.centre != nil else { return }
+        try transformBody(caseURL: caseURL, pose: &pose)
     }
 
-    private static func transformBody(caseURL: URL, _ change: ([STLIntegrity.Triangle]) -> [STLIntegrity.Triangle]) throws {
+    /// The case STL holds the body and every rotating part as solids of their own.
+    private static func transformBody(caseURL: URL, pose: inout CFDBodyPose) throws {
         let folder = caseURL.appendingPathComponent("constant/triSurface", isDirectory: true)
         let url = folder.appendingPathComponent(try CaseBuilder.preferredSTLFileName(in: folder))
-        let triangles = try STLIntegrity.readASCII(url)
-        guard !triangles.isEmpty else { return }
-        try STLIntegrity.writeASCII(change(triangles), name: url.deletingPathExtension().lastPathComponent, to: url)
+        let solids = try STLIntegrity.readASCIISolids(url)
+        guard let first = solids.first?.triangles.first else { return }
+        var low = first.0, high = first.0
+        for solid in solids { for t in solid.triangles { for p in [t.0, t.1, t.2] { low = simd_min(low, p); high = simd_max(high, p) } } }
+        let centre = pose.centre ?? (low + high) / 2
+        pose.centre = centre
+        let box = STLBoundingBox(minX: low.x, maxX: high.x, minY: low.y, maxY: high.y, minZ: low.z, maxZ: high.z)
+        let rotors = CFDRotationCaseRecord.load(caseURL: caseURL)?.entries ?? []
+        try STLIntegrity.writeASCII(solids: solids.map { solid in
+            let rotor = rotors.first { $0.patch != "vehicle" && CFDRotationCaseRecord.solidName(forPatch: $0.patch) == solid.name }
+            return (solid.name, (rotor.map { pose.forPart($0, body: box) } ?? pose).apply(to: solid.triangles, centre: centre))
+        }, to: url)
     }
 }
 

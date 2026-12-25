@@ -96,6 +96,7 @@ project overview. New modules default to `alpha`.
 | Suspension | alpha | Mac | Double wishbone (`SuspensionSolver`): marching kinematics, quasi-static wheel loads, joint forces from an 8×8 equilibrium (wishbones as hinged bodies), FEM load cases for the upright | Rigid links, design position, no compliance, no rocker; friction shared by wheel load. |
 | Laminate | alpha | Mac | Classical laminate theory (`LaminateSolver`): ABD, engineering constants, ply stresses, Tsai-Wu and maximum stress, smeared orthotropic `EngineeringMaterial` | No transverse shear, no shells; smearing loses the ply order. Ply data are typical values. |
 | Gears | beta | Mac | Spur, planetary and compound planetary pre-sizing search; contact ratio and ISO 6336 tooth-root and flank safety per mesh (root stress uses weaker tooth of pair, helix factor Y_β caps β at 30°) | x = 0 standard gearing only; K_V = K_Hβ = K_Hα = 1; internal-gear interference, backlash and bearings still need KISSsoft; no life factors Z_NT/Y_NT |
+| Results | beta | Mac | Compares finished CFD and FEM cases: linked cameras, common colour scale, differences, sections, iso-surfaces, probes, lines, loss field, chart export | Reads exported volumes; a CFD case without one shows its body only |
 | Optimization | beta | Mac + Linux env | Grid / Latin-hypercube designs over CAD parameters; mass from the B-rep volume, CFD and FEM per design; constraints; Pareto front; apply a design to CAD | FEM faces re-found only for planar faces; not yet run end-to-end with the solvers. |
 | Generative design | beta | Mac (own voxel FE solver); CalculiX check | SIMP compliance optimisation (top88-equivalent) with manufacturing filters: 3-axis (no undercuts, cutter radius → editable sketch+extrude feature tree), 5-axis (accessibility cone, no voids), SLM (overhang, escape holes, min wall, gyroid infill) | 5-axis surfaces are faceted, no holder collision check; CalculiX check unverified. |
 | Mission planning | beta | Mac | Multi-stage ideal Δv budget (Tsiolkovsky per stage, rotation assist, vertical-phase gravity loss, constant-q drag) to circular, elliptical or C3 departure targets; several plans per project, own launch sites and engines; persisted as `MissionPlanningSettings` under `mission.planning`; UI with "From Rocket" button to create plans from reference engines; localized validation messages in DE/EN via `Localizable.xcstrings`; registered in WorkbenchModel sidebar under Applications | No trajectory integration; validation messages shown in app language; model and persistence covered by unit tests, UI not yet checked by hand in the running app |
@@ -369,6 +370,45 @@ automatic tunnel and angle studies on STEP geometry.
 Studies that move the body store a `CFDBodyPose` (`kernfield-pose.json`) in the
 case. `prepareSTEPGeometryForMesh` tessellates the STEP master again and must end
 with `CFDBodyPose.reapply`; without it the rotation is lost.
+
+`CaseBuilder.createCase` applies the pose before it writes the dictionaries, so
+rotating zones, porous zones and refinement boxes follow it. `CFDBodyPose.forPart`
+gives a wheel (a rotating part that stands on the ground) the yaw only. The case
+records keep the untouched origins, because a new tessellation is split with them;
+`axisVector` holds the turned axis.
+
+### Forces per assembly
+
+- `CFDSurfaceLoads` (`CFDPartForces.swift`) reads the vehicle surface that
+  foamToVTK wrote: cell values of `p` and, since 1.14, `wallShearStress`. The
+  force on a face is `ρ·p·A − ρ·|A|·wallShearStress`; OpenFOAM's shear points
+  against the drag.
+- `CFDBodyParts` maps faces to parts by the nearest triangle (`TriangleTree`) of
+  the STEP display surface (part names, format `KFSD0002`), else of connected
+  bodies. Boxes come first. Grouping is evaluation only and never outdates a case.
+- Axle loads use the moment about the ground, like the balance of the aero map.
+
+### Mesh design
+
+`CFDMeshDesign.swift`: `CFDRefinementBox` becomes a snappyHexMesh region (metres,
+case axes), `CFDWallLayerSettings.design` sizes absolute layers from a flat-plate
+friction estimate (total about 0.3 surface cells, with relaxed quality checks, else
+snappyHexMesh drops most layers) and `correct` scales them with the measured y⁺, `CFDThinPart.find`
+shoots rays through the material and clusters short hits.
+`PreviewBoxLayer` draws the boxes and their handles in the geometry view.
+
+### Results module
+
+- `ResultsWorkspace` holds up to four `ResultsDataset`s. CFD comes from the volume
+  foamToVTK writes, FEM from the `.frd`. Both become a `FieldVolume`: points, cells
+  with up to eight corners, nodal fields.
+- `FieldVolume` splits cells into tetrahedra at the lowest point number, so
+  neighbours agree and contours have no cracks. It gives sections, iso-surfaces,
+  probes, lines and gradients.
+- A difference samples the first result at the points of the second; points outside
+  it stay grey. Lost power is `−ρ·U·∇(p/ρ + ½U²)` integrated over the cells.
+- `ResultsCameraLink` copies the camera between views. `PlotFigure` is the one source
+  for the chart on screen and its SVG, PDF and CSV.
 
 ## Case workspace
 

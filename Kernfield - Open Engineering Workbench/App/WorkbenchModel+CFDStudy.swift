@@ -120,6 +120,7 @@ extension WorkbenchModel {
             for index in settings.openings.indices where settings.openings[index].role == .inlet { settings.openings[index].value = velocity }
         }
         if let cell = job.cellSizeMillimetres { settings.cellSizeMillimetres = cell }
+        if let model = job.turbulenceModel { settings.turbulenceModel = model }
         let run = try await runCFDPipeline(
             caseName: "\(baseName)_\(Self.studySlug(job.label))",
             settings: settings,
@@ -134,6 +135,13 @@ extension WorkbenchModel {
         job.referenceArea = run.forces.referenceArea
         job.momentLength = run.forces.momentLength
         job.message = run.forces.assessment.message
+        // An extra of the study: without it the run still counts.
+        if let loads = try? await cfdSurfaceLoads(casePath: run.casePath) {
+            let result = loads.breakdown(settings.forceBreakdown)
+            job.groupLoads = result.groups.map {
+                CFDStudyGroupLoad(name: $0.name, cdA: result.drag($0.sum) / result.dynamicPressure, clA: result.lift($0.sum) / result.dynamicPressure)
+            }
+        }
         return job
     }
 
@@ -150,13 +158,14 @@ extension WorkbenchModel {
         openFOAMCaseName = caseName
 
         let previousCase = openFOAMCasePath
+        cfdPendingPose = pose
+        defer { cfdPendingPose = nil }
         await createOpenFOAMCase()
         try Task.checkCancellation()
         guard openFOAMCasePath != previousCase, FileManager.default.fileExists(atPath: openFOAMCasePath) else {
             throw CFDStudyError.step(L("Case creation failed"), statusMessage)
         }
         let casePath = openFOAMCasePath
-        try pose?.apply(caseURL: URL(fileURLWithPath: casePath))
 
         await runOpenFOAMMesh()
         try Task.checkCancellation()

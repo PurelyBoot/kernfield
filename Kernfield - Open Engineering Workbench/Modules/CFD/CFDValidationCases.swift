@@ -153,10 +153,9 @@ enum CFDValidationCases {
             : DomainCalculator.calculate(for: box, flowDirection: settings.flowDirection, upDirection: settings.effectiveUpDirection, groundMode: settings.groundMode))
         let adapter = OpenFOAMSolverAdapter(compute: model.computeBackend, computeSettings: model.computeSettings)
         let caseURL = try adapter.prepareCase(
-            caseName: "Validation_\(name)", stlPath: stl.path, settings: settings, domain: domain, boundingBox: box
+            caseName: "Validation_\(name)", stlPath: stl.path, settings: settings, domain: domain, boundingBox: box, pose: pose
         )
         defer { if !ValidationCatalog.keepsCaseFolders { try? FileManager.default.removeItem(at: caseURL) } }
-        try pose?.apply(caseURL: caseURL)
         run?.opened(casePath: caseURL.path, solver: settings.solver.rawValue, maxIterations: settings.endTimeOrIterations)
         try run?.begin(.mesh)
         try await adapter.mesh(casePath: caseURL.path) { message, fraction in

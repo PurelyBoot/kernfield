@@ -69,6 +69,8 @@ struct CFDZoneCaseRecord: Codable, Equatable, Sendable {
     struct Porous: Codable, Equatable, Sendable {
         var zone: CFDPorousZone
         var cellZone: String
+        /// Direction through the core when the body was turned in the tunnel.
+        var axis: SIMD3<Double>?
     }
 
     var porous: [Porous]
@@ -104,14 +106,14 @@ struct CFDPorousZoneResult: Identifiable, Equatable, Sendable {
                 .sorted { (Double($0.lastPathComponent) ?? 0) < (Double($1.lastPathComponent) ?? 0) }
             guard let text = folders.last.flatMap({ try? String(contentsOf: $0.appendingPathComponent("volFieldValue.dat"), encoding: .utf8) }),
                   let mean = CFDShaftTorqueResult.parse(text).last?.moment else { return nil }
-            return evaluate(entry.zone, cellZone: entry.cellZone, meanVelocity: mean, density: record.density, airTemperatureCelsius: record.airTemperatureCelsius)
+            return evaluate(entry.zone, cellZone: entry.cellZone, axis: entry.axis, meanVelocity: mean, density: record.density, airTemperatureCelsius: record.airTemperatureCelsius)
         }
     }
 
     /// Q = ε·ṁ·c_p·(T_coolant − T_air), air as the weaker heat-capacity stream.
-    static func evaluate(_ zone: CFDPorousZone, cellZone: String, meanVelocity: SIMD3<Double>, density: Double, airTemperatureCelsius: Double) -> CFDPorousZoneResult {
+    static func evaluate(_ zone: CFDPorousZone, cellZone: String, axis moved: SIMD3<Double>? = nil, meanVelocity: SIMD3<Double>, density: Double, airTemperatureCelsius: Double) -> CFDPorousZoneResult {
         let axis = zone.throughAxis.unitVector
-        let velocity = simd_dot(meanVelocity, SIMD3(axis.0, axis.1, axis.2))
+        let velocity = simd_dot(meanVelocity, moved ?? SIMD3(axis.0, axis.1, axis.2))
         let flow = velocity * zone.faceAreaSquareMetres
         let heat = zone.effectiveness * density * abs(flow) * specificHeatAir * (zone.coolantTemperatureCelsius - airTemperatureCelsius)
         return CFDPorousZoneResult(id: cellZone, name: zone.name, velocity: velocity, volumeFlow: flow, heatRejection: heat)
@@ -122,6 +124,8 @@ struct CFDPorousZoneResult: Identifiable, Equatable, Sendable {
 enum CFDZoneWriter {
     static func number(_ value: Double) -> String { OpenFOAMNumberFormatting.formatOpenFOAMNumber(value) }
     static func vector(_ v: SIMD3<Double>) -> String { "(\(number(v.x)) \(number(v.y)) \(number(v.z)))" }
+
+    static func vector(_ direction: CFDFlowDirection) -> SIMD3<Double> { let v = direction.unitVector; return SIMD3(v.0, v.1, v.2) }
 
     static func cellZone(porousIndex index: Int) -> String { "porous\(index + 1)" }
     /// `vehicle_rotor1` → `mrf_rotor1`.
@@ -160,13 +164,14 @@ enum CFDZoneWriter {
 
     /// (cell zone name, closed surface in mm) of every zone of a case.
     static func surfaces(settings: SimulationSettings, boundingBox: STLBoundingBox?) -> [(name: String, triangles: [STLIntegrity.Triangle])] {
-        let porous = settings.porousZones.enumerated().map { index, zone in
-            (cellZone(porousIndex: index), boxTriangles(min: zone.minimum, max: zone.maximum))
+        let porous = settings.porousZones.enumerated().map { index, zone -> (String, [STLIntegrity.Triangle]) in
+            let box = boxTriangles(min: zone.minimum, max: zone.maximum)
+            return (cellZone(porousIndex: index), settings.pose.flatMap { pose in pose.centre.map { pose.apply(to: box, centre: $0) } } ?? box)
         }
-        let rotors = CFDRotationCaseRecord(parts: settings.rotatingParts, body: boundingBox).entries.filter { $0.part.usesRotatingZone }.map { entry in
+        let rotors = CFDRotationCaseRecord(settings: settings, body: boundingBox).entries.filter { $0.part.usesRotatingZone }.map { entry in
             let margin = mrfMargin(part: entry.part, cellSize: settings.cellSize)
             return (cellZone(rotorPatch: entry.patch),
-                    cylinderTriangles(centre: entry.origin, axis: entry.part.axisVector,
+                    cylinderTriangles(centre: entry.origin, axis: entry.axisVector,
                                       radius: entry.part.radiusMillimetres + margin, length: entry.part.lengthMillimetres + 2 * margin))
         }
         return porous + rotors
@@ -183,7 +188,7 @@ enum CFDZoneWriter {
         }
         if !settings.porousZones.isEmpty {
             try porosityText(settings: settings).write(to: caseURL.appendingPathComponent("constant/fvModels"), atomically: true, encoding: .utf8)
-            let record = CFDZoneCaseRecord(porous: settings.porousZones.enumerated().map { .init(zone: $1, cellZone: cellZone(porousIndex: $0)) },
+            let record = CFDZoneCaseRecord(porous: settings.porousZones.enumerated().map { .init(zone: $1, cellZone: cellZone(porousIndex: $0), axis: settings.pose?.turn(vector($1.throughAxis))) },
                                            density: settings.fluidDensity, airTemperatureCelsius: settings.temperatureCelsius)
             try JSONEncoder().encode(record).write(to: caseURL.appendingPathComponent(CFDZoneCaseRecord.fileName), options: .atomic)
         }
@@ -250,8 +255,8 @@ enum CFDZoneWriter {
                         coordinateRotation
                         {
                             type    axesRotation;
-                            e1      (1 0 0);
-                            e3      (0 0 1);
+                            e1      \(vector(settings.pose?.turn(SIMD3(1, 0, 0)) ?? SIMD3(1, 0, 0)));
+                            e3      \(vector(settings.pose?.turn(SIMD3(0, 0, 1)) ?? SIMD3(0, 0, 1)));
                         }
                     }
                 }
@@ -263,7 +268,7 @@ enum CFDZoneWriter {
     }
 
     static func mrfText(settings: SimulationSettings, boundingBox: STLBoundingBox?) -> String? {
-        let entries = CFDRotationCaseRecord(parts: settings.rotatingParts, body: boundingBox).entries.filter { $0.part.usesRotatingZone }
+        let entries = CFDRotationCaseRecord(settings: settings, body: boundingBox).entries.filter { $0.part.usesRotatingZone }
         guard !entries.isEmpty else { return nil }
         return header("MRFProperties") + entries.map { entry in
             let name = cellZone(rotorPatch: entry.patch)
@@ -273,7 +278,7 @@ enum CFDZoneWriter {
             {
                 cellZone    \(name);
                 origin      \(vector(entry.origin / 1000));
-                axis        \(vector(entry.part.axisVector));
+                axis        \(vector(entry.axisVector));
                 omega       \(number(entry.part.omega));
             }
 

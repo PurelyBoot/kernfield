@@ -63,6 +63,10 @@ struct SimulationSettings {
     var rotatingParts: [CFDRotatingPart] = []
     /// Radiators, filters and screens as porous boxes.
     var porousZones: [CFDPorousZone] = []
+    var refinementBoxes: [CFDRefinementBox] = []
+    var wallLayers = CFDWallLayerSettings()
+    /// Attitude of the body in the tunnel; its centre is set when the case is written.
+    var pose: CFDBodyPose? = nil
     /// Inlets and outlets of an internal-flow case; empty for the wind tunnel.
     var openings: [CFDOpeningPatch] = []
     var internalGeometry: CFDInternalGeometryKind = .hollowPart
@@ -193,6 +197,8 @@ extension CFDAnalysisSettings {
             symmetryPatch: appliesSymmetryPlane ? CFDSymmetryPlane.patchName(flowDirection: flowDirection, upDirection: effectiveUpDirection) : nil,
             rotatingParts: caseKind == .externalFlow ? rotatingParts : [],
             porousZones: caseKind == .externalFlow ? porousZones : [],
+            refinementBoxes: caseKind == .externalFlow || caseKind == .internalFlow ? refinementBoxes : [],
+            wallLayers: wallLayers,
             openings: caseKind == .internalFlow ? openings.filter { $0.role != .wall } : [],
             internalGeometry: internalGeometry
         )

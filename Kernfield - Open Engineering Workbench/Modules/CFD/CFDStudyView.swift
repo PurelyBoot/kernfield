@@ -11,13 +11,14 @@ struct CFDStudyView: View {
     @Environment(WorkbenchModel.self) private var model
 
     private enum Mode: String, CaseIterable, Identifiable {
-        case parameter, aeroMap, mesh, queue
+        case parameter, aeroMap, mesh, turbulence, queue
         var id: String { rawValue }
         var title: String {
             switch self {
             case .parameter: return L("Parameter study")
             case .aeroMap: return L("Aero map")
             case .mesh: return L("Mesh study")
+            case .turbulence: return L("Turbulence models")
             case .queue: return L("Queue")
             }
         }
@@ -26,6 +27,7 @@ struct CFDStudyView: View {
     @State private var mode: Mode = .parameter
     @State private var parameter: CFDStudyParameter = .angleOfAttack
     @State private var valuesText = "0, 4, 8, 12"
+    @State private var turbulenceModels: Set<CFDTurbulenceModel> = [.kOmegaSST, .kEpsilon, .spalartAllmaras]
     @State private var meshRatio = CFDStudy.meshRefinementRatio
 
     private var isExpert: Bool { model.experienceSettings.level == .expert }
@@ -73,7 +75,12 @@ struct CFDStudyView: View {
                     let values = CFDStudy.parseValues(valuesText)
                     model.setCFDStudy(.parameter(parameter, values: values, name: "\(parameter.title) \(valuesText)"))
                 }
-                .disabled(CFDStudy.parseValues(valuesText).isEmpty)
+                .disabled(CFDStudy.parseValues(valuesText).isEmpty || (parameter == .yaw && model.cfdSettings.appliesSymmetryPlane))
+            }
+            if parameter == .yaw {
+                Text("The body, its wheels and radiators are turned about the up axis; drag and lift stay along and across the wind. Needs the full model without symmetry plane.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
             if parameter == .angleOfAttack {
                 Text("The body is pitched nose-up about its centre in each case; drag and lift stay along and across the freestream.")
@@ -107,6 +114,23 @@ struct CFDStudyView: View {
                 }
             }
             Text("Three meshes, each √2 finer in cell size. If Cd changes by less than 2 % from medium to fine (and the GCI is below 5 %), the result no longer depends on the mesh.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        case .turbulence:
+            HStack(spacing: 14) {
+                ForEach(CFDTurbulenceModel.allCases.filter { model.cfdSettings.solver.supports($0) }) { choice in
+                    Toggle(choice.title, isOn: Binding(get: { turbulenceModels.contains(choice) }, set: { on in
+                        if on { turbulenceModels.insert(choice) } else { turbulenceModels.remove(choice) }
+                    }))
+                }
+                Spacer()
+                Button("Create comparison", systemImage: "plus.rectangle.on.rectangle") {
+                    let chosen = CFDTurbulenceModel.allCases.filter { turbulenceModels.contains($0) && model.cfdSettings.solver.supports($0) }
+                    model.setCFDStudy(.turbulenceModels(chosen, name: L("Turbulence model comparison")))
+                }
+                .disabled(turbulenceModels.filter { model.cfdSettings.solver.supports($0) }.count < 2)
+            }
+            Text("The same case with several models. The spread shows how much of the result rests on the model; it is no error bound.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         case .queue:
@@ -162,6 +186,25 @@ struct CFDStudyView: View {
         }
     }
 
+    private func turbulenceResult(_ jobs: [CFDStudyJob]) -> some View {
+        func spread(_ value: (CFDStudyJob) -> Double?) -> String {
+            let values = jobs.compactMap(value), mean = values.reduce(0, +) / Double(max(values.count, 1))
+            guard let low = values.min(), let high = values.max(), abs(mean) > 1e-9 else { return "–" }
+            return String(format: "%.1f %%", (high - low) / abs(mean) * 100)
+        }
+        return VStack(alignment: .leading, spacing: 8) {
+            ForEach([(L("Drag coefficient Cd"), \CFDStudyJob.cd), (L("Lift coefficient Cl"), \CFDStudyJob.cl)], id: \.0) { title, path in
+                let figure = PlotFigure(title: title, xLabel: title, yLabel: "", bars: jobs.map { .init(name: $0.label, value: $0[keyPath: path] ?? 0) })
+                PlotFigureChart(figure: figure)
+                HStack {
+                    Text(L("Spread between the models: \(spread { $0[keyPath: path] })")).font(.caption)
+                    Spacer()
+                    PlotExportMenu(figure: figure, name: "turbulence-models", directory: model.cfdExportsDirectoryURL)
+                }
+            }
+        }
+    }
+
     @ViewBuilder
     private func results(_ study: CFDStudy) -> some View {
         let finished = study.finishedJobs
@@ -205,6 +248,8 @@ struct CFDStudyView: View {
                 }
             case .aeroMap:
                 if let map = CFDAeroMap(study: study) { CFDAeroMapResultView(map: map) }
+            case .turbulenceModels:
+                turbulenceResult(finished)
             case .queue:
                 EmptyView()
             }

@@ -38,6 +38,27 @@ struct STLIntegrityReport: Equatable, Sendable {
 enum STLIntegrity {
     typealias Triangle = (SIMD3<Double>, SIMD3<Double>, SIMD3<Double>)
 
+    /// The solids of an ASCII STL in file order.
+    static func readASCIISolids(_ url: URL) throws -> [(name: String, triangles: [Triangle])] {
+        let text = try String(contentsOf: url, encoding: .utf8)
+        var solids: [(name: String, triangles: [Triangle])] = []
+        var corners: [SIMD3<Double>] = []
+        for line in text.split(whereSeparator: \.isNewline) {
+            let words = line.split(whereSeparator: \.isWhitespace)
+            if words.first == "solid" {
+                solids.append((words.dropFirst().joined(separator: " "), []))
+            } else if words.first == "vertex", words.count >= 4, let x = Double(words[1]), let y = Double(words[2]), let z = Double(words[3]) {
+                corners.append(SIMD3(x, y, z))
+                if corners.count == 3 {
+                    if solids.isEmpty { solids.append(("vehicle", [])) }
+                    solids[solids.count - 1].triangles.append((corners[0], corners[1], corners[2]))
+                    corners.removeAll(keepingCapacity: true)
+                }
+            }
+        }
+        return solids
+    }
+
     static func readASCII(_ url: URL) throws -> [Triangle] {
         let text = try String(contentsOf: url, encoding: .utf8)
         var triangles: [Triangle] = []

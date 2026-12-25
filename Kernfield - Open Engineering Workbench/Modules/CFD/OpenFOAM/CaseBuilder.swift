@@ -68,6 +68,9 @@ final class CaseBuilder {
         if let message = settings.porousZones.lazy.compactMap(\.validationMessage).first {
             throw NSError(domain: "CaseBuilder", code: 13, userInfo: [NSLocalizedDescriptionKey: message])
         }
+        if let message = settings.refinementBoxes.lazy.compactMap(\.validationMessage).first {
+            throw NSError(domain: "CaseBuilder", code: 14, userInfo: [NSLocalizedDescriptionKey: message])
+        }
         if settings.symmetryPatch != nil, settings.meshTopology != .cartesian {
             throw NSError(domain: "CaseBuilder", code: 8, userInfo: [
                 NSLocalizedDescriptionKey: L("The symmetry plane needs the Cartesian background mesh. Switch the mesh topology to Cartesian or use the full domain.")
@@ -168,6 +171,17 @@ final class CaseBuilder {
             try record.save(caseURL: caseURL)
             try record.splitBodySTL(at: convertedSTL)
         }
+        if var pose = settings.pose, !pose.isNeutral {
+            if boundingBox == nil { boundingBox = try? STLAnalyzer().analyzeSTL(at: convertedSTL.path) }
+            pose.centre = boundingBox.map { SIMD3($0.minX + $0.maxX, $0.minY + $0.maxY, $0.minZ + $0.maxZ) / 2 }
+            try pose.apply(caseURL: caseURL)
+            settings.pose = pose
+            // Results are read about the axes the parts have now; the origins stay those of the split.
+            if var record = CFDRotationCaseRecord.load(caseURL: caseURL) {
+                for (i, entry) in CFDRotationCaseRecord(settings: settings, body: boundingBox).entries.enumerated() { record.entries[i].axis = entry.axis }
+                try record.save(caseURL: caseURL)
+            }
+        } else { settings.pose = nil }
 
         try CFDZoneWriter.write(settings: settings, boundingBox: boundingBox, caseURL: caseURL)
 
@@ -364,6 +378,8 @@ final class CaseBuilder {
         domain: ComputationalDomain?
     ) throws {
         let caseURL = URL(fileURLWithPath: casePath)
+        var settings = settings
+        settings.pose = CFDBodyPose.load(caseURL: caseURL)
         let triSurface = caseURL
             .appendingPathComponent("constant")
             .appendingPathComponent("triSurface")
@@ -1042,7 +1058,7 @@ final class CaseBuilder {
     /// when a transient run starts from rest.
     private func rotatingWallEntries(for settings: SimulationSettings, boundingBox: STLBoundingBox?, ramp: Bool) -> String {
         func number(_ value: Double) -> String { OpenFOAMNumberFormatting.formatOpenFOAMNumber(value) }
-        let record = CFDRotationCaseRecord(parts: settings.rotatingParts, body: boundingBox)
+        let record = CFDRotationCaseRecord(settings: settings, body: boundingBox)
         var text = ""
         if !record.entries.contains(where: { $0.patch == "vehicle" }) {
             text += """
@@ -1055,7 +1071,7 @@ final class CaseBuilder {
         }
         for entry in record.entries {
             let origin = entry.origin / 1000
-            let axis = entry.part.axisVector
+            let axis = entry.axisVector
             let omega = ramp
                 ? "table ((0 0) (\(number(settings.startRampSeconds)) \(number(entry.part.omega))))"
                 : number(entry.part.omega)
@@ -1092,7 +1108,7 @@ final class CaseBuilder {
     /// rotation on its axis, for the shaft torque.
     private func shaftTorqueFunctionsText(for settings: SimulationSettings, boundingBox: STLBoundingBox?) -> String {
         func number(_ value: Double) -> String { OpenFOAMNumberFormatting.formatOpenFOAMNumber(value) }
-        return CFDRotationCaseRecord(parts: settings.rotatingParts, body: boundingBox).entries.map { entry in
+        return CFDRotationCaseRecord(settings: settings, body: boundingBox).entries.map { entry in
             let origin = entry.origin / 1000
             return """
 
@@ -1874,7 +1890,7 @@ final class CaseBuilder {
                 type triSurfaceMesh;
                 file "\(stlFileName)";
                 scale 0.001;\(internalFlow.map(CFDInternalFlowWriter.snappyRegions) ?? snappyRegionsText(for: settings))
-            }\(CFDZoneWriter.geometryText(settings: settings))
+            }\(CFDZoneWriter.geometryText(settings: settings))\(CFDRefinementBox.geometryText(settings: settings))
         }
 
         castellatedMeshControls
@@ -1918,7 +1934,7 @@ final class CaseBuilder {
                     (
                         \(distanceLevels)
                     );
-                }
+                }\(CFDRefinementBox.regionsText(settings: settings))
             }
 
             locationInMesh (\(locationInMesh));
@@ -1940,25 +1956,10 @@ final class CaseBuilder {
 
         addLayersControls
         {
-            relativeSizes true;
-
-            layers
-            {
-                \(bodyKey(settings))
-                {
-                    nSurfaceLayers 5;
-                }
-            }
-
-            expansionRatio 1.2;
-            finalLayerThickness 0.35;
-            // Relative to the local cell size: thinner layers are dropped instead
-            // of squeezed into slivers (0.0005 allowed cells ~100x thinner than
-            // their neighbours, local Courant ~10 and divergence in pimpleFoam).
-            minThickness 0.1;
+            \(settings.wallLayers.dictText(settings: settings, bodyKey: bodyKey(settings)))
             nGrow 0;
 
-            featureAngle 60;
+            featureAngle \(settings.wallLayers.mode == .targetYPlus ? 120 : 60);
             slipFeatureAngle 30;
             nRelaxIter 5;
             nSmoothSurfaceNormals 1;
@@ -1969,7 +1970,7 @@ final class CaseBuilder {
             minMedianAxisAngle 90;
             nBufferCellsNoExtrude 0;
             nLayerIter 50;
-            nRelaxedIter 20;
+            nRelaxedIter \(settings.wallLayers.mode == .targetYPlus ? 0 : 20);
         }
 
         meshQualityControls
@@ -1980,7 +1981,7 @@ final class CaseBuilder {
             // without the sub-dictionary snappyHexMesh aborts there.
             relaxed
             {
-                maxNonOrtho 75;
+                \(settings.wallLayers.relaxedQualityText)
             }
         }
 

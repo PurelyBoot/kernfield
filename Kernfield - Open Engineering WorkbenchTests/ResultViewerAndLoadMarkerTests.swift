@@ -215,7 +215,8 @@ final class ResultViewerAndLoadMarkerTests: XCTestCase {
                 XCTAssertLessThan(simd_distance(FieldColormap.lookup(t, in: table), expected), 0.02)
             }
         }
-        XCTAssertEqual(FieldColormap.lookup(.nan, in: [SIMD3<Float>(1, 2, 3)]), SIMD3<Float>(1, 2, 3))
+        // Grey, not the colour of the lowest value.
+        XCTAssertEqual(FieldColormap.lookup(.nan, in: [SIMD3<Float>(1, 2, 3)]), SIMD3<Float>(repeating: 0.62))
     }
 
     // MARK: Project file

@@ -451,6 +451,13 @@ struct CFDAnalysisSettings: Equatable, Codable, Sendable {
     var rotatingParts: [CFDRotatingPart] = []
     /// Radiators, filters and screens as porous boxes.
     var porousZones: [CFDPorousZone] = []
+    /// Boxes with finer cells (wake, gap, wing).
+    var refinementBoxes: [CFDRefinementBox] = []
+    var wallLayers = CFDWallLayerSettings()
+    /// Grouping of the forces per part. Display only, like `evaluationBlend`.
+    var forceBreakdown = CFDForceBreakdownSettings()
+    /// Pump or fan in front of a duct. Evaluation only.
+    var fanCurve = CFDFanCurve()
 
     /// The symmetry plane only exists for the wind-tunnel case.
     var appliesSymmetryPlane: Bool { usesSymmetryPlane && caseKind == .externalFlow }
@@ -628,6 +635,7 @@ struct CFDAnalysisSettings: Equatable, Codable, Sendable {
         case flowStartMode, animationFrameCount, runUntilConverged, maximumIterations
         case meshTopology, evaluationBlend
         case usesSymmetryPlane, rotatingParts, porousZones
+        case refinementBoxes, wallLayers, forceBreakdown, fanCurve
     }
 
     init(
@@ -719,6 +727,10 @@ struct CFDAnalysisSettings: Equatable, Codable, Sendable {
         usesSymmetryPlane = try c.decodeIfPresent(Bool.self, forKey: .usesSymmetryPlane) ?? false
         rotatingParts = (try? c.decodeIfPresent([CFDRotatingPart].self, forKey: .rotatingParts)) ?? []
         porousZones = (try? c.decodeIfPresent([CFDPorousZone].self, forKey: .porousZones)) ?? []
+        refinementBoxes = (try? c.decodeIfPresent([CFDRefinementBox].self, forKey: .refinementBoxes)) ?? []
+        wallLayers = (try? c.decodeIfPresent(CFDWallLayerSettings.self, forKey: .wallLayers)) ?? CFDWallLayerSettings()
+        forceBreakdown = (try? c.decodeIfPresent(CFDForceBreakdownSettings.self, forKey: .forceBreakdown)) ?? CFDForceBreakdownSettings()
+        fanCurve = (try? c.decodeIfPresent(CFDFanCurve.self, forKey: .fanCurve)) ?? CFDFanCurve()
     }
 
     func encode(to encoder: Encoder) throws {
@@ -759,6 +771,10 @@ struct CFDAnalysisSettings: Equatable, Codable, Sendable {
         try c.encode(usesSymmetryPlane, forKey: .usesSymmetryPlane)
         try c.encode(rotatingParts, forKey: .rotatingParts)
         try c.encode(porousZones, forKey: .porousZones)
+        try c.encode(refinementBoxes, forKey: .refinementBoxes)
+        try c.encode(wallLayers, forKey: .wallLayers)
+        try c.encode(forceBreakdown, forKey: .forceBreakdown)
+        try c.encode(fanCurve, forKey: .fanCurve)
     }
 
     /// Top-level setting names that differ (for messages, not for logic).

@@ -376,6 +376,11 @@ struct FEMStressPathBox: View {
         return out
     }
 
+    private var figure: PlotFigure {
+        PlotFigure(title: L("Stress along a path"), xLabel: L("Distance from the first point [mm]"), yLabel: "\(quantity.title) [\(quantity.unit)]",
+                   series: [.init(name: quantity.title, points: samples.map { SIMD2($0.distance, $0.value(quantity) ?? .nan) })])
+    }
+
     @ViewBuilder
     private var chart: some View {
         let values = pieces
@@ -398,6 +403,8 @@ struct FEMStressPathBox: View {
                     model.exportFEMText(FEMStressPath.csv(samples), suggestedName: "stress-path.csv")
                 }
                 .controlSize(.small)
+                PlotExportMenu(figure: figure, name: "stress-path")
+                    .controlSize(.small)
             }
             if let line = FEMStressPath.linearised(samples) {
                 Text(String(format: L("Linearised section stress (von Mises): membrane %.1f MPa, membrane + bending %.1f / %.1f MPa, peak %.1f MPa."),
