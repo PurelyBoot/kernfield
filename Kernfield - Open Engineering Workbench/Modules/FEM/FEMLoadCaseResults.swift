@@ -43,6 +43,11 @@ struct FEMSolvedCases: Codable, Equatable, Sendable {
 }
 
 extension FEMNodalResults {
+    /// The result that moves most; its shape stands for all cases.
+    static func mostDeformed(_ results: [FEMNodalResults]) -> Int? {
+        results.indices.max { results[$0].maxDisplacementMagnitude < results[$1].maxDisplacementMagnitude }
+    }
+
     /// Per node the largest von Mises stress with its stress state, and the largest
     /// displacement. All results must come from the same mesh.
     static func envelope(_ results: [FEMNodalResults]) -> FEMNodalResults {
@@ -75,6 +80,9 @@ extension FEMNodalResults {
         let stresses = worst.nodes.compactMap(\.vonMises)
         worst.displayVonMises = stresses.isEmpty ? nil : max(percentile(stresses, 0.95), 1e-15)
         worst.isEnvelope = true
+        if let moving = mostDeformed(results), results[moving].nodes.count == worst.nodes.count {
+            worst.envelopeShape = results[moving].nodes.map(\.displacement)
+        }
         return worst
     }
 }

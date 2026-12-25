@@ -371,7 +371,7 @@ struct FEMModuleView: View {
     @ViewBuilder
     private func previewContent(step: FEMCaseStep, showsResult: Bool) -> some View {
         @Bindable var model = model
-        if showsResult, let mesh = model.femResultsMesh {
+        if showsResult, let mesh = model.femDisplayMesh ?? model.femResultsMesh {
             ResultsPreviewView(
                 mesh: mesh,
                 deformationScale: Binding(
@@ -383,7 +383,8 @@ struct FEMModuleView: View {
                 exportBaseName: "fem-\(URL(fileURLWithPath: model.calculiXCasePath).lastPathComponent)",
                 exportDirectoryURL: model.femExportsDirectoryURL,
                 showExtremaLabels: model.showFieldExtremaLabels,
-                minimumViewportSize: CGSize(width: 240, height: 150)
+                minimumViewportSize: CGSize(width: 240, height: 150),
+                section: $model.femSection
             )
             .transition(.opacity)
         } else if model.importedGeometryPath.isEmpty {
@@ -1731,6 +1732,11 @@ struct FEMModuleView: View {
 
                         Toggle("Min / max labels", isOn: $model.showFieldExtremaLabels)
                             .fieldInfo(L("Billboard labels at the minimum and maximum samples of the current field on the preview mesh."))
+
+                        if model.femHasVoxelResult {
+                            Toggle("Show on the real part surface", isOn: $model.femShowsRealSurface)
+                                .fieldInfo(L("Paints the results on the smooth geometry instead of the voxel steps. The calculation still uses the voxels, so stresses right at the surface stay approximate; a tetrahedral mesh is more accurate there."))
+                        }
 
                         if let mesh = model.femResultsMesh, !mesh.vertices.isEmpty {
                             Label("The deformed result is shown in the preview above. Drag the slider there to scale the deformation.", systemImage: "arrow.up")

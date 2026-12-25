@@ -520,8 +520,8 @@ applied combination does that, and it then stands alone.
   loads with `OP=NEW`, so each step equals the case solved alone
   (`FEMLiveSolverTests.testLoadCasesInOneRunMatchSingleRuns`). `kernfield-loadcases.json`
   next to the deck names the steps. The result reader builds one `FEMNodalResults` per
-  step and an envelope with the stress state of the worst case at each node; the
-  envelope has no deformed shape. Nonlinear, modal and buckling runs, bolts, bearings,
+  step and an envelope with the stress state of the worst case at each node; its drawn
+  shape (`envelopeShape`) is that of the case that moves most. Nonlinear, modal and buckling runs, bolts, bearings,
   contact, and different supports on tetrahedra solve one case only
   (`severalLoadCasesProblem`). A rigid moment face stays rigid in all cases of a run.
 - *Topo-Opt and generative design:* `VoxelLoadCaseSolver` solves every case per
@@ -530,6 +530,14 @@ applied combination does that, and it then stands alone.
   part. Stress and displacement are the maximum of all cases, stiffness the minimum.
 - *Symmetry:* `VoxelMirror` pairs cells about the middle of the occupied grid. Equal
   sensitivities keep both sides equal; cells without a designable partner stay free.
+
+**FEM result display.** `FEMResultDisplay` prepares what the viewer draws, in the
+background (`WorkbenchModel.refreshFEMDisplay`; only the latest slider position is built).
+For voxel meshes it paints the case's `geometry.stl` with values interpolated from the
+surrounding nodes (`FEMVoxelSampler`), if the part lies on the mesh; otherwise the solved
+surface stays. A `FEMSectionPlane` clips that surface and closes the cut: with the outline
+of the real part, or through the elements when there is no part surface or it is not closed.
+Display only: tables, peaks and safety factors come from the solver values.
 
 **FEM on tetrahedra** (1.13). `GmshTetMesh` writes the Gmsh script (STEP master
 from `WorkbenchModel.femTetGeometrySource`, scale from the face catalog; STL as

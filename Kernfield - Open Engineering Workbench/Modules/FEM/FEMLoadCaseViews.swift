@@ -183,7 +183,7 @@ struct FEMLoadCaseResultBox: View {
                         }
                     }
                     if model.femShownLoadCaseID == nil {
-                        Text("Every location shows the load case that is worst there. These values never occur together, so the part is drawn undeformed; choose one load case to see its deformation.")
+                        Text("Every location shows the load case that is worst there. The deformation slider shows the shape of the load case that moves most: \(mostDeformedName).")
                             .font(.caption).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -192,6 +192,10 @@ struct FEMLoadCaseResultBox: View {
                 .padding(.vertical, 4)
             }
         }
+    }
+
+    private var mostDeformedName: String {
+        FEMNodalResults.mostDeformed(model.femLoadCaseResults.map(\.results)).map { model.femLoadCaseResults[$0].name } ?? "—"
     }
 
     private var governing: UUID? {

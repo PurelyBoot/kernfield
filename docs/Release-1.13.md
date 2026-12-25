@@ -1,5 +1,13 @@
 # Kernfield 1.13 · Build 1
 
+**1.13.10:** the FEM viewer can cut the part open. **Section** under the 3D view moves a plane
+along x, y or z and shows the values inside; it also works on the deformed part and in the
+large viewer. Results of a voxel mesh are painted on the real, smooth part surface instead
+of the steps (switch under **Result display**). The calculation still uses the voxels, so
+stresses right at the surface stay approximate.
+**Fixed:** with several load cases the deformation slider did nothing in the view "Worst
+value of all load cases". It now shows the shape of the load case that moves most.
+
 **1.13.9:** several load cases count in FEM and Topo-Opt.
 Until now both used only the load case on screen, so a part could come out lopsided
 although the cases together were symmetric. Now every ticked load case is solved on its

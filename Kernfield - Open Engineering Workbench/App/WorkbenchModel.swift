@@ -328,7 +328,15 @@ final class WorkbenchModel {
     @ObservationIgnored var femStudyTask: Task<Void, Never>?
     /// Corners of the evaluation path [mm].
     var femPathPoints: [SIMD3<Double>] = []
-    var femResultsMesh: ResultsMeshData?
+    var femResultsMesh: ResultsMeshData? { didSet { refreshFEMDisplay(newResults: true) } }
+    /// Drawn instead of `femResultsMesh`: on the real part and/or cut open.
+    var femDisplayMesh: ResultsMeshData?
+    var femSection = FEMSectionPlane() { didSet { if femSection != oldValue { refreshFEMDisplay(newResults: false) } } }
+    var femShowsRealSurface = true { didSet { if femShowsRealSurface != oldValue { refreshFEMDisplay(newResults: true) } } }
+    @ObservationIgnored var femDisplay: FEMResultDisplay?
+    @ObservationIgnored var femDisplayGeneration = 0
+    @ObservationIgnored var femDisplayIsBuilding = false
+    @ObservationIgnored var femDisplayIsOutdated = false
     /// Eigenmodes of a modal solve; `femNodalResults` then holds the selected mode shape.
     var femModalResults: FEMModalResults?
     var femSelectedMode = 0

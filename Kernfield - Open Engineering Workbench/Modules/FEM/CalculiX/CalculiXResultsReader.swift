@@ -56,8 +56,10 @@ struct FEMNodalResults: Sendable {
     var elementBodies: [Int] = []
     /// Part number of each node; empty with a single part.
     var nodeBodies: [Int32] = []
-    /// Worst value over several load cases: no equilibrium state, so no deformed shape.
+    /// Worst value over several load cases; the nodal values never occur together.
     var isEnvelope = false
+    /// Shape drawn for an envelope: the load case that moves most. Empty = undeformed.
+    var envelopeShape: [SIMD3<Double>] = []
     /// Contact pressure per node [Pa], 0 away from contacts; empty without contact.
     var contactPressure: [Double] = []
 
@@ -68,6 +70,13 @@ struct FEMNodalResults: Sendable {
     /// displacements in mm so the legend reads in engineering units.
     func meshData(quantity: ResultsColorQuantity, yieldStrengthPa: Double? = nil, designSafetyFactor: Double = 1.5,
                   nodeYields: [Double]? = nil) -> ResultsMeshData {
+        nodeField(quantity: quantity, yieldStrengthPa: yieldStrengthPa, designSafetyFactor: designSafetyFactor,
+                  nodeYields: nodeYields).withoutUnusedVertices()
+    }
+
+    /// Like `meshData`, but with all nodes in their order, also those inside the part.
+    func nodeField(quantity: ResultsColorQuantity, yieldStrengthPa: Double? = nil, designSafetyFactor: Double = 1.5,
+                   nodeYields: [Double]? = nil) -> ResultsMeshData {
         let vertices = nodes.map {
             SIMD3<Float>(Float($0.position.x), Float($0.position.y), Float($0.position.z))
         }
@@ -78,11 +87,11 @@ struct FEMNodalResults: Sendable {
 
         // Pathological solves: show the undeformed Benchy — scaled runaway u becomes a "football".
         let displacements: [SIMD3<Float>]
-        if isDisplacementPathological || isEnvelope {
+        if isDisplacementPathological || (isEnvelope && envelopeShape.count != nodes.count) {
             displacements = Array(repeating: .zero, count: nodes.count)
         } else {
-            displacements = nodes.map { node in
-                let d = node.displacement
+            displacements = nodes.indices.map { index in
+                let d = isEnvelope ? envelopeShape[index] : nodes[index].displacement
                 let mag = simd_length(d)
                 let clamped = mag > clampU && mag > 1e-30 ? d * (clampU / mag) : d
                 return SIMD3<Float>(Float(clamped.x), Float(clamped.y), Float(clamped.z))
@@ -155,7 +164,7 @@ struct FEMNodalResults: Sendable {
             minScalar: minS,
             maxScalar: maxS,
             colormapStyle: style
-        ).withoutUnusedVertices()
+        )
     }
 
     static func percentile(_ values: [Double], _ p: Double) -> Double {

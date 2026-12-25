@@ -66111,16 +66111,6 @@
         }
       }
     },
-    "Every location shows the load case that is worst there. These values never occur together, so the part is drawn undeformed; choose one load case to see its deformation." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jede Stelle zeigt den Lastfall, der dort am ungünstigsten ist. Diese Werte treten nie gleichzeitig auf, daher ist das Bauteil unverformt gezeichnet. Wähle einen Lastfall, um seine Verformung zu sehen."
-          }
-        }
-      }
-    },
     "Every ticked load case is solved on its own. FEM shows the worst value of all cases, and Topo-Opt builds one part that carries each of them. The weight only matters for Topo-Opt." : {
       "localizations" : {
         "de" : {
@@ -66427,6 +66417,66 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "symmetrisch"
+          }
+        }
+      }
+    },
+    "Cut the part open and see the values inside." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schneidet das Bauteil auf und zeigt die Werte im Inneren."
+          }
+        }
+      }
+    },
+    "Every location shows the load case that is worst there. The deformation slider shows the shape of the load case that moves most: %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jede Stelle zeigt den Lastfall, der dort am ungünstigsten ist. Der Verformungsregler zeigt die Form des Lastfalls mit der größten Verschiebung: %@."
+          }
+        }
+      }
+    },
+    "Paints the results on the smooth geometry instead of the voxel steps. The calculation still uses the voxels, so stresses right at the surface stay approximate; a tetrahedral mesh is more accurate there." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeigt die Ergebnisse auf der glatten Geometrie statt auf den Voxelstufen. Gerechnet wird weiter mit den Voxeln, daher bleiben Spannungen direkt an der Oberfläche Näherungen. Ein Tetraedernetz ist dort genauer."
+          }
+        }
+      }
+    },
+    "Section position" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schnittposition"
+          }
+        }
+      }
+    },
+    "Show on the real part surface" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf der echten Bauteiloberfläche zeigen"
+          }
+        }
+      }
+    },
+    "Show the other half" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andere Hälfte zeigen"
           }
         }
       }

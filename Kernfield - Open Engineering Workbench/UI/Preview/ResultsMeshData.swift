@@ -31,6 +31,9 @@ struct ResultsMeshData: Equatable, Sendable {
     var overlayMeshes: [ResultsMeshData] = []
     /// Line segments (index pairs into `vertices`) drawn on top, e.g. mesh cell edges.
     var edgeIndices: [UInt32]? = nil
+    /// Low and high corner of the whole part when only a piece is drawn, so the
+    /// camera stays where it is.
+    var framingBox: [SIMD3<Float>]? = nil
 
     /// The mesh whose scalars the legend and min/max labels describe.
     var legendSource: ResultsMeshData { overlayMeshes.first ?? self }
@@ -48,6 +51,7 @@ struct ResultsMeshData: Equatable, Sendable {
     var showsFieldColors: Bool { !claySurface || !overlayMeshes.isEmpty || streamlines?.isEmpty == false }
 
     var bounds: (min: SIMD3<Float>, max: SIMD3<Float>) {
+        if let framingBox, framingBox.count == 2 { return (framingBox[0], framingBox[1]) }
         guard var low = vertices.first else { return (.zero, .zero) }
         var high = low
         for vertex in vertices {

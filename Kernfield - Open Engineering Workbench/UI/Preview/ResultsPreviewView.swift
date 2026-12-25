@@ -59,6 +59,8 @@ struct ResultsPreviewView: View {
     var timeSeries: ResultsTimeSeries? = nil
     /// Minimum size of the 3D viewport (compact panels pass a smaller one).
     var minimumViewportSize = CGSize(width: 420, height: 280)
+    /// Movable section plane (FEM); nil hides its controls.
+    var section: Binding<FEMSectionPlane>? = nil
 
     @State private var captureHandle: ResultsPreviewCaptureHandle?
     /// nil = the mesh's own (latest) overlay; otherwise a time-series frame index.
@@ -136,6 +138,8 @@ struct ResultsPreviewView: View {
                     Spacer()
                 }
             }
+
+            if let section { FEMSectionControls(section: section, bounds: mesh.bounds) }
 
             if showDeformationSlider {
                 if let exaggeration = deformationExaggeration {
@@ -217,7 +221,8 @@ struct ResultsPreviewView: View {
                     cameraFitScale: cameraFitScale,
                     showMidplane: showMidplane,
                     midplaneFaceOn: midplaneFaceOn,
-                    timeSeries: timeSeries
+                    timeSeries: timeSeries,
+                    section: section
                 )
                 .padding(20)
                 .frame(minWidth: 960, minHeight: 640)
