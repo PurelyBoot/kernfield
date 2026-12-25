@@ -33,13 +33,22 @@ struct SmoothPatchBody {
     var creases: [[Int]] = [], corner: [Bool] = []
     var chains: [Chain] = [], faces: [Face] = []
     var plates: [PlateRepair.Outline] = []
+    /// Exact faces of the original part; their labels start at `shellBase`.
+    var shell: PreservedShell?
+    var shellBase = 0
+    /// Points on the lines around those faces, which never move.
+    var held: [Bool] = [], isRimCorner: [Bool] = []
+    var rim: [EdgeKey: RimPiece] = [:]
+    var rimPoint: [Int: V3] = [:]
+    /// Point at each corner of those lines.
+    var rimCorners: [Int: Int] = [:]
 }
 
 extension SmoothPatchBody {
     struct Hit { var t: Double; var n: V3; var plane: Int }
 
-    init(points: [V3], triangles: [SIMD3<Int>], surfaces: [ExactSurface], faceOf: [Int], outlines plates: [PlateRepair.Outline], bores: [Bore], cell h: Double, closing: Int = 0, locator: TriangleLocator) {
-        self.surfaces = surfaces
+    init(points: [V3], triangles: [SIMD3<Int>], surfaces: [ExactSurface], faceOf: [Int], outlines plates: [PlateRepair.Outline], bores: [Bore], cell h: Double, closing: Int = 0, locator: TriangleLocator, shell: PreservedShell? = nil) {
+        self.surfaces = surfaces; self.shell = shell; shellBase = surfaces.firstIndex(where: \.isShell) ?? surfaces.count
         var lo = points[0], hi = points[0]; for p in points { lo = simd_min(lo, p); hi = simd_max(hi, p) }
         // The outer faces lie halfway between grid points.
         let n = SIMD3(Int(((hi.x - lo.x) / h).rounded()) + 4, Int(((hi.y - lo.y) / h).rounded()) + 4, Int(((hi.z - lo.z) / h).rounded()) + 4)
@@ -286,6 +295,9 @@ extension SmoothPatchBody {
         dropSmallFlats(keep: bores)
         guard checkManifold() else { return }
         separateFlats()
+        held = Array(repeating: false, count: vertices.count); isRimCorner = held
+        attachShell(cell: h)
+        guard failure.isEmpty else { return }
         snap()
         creases = crease()
         smooth(locator, passes: 16, reach: h)
@@ -427,6 +439,7 @@ extension SmoothPatchBody {
         for (e, f) in owner where Set(f).count > 1 { rim[e.a].insert(e.b); rim[e.b].insert(e.a) }
         let links: [[Int]] = points.indices.map { v in
             if flat[v].isEmpty { return around[v].sorted() }
+            if flat[v].contains(where: { surfaces[$0].isShell }) { return [] }
             return flat[v].count == 1 && rim[v].count == 2 ? rim[v].sorted() : []
         }
         var p = points
@@ -443,7 +456,7 @@ extension SmoothPatchBody {
 
     private mutating func snap() { for v in vertices.indices { snap(v) } }
     mutating func snap(_ v: Int) {
-        guard !vertexPlanes[v].isEmpty else { return }
+        guard !vertexPlanes[v].isEmpty, !held[v] else { return }
         vertices[v] = ExactSurface.project(vertices[v], onto: vertexPlanes[v].sorted(), of: surfaces)
     }
     /// The known outline of a plate beside a point of its face.
@@ -453,7 +466,7 @@ extension SmoothPatchBody {
     }
 
     /// A face that meets itself, or two faces that meet, in a single point give way there.
-    private mutating func separateFlats() {
+    mutating func separateFlats() {
         var at = [[Int]](repeating: [], count: vertices.count)
         for (i, q) in quads.enumerated() { for k in 0..<4 { at[q[k]].append(i) } }
         for _ in 0..<20 {
@@ -510,14 +523,14 @@ extension SmoothPatchBody {
         for pass in 0..<passes {
             var next = vertices
             for v in vertices.indices {
-                if creases[v].count > 2 || vertexPlanes[v].count > 2 { continue }
+                if creases[v].count > 2 || vertexPlanes[v].count > 2 || held[v] { continue }
                 let target: V3 = creases[v].count == 2 ? (vertices[creases[v][0]] + vertices[creases[v][1]]) / 2 : ring[v].reduce(V3.zero) { $0 + vertices[$1] } / Double(ring[v].count)
                 // Outlines of flat faces follow the raster, so they move without coming back.
                 next[v] = vertices[v] + (creases[v].count == 2 ? (pass % 2 == 0 ? 0.5 : -0.4) : 0.5) * (target - vertices[v])
             }
             vertices = next
             let facing = vertexNormals(vertices)
-            for v in vertices.indices {
+            for v in vertices.indices where !held[v] {
                 if vertexPlanes[v].isEmpty { let near = locator.nearest(vertices[v], facing: facing[v], within: reach); if near.distance < reach { vertices[v] = near.point } }
                 else if vertexPlanes[v].count == 1, creases[v].count == 2, let known = plateOutline(vertices[v], vertexPlanes[v].first!) { vertices[v] = known }
                 snap(v)
@@ -617,7 +630,7 @@ extension SmoothPatchBody {
 
     struct Quality { var mean = 0.0, p99 = 0.0, largest = 0.0, folds = 0, crossings = 0, flatCorners = 0, missed = 0.0 }
     /// Compares the patches with the original surface and looks for places a CAD kernel would reject.
-    func quality(_ locator: TriangleLocator, bores: [Bore]) -> Quality {
+    func quality(_ locator: TriangleLocator, bores: [Bore], exactPoints: [Bool] = []) -> Quality {
         var result = Quality(), distance: [Double] = []
         for (i, b) in patches.enumerated() {
             for (x, y) in [(0.0, 0.0), (0.33, 0.33), (0.67, 0.33), (0.33, 0.67), (0.67, 0.67)] {
@@ -634,11 +647,11 @@ extension SmoothPatchBody {
             for y in 0...2 { for x in 0...2 { corners.append(Self.point(b, Double(x) / 2, Double(y) / 2)) } }
             for y in 0..<2 { for x in 0..<2 { let a = first + 3 * y + x; triangles.append(SIMD3(a, a + 1, a + 4)); triangles.append(SIMD3(a, a + 4, a + 3)) } }
         }
-        let own = TriangleLocator(corners, triangles, cell: 3), exact = Set(faces.map(\.surface)).map { surfaces[$0] }
-        for p in locator.p where !exact.contains(where: { simd_distance($0.project(p), p) < 0.3 }) && !bores.contains(where: { let w = p - $0.center, x = simd_dot(w, $0.axis); return x > $0.low - 1 && x < $0.high + 1 && simd_length(w - x * $0.axis) < $0.radius + 2.8 }) { result.missed = max(result.missed, own.nearest(p).distance) }
+        let own = TriangleLocator(corners, triangles, cell: 3), exact = Set(faces.map(\.surface)).map { surfaces[$0] }.filter { !$0.isShell }
+        for (i, p) in locator.p.enumerated() where !(i < exactPoints.count && exactPoints[i]) && !exact.contains(where: { simd_distance($0.project(p), p) < 0.3 }) && !bores.contains(where: { let w = p - $0.center, x = simd_dot(w, $0.axis); return x > $0.low - 1 && x < $0.high + 1 && simd_length(w - x * $0.axis) < $0.radius + 2.8 }) { result.missed = max(result.missed, own.nearest(p).distance) }
         result.flatCorners = badCorners().count
         let found = defects()
-        result.folds = found.folded.count; result.crossings = found.crossing.count
+        result.folds = found.folded.count; result.crossings = found.crossing.count + crossingsWithShell()
         return result
     }
 

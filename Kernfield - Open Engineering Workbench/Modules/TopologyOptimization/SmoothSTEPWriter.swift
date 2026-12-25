@@ -149,9 +149,24 @@ enum SmoothSTEPWriter {
             curveID[path] = id
             return add("ORIENTED_EDGE('',*,*,#\(id),.T.)")
         }
+        /// Exact line of a preserved face, in the direction of the path; nil if it has no simple shape.
+        func exactLine(_ path: [Int]) -> Int? {
+            guard let shell = body.shell, let piece = body.rim[Key(path[0], path[1])] else { return nil }
+            return shellCurve(shell.edges[piece.edge], from: limit[path.first!], to: limit[path.last!], forward: (path[0] < path[1]) == (piece.a < piece.b))
+        }
+        func shellCurve(_ e: PreservedShell.Edge, from: V3, to: V3, forward: Bool) -> Int? {
+            switch e.curve {
+            case .line: return add("LINE('',#\(point(from)),#\(add("VECTOR('',#\(direction(to - from)),1.)")))")
+            case let .circle(center, axis, radius, _, _):
+                let place = add("AXIS2_PLACEMENT_3D('',#\(point(center)),#\(direction(forward ? axis : -axis)),#\(direction(from - center)))")
+                return add("CIRCLE('',#\(place),\(real(radius)))")
+            case .free: return nil
+            }
+        }
         var kinks = 0
         func spline(_ path: [Int]) -> Int {
             oriented(path) {
+                if let exact = exactLine(path) { return exact }
                 var ids: [Int] = []
                 for k in 1..<max(1, path.count - 1) where simd_distance(limit[path[k]], (side(path[k - 1], path[k])[2] + side(path[k], path[k + 1])[1]) / 2) > 1e-7 { kinks += 1 }
                 for k in 1..<path.count { let b = side(path[k - 1], path[k]); if k == 1 { ids.append(point(b[0])) }; ids += [point(b[1]), point(b[2])]; if k == path.count - 1 { ids.append(point(b[3])) } }
@@ -167,6 +182,47 @@ enum SmoothSTEPWriter {
             return result
         }
 
+        // Lines around and between the preserved faces.
+        func shellPiece(_ c: SmoothPatchBody.Chain, _ forward: Bool) -> Int {
+            let nodes = forward ? c.nodes : c.nodes.reversed(), shell = body.shell!, e = shell.edges[c.edge]
+            return oriented(nodes) {
+                if let exact = shellCurve(e, from: limit[nodes[0]], to: limit[nodes[1]], forward: (c.from < c.to) == forward) { return exact }
+                return freeCurve(c.edge, forward ? c.from : c.to, forward ? c.to : c.from)
+            }
+        }
+        func freeCurve(_ e: Int, _ from: Double, _ to: Double) -> Int {
+            let n = 24; var ids: [Int] = []
+            for k in 0..<n { let b = body.shell!.bezier(e, from + (to - from) * Double(k) / Double(n), from + (to - from) * Double(k + 1) / Double(n)); if k == 0 { ids.append(point(b[0])) }; ids += [point(b[1]), point(b[2])]; if k == n - 1 { ids.append(point(b[3])) } }
+            return add("B_SPLINE_CURVE_WITH_KNOTS('',3,(\(list(ids))),.UNSPECIFIED.,.F.,.F.,\(knots(n))\(values(n))),.UNSPECIFIED.)")
+        }
+        var chainsOn: [Int: [Int]] = [:], innerEdge: [Int: Int] = [:]
+        for (i, c) in body.chains.enumerated() where c.edge >= 0 { chainsOn[c.edge, default: []].append(i) }
+        for (e, list) in chainsOn { chainsOn[e] = list.sorted { body.chains[$0].from + body.chains[$0].to < body.chains[$1].from + body.chains[$1].to } }
+        let firstShellVertex = limit.count
+        if let shell = body.shell { limit += shell.vertices }
+        func shellVertex(_ v: Int) -> Int { body.rimCorners[v] ?? firstShellVertex + v }
+        /// The pieces of a line of the preserved faces in the given direction.
+        func shellEdge(_ e: Int, _ forward: Bool) -> [Int] {
+            let shell = body.shell!, edge = shell.edges[e]
+            guard let list = chainsOn[e] else {
+                if innerEdge[e] == nil {
+                    let from = vertex(shellVertex(edge.from)), to = vertex(shellVertex(edge.to))
+                    let curve = shellCurve(edge, from: shell.vertices[edge.from], to: shell.vertices[edge.to], forward: true) ?? freeCurve(e, 0, 1)
+                    innerEdge[e] = add("EDGE_CURVE('',#\(from),#\(to),#\(curve),.T.)")
+                }
+                return [add("ORIENTED_EDGE('',*,*,#\(innerEdge[e]!),\(forward ? ".T." : ".F."))")]
+            }
+            var result: [Int] = []
+            for i in forward ? list : list.reversed() {
+                let c = body.chains[i], same = (c.from < c.to) == forward
+                guard c.other < 0 else { result.append(shellPiece(c, same)); continue }
+                let nodes = same ? c.nodes : c.nodes.reversed()
+                var path = [nodes[0]]
+                for v in nodes.dropFirst() { path.append(v); if ends[v] { result.append(spline(path)); path = [v] } }
+            }
+            return result
+        }
+
         // Exact faces.
         struct Outline { var edges: [Int]; var line: [V3] }
         func outline(_ loop: [(chain: Int, forward: Bool)]) -> Outline {
@@ -175,6 +231,10 @@ enum SmoothSTEPWriter {
             for part in loop {
                 let c = body.chains[part.chain], nodes = part.forward ? c.nodes : c.nodes.reversed()
                 if c.other >= 0 {
+                    if c.edge >= 0, let shell = body.shell {
+                        for k in 0..<12 { let t = Double(part.forward ? k : 12 - k) / 12; result.line.append(shell.position(c.edge, c.from + (c.to - c.from) * t).point) }
+                        result.edges.append(shellPiece(c, part.forward)); continue
+                    }
                     if let a = arc(c) {
                         let p = limit[nodes[0]], q = limit[nodes[1]], angle = acos(max(-1, min(1, simd_dot(p - a.center, q - a.center) / a.radius / a.radius)))
                         let x = simd_normalize(p - a.center), y = simd_cross(part.forward ? a.axis : -a.axis, x)
@@ -279,6 +339,25 @@ enum SmoothSTEPWriter {
             faceID.append(add("ADVANCED_FACE('',(\(list(bounds + (rims[f] ?? [])))),#\(surface),.T.)"))
         }
 
+        let firstShellFace = faceID.count
+        if let shell = body.shell {
+            for f in shell.faces {
+                var loops = f.loops.map { $0.flatMap { shellEdge($0.edge, $0.forward) } }
+                if let seam = f.seam {
+                    let a = shellVertex(seam.from), b = shellVertex(seam.to)
+                    let line = add("LINE('',#\(point(limit[a])),#\(add("VECTOR('',#\(direction(limit[b] - limit[a])),1.)")))")
+                    let id = add("EDGE_CURVE('',#\(vertex(a)),#\(vertex(b)),#\(line),.T.)")
+                    loops = [loops[0] + [add("ORIENTED_EDGE('',*,*,#\(id),.T.)")] + loops[1] + [add("ORIENTED_EDGE('',*,*,#\(id),.F.)")]]
+                }
+                let bounds = loops.enumerated().map { add("\($0 == 0 ? "FACE_OUTER_BOUND" : "FACE_BOUND")('',#\(add("EDGE_LOOP('',(\(list($1))))")),.T.)") }
+                let s = f.surface, axis = s.slope < 0 ? -s.axis : s.axis
+                let place = add("AXIS2_PLACEMENT_3D('',#\(point(s.center)),#\(direction(axis)),#\(direction(PreservedShell.frame(axis).0)))")
+                let surface = s.isPlane ? add("PLANE('',#\(place))") : s.slope == 0 ? add("CYLINDRICAL_SURFACE('',#\(place),\(real(s.radius)))")
+                    : add("CONICAL_SURFACE('',#\(place),\(real(s.radius)),\(real(atan(abs(s.slope)))))")
+                faceID.append(add("ADVANCED_FACE('',(\(list(bounds))),#\(surface),\(s.isHole ? ".F." : ".T."))"))
+            }
+        }
+
         guard kinks == 0 else { throw Failure(reason: "\(kinks) kinks in edges") }
 
         // Shells: faces that share a line belong together.
@@ -287,6 +366,14 @@ enum SmoothSTEPWriter {
         for f in beside.values where f.count == 2 { group[root(faceOf[f[0]])] = root(faceOf[f[1]]) }
         var onChain: [Int: Int] = [:]
         for (f, face) in body.faces.enumerated() { for loop in face.loops { for part in loop { if let g = onChain[part.chain] { group[root(g)] = root(curved + f) } else { onChain[part.chain] = curved + f } } } }
+        if let shell = body.shell {
+            var firstOf: [Int: Int] = [:]
+            for (k, f) in shell.faces.enumerated() { if let g = firstOf[f.part] { group[root(firstShellFace + k)] = root(g) } else { firstOf[f.part] = firstShellFace + k } }
+            for (c, chain) in body.chains.enumerated() where chain.edge >= 0 {
+                let mine = firstShellFace + shell.edges[chain.edge].left
+                if let g = onChain[c] { group[root(g)] = root(mine) } else { onChain[c] = mine }
+            }
+        }
         for (c, chain) in body.chains.enumerated() where chain.other < 0 { group[root(faceOf[beside[Key(chain.nodes[0], chain.nodes[1])]![0]])] = root(onChain[c]!) }
         let items = Dictionary(grouping: faceID.indices, by: root).sorted { $0.key < $1.key }.map { shell -> Int in
             let ids = shell.value.map { faceID[$0] } + extra.filter { root(curved + $0.beside) == shell.key }.map(\.face)
@@ -319,32 +406,37 @@ enum SmoothSTEPWriter {
 }
 
 /// STEP export of an organic part: large curved faces, exact flat faces and
-/// cylindrical bores. If no clean smooth body is found, the part is written
+/// cylindrical bores. Preserved faces of the original part are taken over as they are. If no clean smooth body is found, the part is written
 /// with flat facets instead.
 enum SmoothSolidExport {
     struct Summary: Sendable, Equatable {
         var faces: Int
         var isSmooth: Bool
         var bores = 0
+        /// Faces taken over exactly from the original part.
+        var preservedFaces = 0
         /// Distance between export and proposal [mm]: average and 99 % value.
         var meanDeviation = 0.0, deviation99 = 0.0
 
         var text: String {
-            isSmooth
+            isSmooth && preservedFaces > 0
+                ? String(format: L("%d faces taken over exactly from the original part, %d curved and flat faces, average deviation %.2f mm"), preservedFaces, faces - preservedFaces, meanDeviation)
+                : isSmooth
                 ? String(format: L("%d curved and flat faces, %d exact bores, average deviation %.2f mm"), faces, bores, meanDeviation)
                 : L("written with flat facets because no clean smooth body was found")
         }
     }
 
     @discardableResult
-    static func write(mesh: STLMesh, to url: URL, name: String) throws -> Summary {
+    static func write(mesh: STLMesh, to url: URL, name: String, preserved: PreservedShell? = nil) throws -> Summary {
         let raw = try FacetedBRepSTEPWriter.Topology(mesh: mesh)
+        if let preserved, let summary = smooth(raw, to: url, name: name, shell: preserved) { return summary }
         if let summary = smooth(raw, to: url, name: name) { return summary }
         try FacetedBRepSTEPWriter.write(mesh: mesh, to: url, name: name)
         return Summary(faces: 0, isSmooth: false)
     }
 
-    private static func smooth(_ raw: FacetedBRepSTEPWriter.Topology, to url: URL, name: String) -> Summary? {
+    private static func smooth(_ raw: FacetedBRepSTEPWriter.Topology, to url: URL, name: String, shell: PreservedShell? = nil) -> Summary? {
         let points = raw.points, triangles = raw.triangles
         var low = points[0], high = points[0], area = 0.0
         for p in points { low = simd_min(low, p); high = simd_max(high, p) }
@@ -353,9 +445,18 @@ enum SmoothSolidExport {
         guard min(size.x, size.y, size.z) > 1e-3 * longest, area > 0 else { return nil }
         let edge = (2.3 * area / Double(triangles.count)).squareRoot()
         let patch = min(longest / 10, max(2.6 * edge, (area / 6000).squareRoot(), longest / 60))
-        let flat = CADReadySurface.flat(points: points, triangles: triangles, sides: raw.sides)
-        let bores = SmoothPatchBody.bores(points: points, triangles: triangles, planes: flat.planes, faceOf: flat.faceOf)
-        let exact = PlateRepair(points: points, triangles: triangles, planes: flat.planes, faceOf: flat.faceOf, bores: bores)
+        var flat = CADReadySurface.flat(points: points, triangles: triangles, sides: raw.sides)
+        flat.faceOf = withoutIslands(flat.faceOf, points, triangles, sides: raw.sides, smallest: 12 * patch * patch)
+        let shellOf = shell.map { partOf(points, triangles, shell: $0, edge: edge) } ?? []
+        let free = shell == nil ? flat.faceOf : flat.faceOf.indices.map { shellOf[$0] >= 0 ? -1 : flat.faceOf[$0] }
+        let bores = SmoothPatchBody.bores(points: points, triangles: triangles, planes: flat.planes, faceOf: free)
+        let exact = shell == nil ? PlateRepair(points: points, triangles: triangles, planes: flat.planes, faceOf: flat.faceOf, bores: bores)
+            : PlateRepair(points: points, triangles: triangles, planes: flat.planes, faceOf: free, shellOf: shellOf, parts: shell!.borders.count)
+        var onShell = [Bool](repeating: false, count: points.count)
+        if let shell {
+            let locator = TriangleLocator(shell.points, shell.triangles, cell: 1.5 * edge)
+            for (v, p) in points.enumerated() { onShell[v] = locator.nearest(p, within: 0.5 * edge).distance < 0.5 * edge }
+        }
         let original = TriangleLocator(exact.points, triangles, cell: patch / 2)
         let calm = SmoothPatchBody.calm(points: exact.points, triangles: triangles, faceOf: exact.faceOf, surfaces: exact.surfaces, passes: 6)
         let target = TriangleLocator(calm, triangles, cell: patch / 2)
@@ -366,10 +467,10 @@ enum SmoothSolidExport {
             let results = Attempts(count: group.count)
             DispatchQueue.concurrentPerform(iterations: group.count) { k in
                 let size = group[k].factor * patch
-                var body = SmoothPatchBody(points: calm, triangles: triangles, surfaces: exact.surfaces, faceOf: exact.faceOf, outlines: exact.outlines, bores: bores, cell: size / 2.7, closing: group[k].closing, locator: target)
+                var body = SmoothPatchBody(points: calm, triangles: triangles, surfaces: exact.surfaces, faceOf: exact.faceOf, outlines: exact.outlines, bores: bores, cell: size / 2.7, closing: group[k].closing, locator: target, shell: shell)
                 if body.failure.isEmpty { body.layOut(size: size, locator: target) }
                 guard body.failure.isEmpty else { return }
-                let quality = body.quality(original, bores: bores)
+                let quality = body.quality(original, bores: bores, exactPoints: onShell)
                 guard quality.folds == 0, quality.crossings == 0, quality.flatCorners == 0, quality.p99 < 0.2 * size, quality.missed < 1.5 * size else { return }
                 results.set(k, body, quality)
             }
@@ -377,11 +478,43 @@ enum SmoothSolidExport {
                 do {
                     let written = try SmoothSTEPWriter.write(body, bores: bores, to: url, name: name)
                     guard written.solids == raw.solids.count || raw.solids.isEmpty else { continue }
-                    return Summary(faces: written.faces, isSmooth: true, bores: bores.count, meanDeviation: quality.mean, deviation99: quality.p99)
+                    return Summary(faces: written.faces, isSmooth: true, bores: bores.count, preservedFaces: shell?.faces.count ?? 0, meanDeviation: quality.mean, deviation99: quality.p99)
                 } catch { continue }
             }
         }
         return nil
+    }
+
+    /// A small flat spot that runs into its surroundings without an edge is part of
+    /// the curved surface; as a face of its own it would only disturb it.
+    private static func withoutIslands(_ faceOf: [Int], _ points: [SIMD3<Double>], _ triangles: [SIMD3<Int>], sides: [[(edge: Int, forward: Bool)]], smallest: Double) -> [Int] {
+        let areas = triangles.map { simd_cross(points[$0.y] - points[$0.x], points[$0.z] - points[$0.x]) }
+        var users: [Int: [Int]] = [:]
+        for (t, side) in sides.enumerated() { for s in side { users[s.edge, default: []].append(t) } }
+        var area: [Int: Double] = [:], border: [Int: (smooth: Double, all: Double)] = [:]
+        for (t, f) in faceOf.enumerated() where f >= 0 {
+            area[f, default: 0] += simd_length(areas[t]) / 2
+            for k in 0..<3 { for n in users[sides[t][k].edge]! where faceOf[n] != f {
+                let l = simd_distance(points[triangles[t][k]], points[triangles[t][(k + 1) % 3]])
+                border[f, default: (0, 0)].all += l
+                if simd_dot(areas[t], areas[n]) > 0.9 * simd_length(areas[t]) * simd_length(areas[n]) { border[f]!.smooth += l }
+            } }
+        }
+        return faceOf.map { f in f >= 0 && area[f]! < smallest && (border[f].map { $0.smooth > 0.6 * $0.all } ?? false) ? -1 : f }
+    }
+
+    /// Connected part of the preserved faces each triangle lies on, or -1.
+    private static func partOf(_ points: [SIMD3<Double>], _ triangles: [SIMD3<Int>], shell: PreservedShell, edge: Double) -> [Int] {
+        let locator = TriangleLocator(shell.points, shell.triangles, cell: 1.5 * edge)
+        var result = [Int](repeating: -1, count: triangles.count)
+        for (i, t) in triangles.enumerated() {
+            let a = points[t.x], b = points[t.y], c = points[t.z], n = simd_cross(b - a, c - a), l = simd_length(n)
+            guard l > 1e-12 else { continue }
+            let near = locator.nearest((a + b + c) / 3, facing: n / l, within: 0.4 * edge)
+            guard near.triangle >= 0, near.distance < 0.4 * edge, simd_dot(locator.normals[near.triangle], n / l) > 0.7 else { continue }
+            result[i] = shell.faces[shell.triangleFace[near.triangle]].part
+        }
+        return result
     }
 
     /// Results of attempts that run at the same time.

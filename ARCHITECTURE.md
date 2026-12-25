@@ -311,6 +311,12 @@ CAD). `CADReadySurface` finds the flat faces. `PlateRepair` replaces plate outli
 lines with tangent arcs and restores walls and bores as exact planes and cylinders.
 `SmoothPatchBody` rasters the surface by dual contouring, `PatchLayout` lays an even quad
 grid along the shape, `SmoothPatchAssembly` shapes it and removes folds and crossings.
+Preserved faces do not pass through the raster at all: `TopologyPreservedFaces.shell()`
+keeps the original triangles, `PreservedShell` reads the planes, cylinders and cones back
+from them with their exact edges, and `ShellAttachment` ties the curved surface to those
+edges. Tori, spheres and free-form faces have no such shape and stay part of the curved
+surface, as do faces that were only partly preserved. The export is tried with the exact
+faces first, then without them, then as facets.
 Neighbouring patches merge into one face only where the joint is smooth; otherwise the
 face would leave its edges and CAD programs refuse to cut.
 `SmoothSTEPWriter` writes the B-rep. Several patch sizes are tried; without a clean body

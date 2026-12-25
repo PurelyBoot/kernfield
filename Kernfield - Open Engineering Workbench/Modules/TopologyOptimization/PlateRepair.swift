@@ -18,8 +18,12 @@ struct ExactSurface: Sendable {
     /// Planes the round corner runs into, each with a point of the common line.
     var seams: [(plane: Int, point: V3)] = []
 
+    /// Preserved faces of the original part; their shape is kept in a `PreservedShell`.
+    var isShell = false
+
     var isRound: Bool { radius > 0 }
     func project(_ p: V3) -> V3 {
+        if isShell { return p }
         guard isRound else { return p + normal * (offset - simd_dot(normal, p)) }
         let w = p - center, along = normal * simd_dot(w, normal), side = w - along, l = simd_length(side)
         return l > 1e-9 ? center + along + side * (radius / l) : p
@@ -74,6 +78,14 @@ struct PlateRepair {
         for (i, t) in triangles.enumerated() { for k in 0..<3 { owner[.init(t[k], t[(k + 1) % 3]), default: []].append(i) } }
         findOutlines(owner, bores: bores)
         layOnto(bores: bores)
+    }
+
+    /// Without a repair: the preserved faces are known exactly. `shellOf` holds their connected part for each triangle or -1.
+    init(points: [V3], triangles: [SIMD3<Int>], planes: [(normal: V3, offset: Double)], faceOf: [Int], shellOf: [Int], parts: Int) {
+        self.points = points; self.triangles = triangles
+        surfaces = planes.map { ExactSurface(normal: $0.normal, offset: $0.offset) }
+        self.faceOf = faceOf.indices.map { shellOf[$0] >= 0 ? planes.count + shellOf[$0] : faceOf[$0] }
+        for _ in 0..<parts { var s = ExactSurface(normal: V3(0, 0, 1)); s.isShell = true; surfaces.append(s) }
     }
 
     static func frame(_ n: V3) -> (V3, V3) {

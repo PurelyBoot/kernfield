@@ -202,6 +202,119 @@ final class STEPSolidExportTests: XCTestCase {
         }
     }
 
+    /// A stand with a round top on a plate: every preserved face comes back as the
+    /// face it was in the original, whatever the voxel grid made of it.
+    func testPreservedFacesStayTheFacesOfTheOriginal() throws {
+        try requireGmsh()
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("KernfieldStand-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let script = folder.appendingPathComponent("part.geo"), surface = folder.appendingPathComponent("part.stl")
+        try """
+        SetFactory("OpenCASCADE");
+        Rectangle(1) = {-45, -25, 0, 90, 50, 10};
+        plate[] = Extrude {0, 0, 8} { Surface{1}; };
+        Box(20) = {-30, -10, 4, 60, 20, 46};
+        Cylinder(21) = {0, -10, 50, 0, 20, 0, 30};
+        BooleanUnion(22) = { Volume{20}; Delete; }{ Volume{21}; Delete; };
+        BooleanUnion(30) = { Volume{plate[1]}; Delete; }{ Volume{22}; Delete; };
+        Cylinder(40) = {-37, 17, -1, 0, 0, 20, 4};
+        BooleanDifference(50) = { Volume{30}; Delete; }{ Volume{40}; Delete; };
+        Mesh.MeshSizeMax = 1.5; Mesh.Binary = 1;
+        """.write(to: script, atomically: true, encoding: .utf8)
+        let process = Process()
+        process.executableURL = try GmshSTEPConverter.gmshExecutable()
+        process.arguments = ["-2", script.path, "-o", surface.path, "-format", "stl", "-v", "1"]
+        try process.run()
+        process.waitUntilExit()
+        let part = try STLAnalyzer().parseSTL(at: surface.path)
+
+        // Preserved: the whole plate with its hole, and the round top.
+        func corner(_ t: Int, _ k: Int) -> SIMD3<Double> { let i = 3 * Int(part.indices[3 * t + k]); return SIMD3(Double(part.vertices[i]), Double(part.vertices[i + 1]), Double(part.vertices[i + 2])) }
+        let kept = (0..<part.triangleCount).filter { t in
+            let p = (0..<3).map { corner(t, $0) }
+            return p.allSatisfy { $0.z < 8 + 1e-3 } || p.allSatisfy { $0.z > 50 - 1e-3 && abs(hypot($0.x, $0.z - 50) - 30) < 1e-3 }
+        }
+        let region = FEMFaceRegion(id: UUID(), triangleIndices: kept, normalX: 0, normalY: 0, normalZ: 1, centroidX: 0, centroidY: 0, centroidZ: 0, area: 1)
+        let preserved = try XCTUnwrap(TopologyPreservedFaces(mesh: part, regions: [region]))
+        let shell = try XCTUnwrap(preserved.shell())
+        XCTAssertEqual(shell.faces.count, 12)
+        let rounds = shell.faces.map(\.surface).filter { !$0.isPlane }.sorted { $0.radius < $1.radius }
+        XCTAssertEqual(rounds.map(\.radius), [4, 10, 10, 10, 10, 30])
+        XCTAssertEqual(rounds.map(\.isHole), [true, false, false, false, false, false])
+        XCTAssertEqual(shell.borders.map(\.count).sorted(), [1, 1])
+
+        // A proposal with a window in the stand.
+        let space = try STLMeshPrep.voxelize(mesh: part, cellSizeMillimetres: 1.6)
+        var densities = space.solid.map { $0 ? Float(1) : 0 }
+        for z in 0..<space.nz { for y in 0..<space.ny { for x in 0..<space.nx {
+            let px = space.minX + (Double(x) + 0.5) * space.dx, pz = space.minZ + (Double(z) + 0.5) * space.dz
+            if hypot(px, (pz - 42) / 1.6) < 14 { densities[space.index(x, y, z)] = 0 }
+        } } }
+        let solid = TopologyResultExport.keptSolid(designSpace: space, densities: densities)
+        let mesh = try TopologyResultExport.smoothedShellMesh(from: solid, preserving: space, preserved: preserved)
+        let url = folder.appendingPathComponent("part.step")
+        let summary = try TopologyResultExport.writeSTEP(mesh: mesh, smoothing: .strong, to: url, name: "Stand", preserved: preserved)
+        XCTAssertTrue(summary.isSmooth)
+        XCTAssertEqual(summary.preservedFaces, 12)
+        XCTAssertLessThan(summary.meanDeviation, 0.1)
+        let text = try check(url)
+        let radii = text.split(separator: "\n").filter { $0.contains("CYLINDRICAL_SURFACE") }
+            .compactMap { row in row.split(separator: ",").last.flatMap { Double($0.prefix { $0 != ")" }) } }.sorted()
+        XCTAssertEqual(radii, [4, 10, 10, 10, 10, 30])
+        let whole = try volumes(url)
+        XCTAssertEqual(whole.count, 1)
+        XCTAssertEqual(whole[0], Double(solid.solidCellCount) * solid.dx * solid.dy * solid.dz, accuracy: 0.03 * whole[0])
+    }
+
+    /// Cones and their edges are read back from the triangles, a free-form face is left out.
+    func testShapesAreReadBackFromTriangles() throws {
+        // A cone frustum with 45 degrees, radius 10 to 6, height 4.
+        let n = 60
+        var points: [SIMD3<Double>] = [SIMD3(0, 0, 0), SIMD3(0, 0, 4)], triangles: [SIMD3<Int>] = []
+        for k in 0..<n { let a = 2 * .pi * Double(k) / Double(n); points += [SIMD3(10 * cos(a), 10 * sin(a), 0), SIMD3(6 * cos(a), 6 * sin(a), 4)] }
+        for k in 0..<n {
+            let a = 2 + 2 * k, b = 2 + 2 * ((k + 1) % n)
+            triangles += [SIMD3(0, b, a), SIMD3(1, a + 1, b + 1), SIMD3(a, b, b + 1), SIMD3(a, b + 1, a + 1)]
+        }
+        let shell = try XCTUnwrap(PreservedShell(points: points, triangles: triangles, kept: Array(repeating: true, count: triangles.count)))
+        XCTAssertEqual(shell.faces.count, 3)
+        let cone = try XCTUnwrap(shell.faces.first { !$0.surface.isPlane })
+        XCTAssertEqual(abs(cone.surface.slope), 1, accuracy: 1e-9)
+        XCTAssertNotNil(cone.seam)
+        XCTAssertTrue(shell.borders.allSatisfy(\.isEmpty))
+        XCTAssertEqual(shell.edges.count, 4)
+        for p in points[2...] { XCTAssertEqual(cone.surface.distance(p), 0, accuracy: 1e-9) }
+
+        // A disc whose upper edge is rounded all the way: the rounding is left out, the rest stays.
+        var disc: [SIMD3<Double>] = [SIMD3(0, 0, 0), SIMD3(0, 0, 10)], skin: [SIMD3<Int>] = []
+        var profile: [(r: Double, z: Double)] = [(20, 0)]
+        for i in 0...8 { let a = Double.pi / 2 * Double(i) / 8; profile.append((17 + 3 * cos(a), 7 + 3 * sin(a))) }
+        for p in profile { for k in 0..<n { let a = 2 * .pi * Double(k) / Double(n); disc.append(SIMD3(p.r * cos(a), p.r * sin(a), p.z)) } }
+        for k in 0..<n {
+            let l = (k + 1) % n, top = 2 + n * (profile.count - 1)
+            skin += [SIMD3(0, 2 + l, 2 + k), SIMD3(1, top + k, top + l)]
+            for i in 0..<profile.count - 1 { let a = 2 + n * i; skin += [SIMD3(a + k, a + l, a + n + l), SIMD3(a + k, a + n + l, a + n + k)] }
+        }
+        let rounded = try XCTUnwrap(PreservedShell(points: disc, triangles: skin, kept: Array(repeating: true, count: skin.count)))
+        XCTAssertEqual(rounded.faces.filter(\.surface.isPlane).count, 2)
+        XCTAssertEqual(rounded.faces.filter { !$0.surface.isPlane }.map(\.surface.radius), [20])
+
+        // An egg has none of these shapes.
+        // Far from the origin an STL file is coarser and small pieces look like cylinders.
+        for far in [0.0, 100_000] {
+            let n = 16, m = 32
+            var egg: [SIMD3<Double>] = [SIMD3(far, 0, -14), SIMD3(far, 0, 14)], sides: [SIMD3<Int>] = []
+            for j in 1..<n { for k in 0..<m {
+                let u = Double.pi * Double(j) / Double(n), v = 2 * Double.pi * Double(k) / Double(m)
+                egg.append(SIMD3(far + 9 * sin(u) * cos(v), 7 * sin(u) * sin(v), -14 * cos(u)))
+            } }
+            func at(_ j: Int, _ k: Int) -> Int { j == 0 ? 0 : j == n ? 1 : 2 + m * (j - 1) + k % m }
+            for j in 0..<n { for k in 0..<m { for t in [SIMD3(at(j, k), at(j, k + 1), at(j + 1, k + 1)), SIMD3(at(j, k), at(j + 1, k + 1), at(j + 1, k))] where t.x != t.y && t.y != t.z && t.z != t.x { sides.append(t) } } }
+            XCTAssertNil(PreservedShell(points: egg, triangles: sides, kept: Array(repeating: true, count: sides.count)))
+        }
+    }
+
     func testOpenSurfaceIsRefused() {
         let url = temporaryURL()
         XCTAssertThrowsError(try FacetedBRepSTEPWriter.write(mesh: mesh(Array(box(.zero, 2).dropLast(3))), to: url))

@@ -286,14 +286,14 @@ enum TopologyResultExport {
             let solid = keptSolid(designSpace: designSpace, densities: densities)
             let mesh = try smoothedShellMesh(from: solid, preserving: designSpace, smoothing: smoothing, field: field, preserved: preserved)
             guard mesh.triangleCount > 0 else { throw TopologyResultExportError.emptyMesh }
-            return try writeSTEP(mesh: mesh, smoothing: smoothing, to: url, name: stem)
+            return try writeSTEP(mesh: mesh, smoothing: smoothing, to: url, name: stem, preserved: preserved)
         }.value
         return (url, summary)
     }
 
     /// Without smoothing the flat voxel faces are wanted as they are.
-    nonisolated static func writeSTEP(mesh: STLMesh, smoothing: TopologySurfaceSmoothing, to url: URL, name: String) throws -> SmoothSolidExport.Summary {
-        if smoothing != .off { return try SmoothSolidExport.write(mesh: mesh, to: url, name: name) }
+    nonisolated static func writeSTEP(mesh: STLMesh, smoothing: TopologySurfaceSmoothing, to url: URL, name: String, preserved: TopologyPreservedFaces? = nil) throws -> SmoothSolidExport.Summary {
+        if smoothing != .off { return try SmoothSolidExport.write(mesh: mesh, to: url, name: name, preserved: preserved?.shell()) }
         try FacetedBRepSTEPWriter.write(mesh: mesh, to: url, name: name)
         return SmoothSolidExport.Summary(faces: 0, isSmooth: false)
     }

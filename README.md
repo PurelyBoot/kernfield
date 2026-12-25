@@ -6,7 +6,7 @@ simple part), set up CFD or FEM, run OpenFOAM or CalculiX in a managed Linux
 environment, inspect the results in the app and keep a traceable record of
 which geometry and settings produced them.
 
-[Version 1.15.1 · Materials database](docs/Release-1.15.1.md)
+[Version 1.15.2 · Exact preserved faces in STEP](docs/Release-1.15.2.md)
 
 > **Status: test version.** CFD, FEM and Thermal are **stable**: their
 > reference cases run end-to-end with the real solvers from Settings →

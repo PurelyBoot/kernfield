@@ -95,7 +95,7 @@ extension WorkbenchModel {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 let stem = ProjectExportNaming.sanitizeStem("\(projectName)-topo-opt")
                 let url = ProjectExportNaming.nextVersionedURL(directory: folder, stem: stem, ext: "step")
-                _ = try TopologyResultExport.writeSTEP(mesh: mesh, smoothing: smoothing, to: url, name: stem)
+                _ = try TopologyResultExport.writeSTEP(mesh: mesh, smoothing: smoothing, to: url, name: stem, preserved: preserved)
                 return "\(Self.cadImportFolder)/\(url.lastPathComponent)"
             }.value
             for index in cadDocument.features.indices where OpenCASCADEBRepService.solidKinds.contains(cadDocument.features[index].kind) {

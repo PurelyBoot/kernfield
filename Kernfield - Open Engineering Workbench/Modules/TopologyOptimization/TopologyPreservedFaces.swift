@@ -18,8 +18,21 @@ struct TopologyPreservedFaces: Sendable {
     /// Sharp corners of the outlines.
     private(set) var corners: [SIMD3<Double>] = []
 
+    /// The original part and its preserved triangles.
+    private let source: STLMesh
+    private var marked = Set<Int>()
+
+    /// The same faces as planes, cylinders and cones for a CAD file; nil if none has such a shape.
+    func shell() -> PreservedShell? {
+        let v = source.vertices
+        let points = stride(from: 0, to: v.count - 2, by: 3).map { SIMD3(Double(v[$0]), Double(v[$0 + 1]), Double(v[$0 + 2])) }
+        let triangles = (0..<source.triangleCount).map { SIMD3(Int(source.indices[3 * $0]), Int(source.indices[3 * $0 + 1]), Int(source.indices[3 * $0 + 2])) }
+        return PreservedShell(points: points, triangles: triangles, kept: triangles.indices.map(marked.contains))
+    }
+
     init?(mesh: STLMesh?, regions: [FEMFaceRegion]) {
         guard let mesh else { return nil }
+        source = mesh
         func corner(_ index: UInt32) -> SIMD3<Double> {
             let i = Int(index) * 3
             return SIMD3(Double(mesh.vertices[i]), Double(mesh.vertices[i + 1]), Double(mesh.vertices[i + 2]))
@@ -30,6 +43,7 @@ struct TopologyPreservedFaces: Sendable {
         for region in regions {
             var edges: [Edge: (count: Int, a: SIMD3<Double>, b: SIMD3<Double>)] = [:]
             for t in region.triangleIndices where t >= 0 && t < mesh.triangleCount {
+                marked.insert(t)
                 let p = (0..<3).map { corner(mesh.indices[3 * t + $0]) }
                 guard simd_length(simd_cross(p[1] - p[0], p[2] - p[0])) > 1e-9 else { continue }
                 triangles += p

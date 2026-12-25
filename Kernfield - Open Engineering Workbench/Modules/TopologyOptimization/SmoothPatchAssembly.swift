@@ -8,7 +8,10 @@ import simd
 
 extension SmoothPatchBody {
     /// Common line of two faces; `other` is -1 for the curved surface.
-    struct Chain { var surface: Int; var other: Int; var raster: [Int]; var isClosed: Bool; var nodes: [Int] = [] }
+    struct Chain { var surface: Int; var other: Int; var raster: [Int]; var isClosed: Bool; var nodes: [Int] = []
+        /// Exact line of a preserved face with the shares where the chain starts and ends.
+        var edge = -1, from = 0.0, to = 0.0
+    }
     /// An exact face with its outlines, the material on the left.
     struct Face { var surface: Int; var loops: [[(chain: Int, forward: Bool)]] }
 
@@ -17,7 +20,7 @@ extension SmoothPatchBody {
     mutating func layOut(size: Double, locator: TriangleLocator) {
         var beside: [EdgeKey: [Int]] = [:]
         for (i, q) in quads.enumerated() { for k in 0..<4 { beside[EdgeKey(q[k], q[(k + 1) % 4]), default: []].append(i) } }
-        let isEnd = creases.map { $0.count > 2 }
+        let isEnd = creases.indices.map { creases[$0].count > 2 || isRimCorner[$0] }
         // Lines between the faces.
         var place: [EdgeKey: (chain: Int, step: Int)] = [:]
         func trace(_ start: Int, _ second: Int) {
@@ -27,9 +30,14 @@ extension SmoothPatchBody {
             let l = beside[EdgeKey(start, second)]!.map { label[$0] }
             for k in 1..<path.count { place[EdgeKey(path[k - 1], path[k])] = (chains.count, k - 1) }
             chains.append(Chain(surface: max(l[0], l[1]), other: min(l[0], l[1]), raster: path, isClosed: path.first == path.last && !isEnd[start]))
+            if let a = rim[EdgeKey(path[0], path[1])], let b = rim[EdgeKey(path[path.count - 2], path[path.count - 1])] {
+                chains[chains.count - 1].edge = a.edge
+                chains[chains.count - 1].from = path[0] < path[1] ? a.a : a.b
+                chains[chains.count - 1].to = path[path.count - 2] < path[path.count - 1] ? b.b : b.a
+            }
         }
         for v in creases.indices where isEnd[v] { for w in creases[v] { trace(v, w) } }
-        for v in creases.indices where creases[v].count == 2 { trace(v, creases[v][0]) }
+        for v in creases.indices where creases[v].count == 2 && !isEnd[v] { trace(v, creases[v][0]) }
         guard !chains.contains(where: { $0.other >= 0 && $0.isClosed || $0.raster.count < 2 }) else { failure = "closed line between exact faces"; return }
 
         // Exact faces.
@@ -58,7 +66,7 @@ extension SmoothPatchBody {
                 if loop.count > 1, loop.first!.chain == loop.last!.chain, loop.first!.forward == loop.last!.forward { loop.removeLast() }
                 face.loops.append(loop)
             } }
-            faces.append(face)
+            if !isShell(face.surface) { faces.append(face) }
         }
 
         // The curved part as triangles; border points know their place on the grid.
@@ -76,7 +84,9 @@ extension SmoothPatchBody {
                                  fixedDirection: Array(repeating: nil, count: ids.count), node: Array(repeating: -1, count: ids.count), size: size)
         var isCornerPoint = [Bool](repeating: false, count: ids.count), count = ids.count
         func lengths(_ path: [Int]) -> [Double] { var s = [0.0]; for k in 1..<path.count { s.append(s[k - 1] + max(1e-9, simd_distance(raster[path[k - 1]], raster[path[k]]))) }; return s }
-        func along(_ path: [Int], _ s: [Double], _ t: Double) -> V3 {
+        func along(_ c: Chain, _ s: [Double], _ t: Double) -> V3 {
+            if c.edge >= 0, let shell { return shell.position(c.edge, c.from + (c.to - c.from) * t / s.last!).point }
+            let path = c.raster
             var k = 1; while k < path.count - 1, s[k] < t { k += 1 }
             return raster[path[k - 1]] + (raster[path[k]] - raster[path[k - 1]]) * min(1, max(0, (t - s[k - 1]) / (s[k] - s[k - 1])))
         }
@@ -90,7 +100,7 @@ extension SmoothPatchBody {
                 if isEnd[v] { layout.node[i] = i; layout.fixedPoint[i] = raster[v]; isCornerPoint[i] = true; continue }
                 var n = Int((s[k] / whole * Double(steps)).rounded()); if c.isClosed { n %= steps } else { n = min(steps - 1, max(1, n)) }
                 if steps == 1 { layout.node[i] = s[k] < whole / 2 ? number[c.raster.first!] : number[c.raster.last!]; layout.fixedPoint[i] = raster[s[k] < whole / 2 ? c.raster.first! : c.raster.last!]; continue }
-                layout.node[i] = count + n; layout.fixedPoint[i] = along(c.raster, s, whole * Double(n) / Double(steps))
+                layout.node[i] = count + n; layout.fixedPoint[i] = along(c, s, whole * Double(n) / Double(steps))
             }
             count += steps
         }
@@ -128,7 +138,7 @@ extension SmoothPatchBody {
             var nodes = [kept[0]]
             for k in 1..<kept.count { guard let m = middle[EdgeKey(kept[k - 1], kept[k])] else { failure = "torn border"; return }; nodes += [m, kept[k]] }
             let s = lengths(path)
-            for k in 1..<(nodes.count - 1) { points[nodes[k]] = along(path, s, s.last! * Double(k) / Double(nodes.count - 1)) }
+            for k in 1..<(nodes.count - 1) { points[nodes[k]] = along(chains[c], s, s.last! * Double(k) / Double(nodes.count - 1)) }
             chains[c].nodes = nodes
         }
         sets = Array(repeating: [], count: points.count); isCorner = Array(repeating: false, count: points.count)
@@ -137,6 +147,19 @@ extension SmoothPatchBody {
         vertices = points; vertexPlanes = sets; quads = parts; label = Array(repeating: -1, count: parts.count); self.corner = isCorner
         creases = Array(repeating: [], count: points.count)
         for c in chains where c.other < 0 { for k in 1..<c.nodes.count { creases[c.nodes[k - 1]].append(c.nodes[k]); creases[c.nodes[k]].append(c.nodes[k - 1]) } }
+        held = Array(repeating: false, count: points.count)
+        var pieces: [EdgeKey: RimPiece] = [:]
+        for c in chains where c.edge >= 0 {
+            let n = Double(c.nodes.count - 1)
+            for (k, v) in c.nodes.enumerated() {
+                held[v] = true; rimPoint[v] = points[v]
+                guard k > 0 else { continue }
+                let u = c.nodes[k - 1], a = c.from + (c.to - c.from) * Double(k - 1) / n, b = c.from + (c.to - c.from) * Double(k) / n
+                pieces[EdgeKey(u, v)] = u < v ? RimPiece(edge: c.edge, a: a, b: b) : RimPiece(edge: c.edge, a: b, b: a)
+            }
+        }
+        rim = pieces
+        for (corner, v) in rimCorners { guard let p = ends[v] else { failure = "lost corner"; return }; rimCorners[corner] = p }
         for v in vertices.indices { snap(v) }
         guard checkBorders() else { return }
         shape(locator, size: size / 2)
@@ -159,9 +182,9 @@ extension SmoothPatchBody {
         // Border lines first.
         for pass in 0..<20 {
             var next = vertices
-            for v in vertices.indices where creases[v].count == 2 && !corner[v] { next[v] = vertices[v] + (pass % 2 == 0 ? 0.5 : -0.45) * ((vertices[creases[v][0]] + vertices[creases[v][1]]) / 2 - vertices[v]) }
+            for v in vertices.indices where creases[v].count == 2 && !corner[v] && !held[v] { next[v] = vertices[v] + (pass % 2 == 0 ? 0.5 : -0.45) * ((vertices[creases[v][0]] + vertices[creases[v][1]]) / 2 - vertices[v]) }
             vertices = next
-            for v in vertices.indices where !creases[v].isEmpty && !corner[v] { snap(v); if vertexPlanes[v].count == 1, let known = plateOutline(vertices[v], vertexPlanes[v].first!) { vertices[v] = known } }
+            for v in vertices.indices where !creases[v].isEmpty && !corner[v] && !held[v] { snap(v); if vertexPlanes[v].count == 1, let known = plateOutline(vertices[v], vertexPlanes[v].first!) { vertices[v] = known } }
         }
         for _ in 0..<25 {
             var next = vertices
@@ -190,7 +213,7 @@ extension SmoothPatchBody {
             }
         }
         vertices = c
-        patches = bezier(c, creases: creases, corner: corner).patches
+        fitPatches(c)
     }
 
     /// Patches with a corner that is almost flat or almost closed; a CAD kernel finds no normal there.
@@ -226,7 +249,7 @@ extension SmoothPatchBody {
             var near = Set(moving.flatMap { quadsAt[$0] })
             for i in near { for k in 0..<4 { near.formUnion(quadsAt[quads[i][k]]) } }
             watched = near.sorted()
-            patches = bezier(vertices, creases: creases, corner: corner).patches
+            fitPatches(vertices)
         }
     }
 }

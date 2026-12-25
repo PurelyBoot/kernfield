@@ -71710,6 +71710,16 @@
           }
         }
       }
+    },
+    "%d faces taken over exactly from the original part, %d curved and flat faces, average deviation %.2f mm" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d Flächen exakt aus dem Originalteil übernommen, %d gewölbte und ebene Flächen, mittlere Abweichung %.2f mm"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"
